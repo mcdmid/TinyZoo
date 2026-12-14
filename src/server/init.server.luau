@@ -1,0 +1,10 @@
+--!strict
+-- Starts every server service in order.
+
+local Services = script:WaitForChild("Services")
+
+local PlayerData = require(Services:WaitForChild("PlayerData"))
+local DevTools = require(Services:WaitForChild("DevTools"))
+
+PlayerData.Start()
+DevTools.Start()

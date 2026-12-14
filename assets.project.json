@@ -1,0 +1,20 @@
+{
+  "name": "TinyZoo Assets",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Assets": {
+        "$className": "Folder",
+        "Creatures": {
+          "$path": "assets/Creatures"
+        },
+        "Items": {
+          "$path": "assets/Items"
+        },
+        "WorldKit": {
+          "$path": "assets/WorldKit"
+        }
+      }
+    }
+  }
+}

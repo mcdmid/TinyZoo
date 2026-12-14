@@ -1,0 +1,215 @@
+--!strict
+-- Loads, saves and holds each player's data.
+-- The server is the only owner of the data. Every field the UI needs is
+-- mirrored to a Player attribute, and the client reads the attributes.
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+export type Animal = {
+	Id: string, -- species id, e.g. "Garden_Bunny"
+	Rarity: string,
+}
+
+export type Data = {
+	Coins: number,
+	UnlockedZones: { string },
+	Animals: { Animal },
+}
+
+local PlayerData = {}
+
+local store: DataStore? = nil
+local cache: { [Player]: Data } = {}
+local loaded: { [Player]: boolean } = {}
+
+local function defaultData(): Data
+	return {
+		Coins = Config.StartingCoins,
+		UnlockedZones = { "Garden" },
+		Animals = {},
+	}
+end
+
+-- Fill in any fields added since the player last saved.
+local function reconcile(data: any): Data
+	local fresh = defaultData()
+	if type(data) ~= "table" then
+		return fresh
+	end
+	for key, value in pairs(fresh :: any) do
+		if data[key] == nil then
+			data[key] = value
+		end
+	end
+	return data :: Data
+end
+
+local function withRetries<T>(label: string, fn: () -> T): (boolean, T?)
+	local lastErr: any = nil
+	for attempt = 1, 3 do
+		local ok, result = pcall(fn)
+		if ok then
+			return true, result
+		end
+		lastErr = result
+		task.wait(attempt)
+	end
+	warn(("[PlayerData] %s failed: %s"):format(label, tostring(lastErr)))
+	return false, nil
+end
+
+local function mirror(player: Player)
+	local data = cache[player]
+	if not data then
+		return
+	end
+	player:SetAttribute("Coins", data.Coins)
+	player:SetAttribute("UnlockedZones", table.concat(data.UnlockedZones, ","))
+	player:SetAttribute("AnimalCount", #data.Animals)
+end
+
+local function key(player: Player): string
+	return "Player_" .. player.UserId
+end
+
+local function load(player: Player)
+	local data: Data
+	if store then
+		local ok, result = withRetries("Load " .. player.Name, function()
+			return (store :: DataStore):GetAsync(key(player))
+		end)
+		if not ok then
+			if RunService:IsStudio() then
+				-- Usually means Studio API access is off. Play with a fresh,
+				-- unsaved zoo so testing still works.
+				warn("[PlayerData] Using unsaved test data. Turn on Studio Access to API Services to test saving.")
+				cache[player] = defaultData()
+				mirror(player)
+				player:SetAttribute("DataLoaded", true)
+				return
+			end
+			-- Never let a failed load overwrite a real save.
+			player:Kick("Tiny Zoo couldn't load your zoo. Please rejoin in a moment.")
+			return
+		end
+		data = reconcile(result)
+	else
+		data = defaultData()
+	end
+	if player.Parent == nil then
+		return
+	end
+	cache[player] = data
+	loaded[player] = true
+	mirror(player)
+	player:SetAttribute("DataLoaded", true)
+end
+
+local function save(player: Player)
+	local data = cache[player]
+	if not (store and data and loaded[player]) then
+		return
+	end
+	withRetries("Save " .. player.Name, function()
+		(store :: DataStore):SetAsync(key(player), data, { player.UserId })
+		return nil
+	end)
+end
+
+-- Public API -----------------------------------------------------------------
+
+function PlayerData.Get(player: Player): Data?
+	return cache[player]
+end
+
+function PlayerData.GetCoins(player: Player): number
+	local data = cache[player]
+	return if data then data.Coins else 0
+end
+
+function PlayerData.AddCoins(player: Player, amount: number)
+	local data = cache[player]
+	if not data then
+		return
+	end
+	data.Coins = math.max(0, math.floor(data.Coins + amount))
+	mirror(player)
+end
+
+-- Returns true and takes the coins only if the player can afford it.
+function PlayerData.SpendCoins(player: Player, amount: number): boolean
+	local data = cache[player]
+	if not data or amount < 0 or data.Coins < amount then
+		return false
+	end
+	data.Coins -= amount
+	mirror(player)
+	return true
+end
+
+-- Studio testing only: wipe this player's data back to a new save.
+function PlayerData.Reset(player: Player)
+	if not cache[player] then
+		return
+	end
+	cache[player] = defaultData()
+	mirror(player)
+end
+
+function PlayerData.Refresh(player: Player)
+	mirror(player)
+end
+
+function PlayerData.Start()
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(Config.DataStoreName)
+	end)
+	if ok then
+		store = result
+	else
+		warn("[PlayerData] DataStore unavailable, progress will not save this session.",
+			"In Studio, turn on Experience Settings > Security > Enable Studio Access to API Services.")
+	end
+
+	Players.PlayerAdded:Connect(load)
+	for _, player in Players:GetPlayers() do
+		task.spawn(load, player)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		save(player)
+		cache[player] = nil
+		loaded[player] = nil
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(Config.AutosaveSeconds)
+			for player in pairs(cache) do
+				task.spawn(save, player)
+			end
+		end
+	end)
+
+	game:BindToClose(function()
+		local pending = 0
+		for player in pairs(cache) do
+			pending += 1
+			task.spawn(function()
+				save(player)
+				pending -= 1
+			end)
+		end
+		local started = os.clock()
+		while pending > 0 and os.clock() - started < 25 do
+			task.wait()
+		end
+	end)
+end
+
+return PlayerData
