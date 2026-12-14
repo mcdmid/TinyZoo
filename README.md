@@ -9,7 +9,9 @@ A cosy voxel zoo tycoon for Roblox. Code is written in Luau and synced into Stud
 | `src/shared` | ReplicatedStorage > Shared | `Config` (all the tuning numbers) |
 | `src/server` | ServerScriptService > Server | Server services (`Services/*`) |
 | `src/client` | StarterPlayerScripts > Client | UI (`UI/*`) |
-| `assets/*` | ReplicatedStorage > Assets | Model files (`.rbxm`), synced separately, see below |
+| `assets/*` | ReplicatedStorage > Assets | Model files (`.rbxm`): WorldKit, Pens, Creatures, Characters. Synced separately, see below |
+| `blender/` | (not synced) | Python scripts that build every voxel model in Blender |
+| `art/export/` | (not synced) | FBX files and Studio setup scripts made by `blender/` |
 
 Remotes are listed in `default.project.json` under ReplicatedStorage > Remotes.
 
@@ -27,6 +29,20 @@ How data works: the server keeps each player's data in `PlayerData` and copies i
 3. In Studio, open the **Rojo** plugin and click **Connect**.
 4. Press **Play**. The **Dev** dropdown (top-right, Studio only) has test buttons.
 
+## Importing new models into Studio
+
+Do this when a PR changes anything in `art/export/`. Each model set (WorldKit, Pens, Creatures, Characters) has a `<Set>_All.fbx` and a `<Set>_setup.lua`. For each set:
+
+1. In Studio: **Home** tab > **Import 3D**. Pick `art/export/<Set>_All.fbx`.
+2. In the import window, untick **Merge Meshes**. Click **Import**.
+3. In the Explorer, click the model it just added (named after the file).
+4. Open `art/export/<Set>_setup.lua` in Notepad, press **Ctrl+A**, **Ctrl+C**.
+5. In Studio: **View** > **Command Bar**. Click in it, **Ctrl+V**, press **Enter**. The Output says `<Set> ready: N pieces. Missing: none`.
+6. Right-click the model > **Save to File...** and save it over `assets/<Set>/<Set>.rbxm` (same name as the set).
+7. Delete the model from the Explorer (the sync below puts it back in the right place).
+
+Then do **Updating models** below and commit the `.rbxm` files in GitHub Desktop.
+
 ## Updating models
 
 Model folders live in the place itself, because the normal sync would remove them. Whenever a file in `assets/` changes:
@@ -42,6 +58,18 @@ Model folders live in the place itself, because the normal sync would remove the
 3. Run `rojo serve`, **Connect**, then **Disconnect**.
 4. Press **Play** while disconnected (this is exactly what gets published) and check it works.
 5. **Ctrl+S**, then **File > Publish to Roblox**.
+
+## Rebuilding the models from code
+
+The voxel models are made by Python scripts, so they can be reused in other games. To rebuild after changing `blender/`:
+
+```
+pip install bpy pillow
+python blender/build_tinyzoo.py            # FBX sets, setup scripts, src/shared/MapLayout.luau
+python blender/build_tinyzoo.py --preview  # also renders art/export/preview_*.png
+```
+
+`blender/kit/` is the reusable part: `lib.py` (voxels), `blocks.py`, `env.py`, `pens.py`, `animals.py` (pieces) and `roblox_export.py` (greedy meshing, one shared palette texture, FBX export, Studio setup script). Scale is 1 block = 16 voxels = 5 studs, so a 1-block visitor is the same height as a player.
 
 ## Fresh save slot
 

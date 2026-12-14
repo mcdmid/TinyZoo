@@ -5,14 +5,17 @@
     "ReplicatedStorage": {
       "Assets": {
         "$className": "Folder",
+        "WorldKit": {
+          "$path": "assets/WorldKit"
+        },
+        "Pens": {
+          "$path": "assets/Pens"
+        },
         "Creatures": {
           "$path": "assets/Creatures"
         },
-        "Items": {
-          "$path": "assets/Items"
-        },
-        "WorldKit": {
-          "$path": "assets/WorldKit"
+        "Characters": {
+          "$path": "assets/Characters"
         }
       }
     }
