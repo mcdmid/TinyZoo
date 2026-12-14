@@ -6,6 +6,8 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local AnimalShowcase = require(script.Parent:WaitForChild("AnimalShowcase"))
+local MapLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MapLayout"))
 
 local DevTools = {}
 
@@ -25,6 +27,14 @@ function DevTools.Start()
 			PlayerData.AddCoins(player, arg)
 		elseif action == "ResetData" then
 			PlayerData.Reset(player)
+		elseif action == "Teleport" and (arg == "Showcase" or arg == "Zoo") then
+			local character = player.Character
+			if character then
+				local spot = if arg == "Showcase" then AnimalShowcase.StartPosition() else MapLayout.Spawn + Vector3.new(0, 4, 0)
+				-- Look along the showcase rows (+X), or into the zoo (-Z).
+				local look = if arg == "Showcase" then Vector3.new(1, 0, 0) else Vector3.new(0, 0, -1)
+				character:PivotTo(CFrame.lookAt(spot, spot + look))
+			end
 		end
 	end)
 end

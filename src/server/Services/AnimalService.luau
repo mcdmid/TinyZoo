@@ -91,7 +91,7 @@ end
 
 local function place(a: Animal, hop: number)
 	local ground = MapLayout.GroundHeight
-	a.Part.CFrame = CFrame.new(a.Pos.X, ground + a.HalfHeight + hop, a.Pos.Y) * CFrame.Angles(0, a.Yaw, 0)
+	a.Part.CFrame = CFrame.new(a.Pos.X, ground + a.HalfHeight + hop, a.Pos.Y) * CFrame.Angles(0, a.Yaw + Config.ModelFacingYaw, 0)
 end
 
 local function buildObstacles()
@@ -149,7 +149,7 @@ local function step(dt: number)
 		end
 
 		a.Pos = nextPos
-		local wantYaw = math.atan2(dir.X, dir.Y) -- models face +Z
+		local wantYaw = math.atan2(dir.X, dir.Y) -- heading; Config.ModelFacingYaw is added when placing
 		local diff = (wantYaw - a.Yaw + math.pi) % (2 * math.pi) - math.pi
 		a.Yaw += diff * math.min(1, dt * 8)
 		a.Phase += dt * cfg.WalkSpeed * 2.2

@@ -24,6 +24,10 @@ Config.Zones = {
 
 Config.MaxAnimalsPerPen = 4
 
+-- The Blender models come into Roblox facing -Z, so walking code turns them this much
+-- extra to make them face the way they move.
+Config.ModelFacingYaw = math.pi
+
 -- Prototype: the Garden pen on plot 1 and the visitors who come to see it.
 Config.GardenPenAnimals = { "Puffbun", "Bristle", "Pottle", "PipTheRobin" } -- max 4 per pen
 
@@ -48,6 +52,8 @@ Config.Visitors = {
 -- Studio-only test buttons (the dev panel never appears in a live server).
 Config.Dev = {
 	CoinButtons = { 1_000, 100_000 },
+	-- Lines up every animal beside the zoo (Studio only) so you can walk round and inspect them.
+	AnimalShowcase = true,
 }
 
 return Config

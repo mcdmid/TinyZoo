@@ -82,6 +82,14 @@ function DevPanel.Start()
 			remote:FireServer("AddCoins", amount)
 		end)
 	end
+	if Config.Dev.AnimalShowcase then
+		addButton("Animal showcase", function()
+			remote:FireServer("Teleport", "Showcase")
+		end)
+		addButton("Back to the zoo", function()
+			remote:FireServer("Teleport", "Zoo")
+		end)
+	end
 	addButton("Reset my data", function()
 		remote:FireServer("ResetData")
 	end)

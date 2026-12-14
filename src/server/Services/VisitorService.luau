@@ -37,7 +37,7 @@ end
 
 local function setCFrame(v: Visitor, hop: number)
 	local h = v.Part.Size.Y / 2
-	local yaw = math.atan2(v.Heading.X, v.Heading.Z) -- models face +Z
+	local yaw = math.atan2(v.Heading.X, v.Heading.Z) + Config.ModelFacingYaw
 	v.Part.CFrame = CFrame.new(v.Pos.X, v.Pos.Y + h + hop, v.Pos.Z) * CFrame.Angles(0, yaw, 0)
 end
 
