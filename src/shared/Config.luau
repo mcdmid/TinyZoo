@@ -24,6 +24,27 @@ Config.Zones = {
 
 Config.MaxAnimalsPerPen = 4
 
+-- Prototype: the Garden pen on plot 1 and the visitors who come to see it.
+Config.GardenPenAnimals = { "Puffbun", "Bristle", "Pottle", "PipTheRobin" } -- max 4 per pen
+
+Config.Animals = {
+	WalkSpeed = 2.5, -- studs per second
+	PauseMin = 1.5, -- seconds standing still between strolls
+	PauseMax = 4,
+	HopHeight = 0.35,
+}
+
+Config.Visitors = {
+	SpawnEvery = 5, -- seconds between new visitors
+	MaxVisitors = 8,
+	WalkSpeed = 6,
+	HopHeight = 0.3,
+	EntryFee = 5, -- paid at the ticket booth
+	LookSeconds = 3, -- time spent watching the animals at each view spot
+	-- Tip paid at each view spot, by the rarity of the best animal in sight.
+	TipByRarity = { Common = 1, Uncommon = 2, Rare = 4, Epic = 8, Legendary = 15 },
+}
+
 -- Studio-only test buttons (the dev panel never appears in a live server).
 Config.Dev = {
 	CoinButtons = { 1_000, 100_000 },

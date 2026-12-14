@@ -44,6 +44,6 @@
 | Pens | GrassStep_2 | 836 | 5 x 5.938 x 5 |
 | Pens | Carrot | 44 | 0.938 x 1.25 x 0.312 |
 | Creatures | Puffbun | 402 | 3.75 x 5.312 x 4.375 |
-| Creatures | Bristle | 1916 | 4.375 x 5.312 x 5.312 |
+| Creatures | Bristle | 1726 | 4.375 x 5.312 x 5.312 |
 | Creatures | Pottle | 424 | 3.75 x 6.562 x 5.938 |
 | Characters | Visitor | 352 | 4.375 x 5.312 x 3.75 |

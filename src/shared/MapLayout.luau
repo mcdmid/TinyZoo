@@ -11,6 +11,38 @@ MapLayout.Size = Vector3.new(80, 0, 130)
 MapLayout.Spawn = Vector3.new(0, 5, 52.188)
 MapLayout.GardenPen = { Min = Vector3.new(-35, 0, -25), Max = Vector3.new(-10, 0, 0) }
 
+-- Visitor route at ground level: walk In, pay at the ticket window (last In point), walk Tour,
+-- look into the pen at each ViewSpot, then walk Out and leave.
+MapLayout.VisitorIn = {
+	Vector3.new(-3.125, 5, 52.188),
+	Vector3.new(-3.125, 5, 36.25),
+	Vector3.new(-3.125, 5, 26.875),
+	Vector3.new(0, 5, 19.375),
+}
+MapLayout.VisitorTour = {
+	Vector3.new(-7.5, 5, 18.125),
+	Vector3.new(-7.5, 5, 6.875),
+	Vector3.new(-5.625, 5, -1.875),
+	Vector3.new(-5.625, 5, -6.25),
+}
+MapLayout.VisitorOut = {
+	Vector3.new(-5.625, 5, -18.75),
+	Vector3.new(-6.875, 5, -28.75),
+	Vector3.new(-5, 5, -38.75),
+	Vector3.new(5, 5, -38.75),
+	Vector3.new(7.5, 5, -28.75),
+	Vector3.new(6.25, 5, -1.875),
+	Vector3.new(7.5, 5, 6.875),
+	Vector3.new(7.5, 5, 18.125),
+	Vector3.new(3.75, 5, 26.875),
+	Vector3.new(3.75, 5, 36.25),
+	Vector3.new(3.75, 5, 52.188),
+}
+MapLayout.ViewSpots = {
+	{ Stand = Vector3.new(-5.625, 5, -6.25), LookAt = Vector3.new(-11.875, 5, -6.25) },
+	{ Stand = Vector3.new(-5.625, 5, -18.75), LookAt = Vector3.new(-11.875, 5, -16.875) },
+}
+
 MapLayout.Items = {
 	{ Name = "Block_Tarmac", Position = Vector3.new(-37.5, 2.5, 62.5), Turn = 0 },
 	{ Name = "Block_Tarmac", Position = Vector3.new(-37.5, 2.5, 57.5), Turn = 0 },
@@ -552,10 +584,6 @@ MapLayout.Items = {
 	{ Name = "Carrot", Position = Vector3.new(-24.219, 5.625, -12.656), Turn = 0 },
 	{ Name = "Carrot", Position = Vector3.new(-22.344, 5.625, -14.531), Turn = 0 },
 	{ Name = "Carrot", Position = Vector3.new(-25.469, 5.625, -15.781), Turn = 0 },
-	{ Name = "Puffbun", Position = Vector3.new(-26.875, 7.656, -9.062), Turn = 0 },
-	{ Name = "Puffbun", Position = Vector3.new(-26.25, 12.656, -20), Turn = 1 },
-	{ Name = "Bristle", Position = Vector3.new(-20, 7.656, -9.219), Turn = 0 },
-	{ Name = "Pottle", Position = Vector3.new(-30.938, 18.281, -20.156), Turn = 0 },
 } :: { Item }
 
 return MapLayout

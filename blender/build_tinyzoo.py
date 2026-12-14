@@ -300,15 +300,21 @@ def starter_map(L):
     L.put('GrassStep_2', x + 5, y + 56, TOP + N)
     for cx, cy in ((x + 34, y + 40), (x + 40, y + 46), (x + 30, y + 50)):
         L.put('Carrot', cx, cy)
-    L.put('Puffbun', x + 18, y + 20, TOP)
-    L.put('Puffbun', x + 21, y + 56, TOP + N, 1, square=N)
-    L.put('Bristle', x + 40, y + 22, TOP)
-    L.put('Pottle', x + 5, y + 56, TOP + 2 * N)
+    # (animals are placed and moved by the game's AnimalService, not baked into the map)
 
+    # visitor route (voxel x, y): car park -> arch -> ticket window -> left turnstile -> path
+    # past the Garden pen -> round the fountain -> right turnstile -> back out to the car park
+    visitor_in = [(118, 41), (118, 92), (118, 122), (128, 146)]          # last point: ticket window
+    visitor_tour = [(104, 150), (104, 186), (110, 214), (110, 228)]       # last point: first pen view
+    visitor_out = [(110, 268), (106, 300), (112, 332), (144, 332), (152, 300), (148, 214), (152, 186),
+                   (152, 150), (140, 122), (140, 92), (140, 41)]
+    view_spots = [((110, 228), (90, 228)), ((110, 268), (90, 262))]      # (stand at, look at)
     return {
         'size': (MAP_W * N, MAP_D * N),
         'spawn': (8 * N, int(2.6 * N), TOP),
         'garden': (x, y, 5 * N),
+        'visitor_in': visitor_in, 'visitor_tour': visitor_tour, 'visitor_out': visitor_out,
+        'view_spots': view_spots,
     }
 
 
@@ -347,6 +353,23 @@ def write_layout(L, info, path):
     lines.append('MapLayout.GardenPen = { Min = Vector3.new(%s, 0, %s), Max = Vector3.new(%s, 0, %s) }' % (
         fmt((gx - cx) * RX.VOXEL_STUDS), fmt(-(gy + gs - cy) * RX.VOXEL_STUDS),
         fmt((gx + gs - cx) * RX.VOXEL_STUDS), fmt(-(gy - cy) * RX.VOXEL_STUDS)))
+    def pts(name, seq):
+        lines.append('MapLayout.%s = {' % name)
+        for (px, py) in seq:
+            X, Y, Z = to_roblox(px - cx, py - cy, TOP)
+            lines.append('\tVector3.new(%s, %s, %s),' % (fmt(X), fmt(Y), fmt(Z)))
+        lines.append('}')
+    lines.append('')
+    lines.append('-- Visitor route at ground level: walk In, pay at the ticket window (last In point), walk Tour,')
+    lines.append('-- look into the pen at each ViewSpot, then walk Out and leave.')
+    pts('VisitorIn', info['visitor_in'])
+    pts('VisitorTour', info['visitor_tour'])
+    pts('VisitorOut', info['visitor_out'])
+    lines.append('MapLayout.ViewSpots = {')
+    for (sx_, sy_), (lx, ly) in info['view_spots']:
+        A = to_roblox(sx_ - cx, sy_ - cy, TOP); B_ = to_roblox(lx - cx, ly - cy, TOP)
+        lines.append('\t{ Stand = Vector3.new(%s, %s, %s), LookAt = Vector3.new(%s, %s, %s) },' % tuple(fmt(a) for a in A + B_))
+    lines.append('}')
     lines += ['', 'MapLayout.Items = {']
     for name, x, y, z, k, lift in L.items:
         X, Y, Z = to_roblox(x - cx, y - cy, z)
