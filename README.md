@@ -94,3 +94,12 @@ To rebuild after changing an animal: `python blender/build_animals.py --preview`
 ## Fresh save slot
 
 To start everyone from zero while testing, bump `Config.DataStoreName` (for example `_v1` to `_v2`).
+
+## Hand-editing the animals (Blender master file)
+
+`art/master/Animals_Master.blend` holds all 200 animals, one collection per zone, ready to tweak by hand
+(it has a READ ME text inside: open the Scripting tab to see it). It is now the master copy of the animal models.
+After editing, run `blender/master/export_master.py` inside Blender (Scripting tab > Open > Run Script).
+It rewrites `art/export/animals/Animals_*.fbx`, `AnimalPalette.png`, `Animals_setup.lua` and the sizes in
+`src/shared/AnimalCatalog.luau`; then re-import the changed zones in Studio. Don't re-run `build_animals.py`
+for the models after hand edits, or it will overwrite them.
