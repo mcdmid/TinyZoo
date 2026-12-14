@@ -31,30 +31,27 @@ How data works: the server keeps each player's data in `PlayerData` and copies i
 
 ## Importing new models into Studio
 
+Rojo can't sync MeshParts (plugins aren't allowed to set a MeshPart's mesh), so models live in the place itself, under ReplicatedStorage > Assets. The `.rbxm` files in `assets/` are backups in git.
+
 Do this when a PR changes anything in `art/export/`. Each model set (WorldKit, Pens, Creatures, Characters) has a `<Set>_All.fbx` and a `<Set>_setup.lua`. For each set:
 
 1. In Studio: **Home** tab > **Import 3D**. Pick `art/export/<Set>_All.fbx`.
 2. In the import window, untick **Merge Meshes**. Click **Import**.
 3. In the Explorer, click the model it just added (named after the file).
 4. Open `art/export/<Set>_setup.lua` in Notepad, press **Ctrl+A**, **Ctrl+C**.
-5. In Studio: **View** > **Command Bar**. Click in it, **Ctrl+V**, press **Enter**. The Output says `<Set> ready: N pieces. Missing: none`.
-6. Right-click the model > **Save to File...** and save it over `assets/<Set>/<Set>.rbxm` (same name as the set).
-7. Delete the model from the Explorer (the sync below puts it back in the right place).
+5. Click in the **Command Bar**, **Ctrl+V**, press **Enter**. The Output says `<Set> ready in ReplicatedStorage > Assets: N pieces. Missing: none`.
+6. Right-click the model (now in ReplicatedStorage > Assets > `<Set>`) > **Save to File...** and save it over `assets/<Set>/<Set>.rbxm`.
 
-Then do **Updating models** below and commit the `.rbxm` files in GitHub Desktop.
+Then **Ctrl+S**, and commit the `.rbxm` files in GitHub Desktop.
 
-## Updating models
+## Restoring models from the backups
 
-Model folders live in the place itself, because the normal sync would remove them. Whenever a file in `assets/` changes:
-
-1. Run `rojo serve assets.project.json`.
-2. In Studio, Rojo plugin: **Connect**, wait for it to finish, then **Disconnect**.
-3. Press **Ctrl+S**.
+On a new place or PC: right-click **Workspace** > **Insert from File...** and pick each `assets/<Set>/<Set>.rbxm`. Then paste `art/export/restore_assets.lua` into the Command Bar and press Enter. **Ctrl+S**.
 
 ## Publishing
 
 1. Merge the PR. In GitHub Desktop: **Current branch > main**, then **Fetch origin**, then **Pull origin**.
-2. If models changed, do **Updating models** first.
+2. If models changed, do **Importing new models into Studio** first.
 3. Run `rojo serve`, **Connect**, then **Disconnect**.
 4. Press **Play** while disconnected (this is exactly what gets published) and check it works.
 5. **Ctrl+S**, then **File > Publish to Roblox**.

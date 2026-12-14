@@ -2,6 +2,7 @@
 -- 1. Import Pens_All.fbx with Import 3D (Merge Meshes unticked).
 -- 2. Select the imported model in the Explorer.
 -- 3. Paste this whole file into the Command Bar and press Enter.
+-- It tidies the pieces and moves them to ReplicatedStorage > Assets > Pens, then press Ctrl+S.
 local SPECS = {
 	["GardenFence"] = { Size = Vector3.new(24.375, 7.1875, 24.6875), Collide = false, Precise = false, Transparency = 0.0 },
 	["Hutch"] = { Size = Vector3.new(6.875, 6.5625, 5), Collide = true, Precise = false, Transparency = 0.0 },
@@ -38,7 +39,21 @@ end
 for name in SPECS do
 	if not seen[name] then table.insert(missing, name) end
 end
-out.Parent = model.Parent
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local assets = ReplicatedStorage:FindFirstChild("Assets")
+if not assets then
+	assets = Instance.new("Folder")
+	assets.Name = "Assets"
+	assets.Parent = ReplicatedStorage
+end
+local folder = assets:FindFirstChild("Pens")
+if not folder then
+	folder = Instance.new("Folder")
+	folder.Name = "Pens"
+	folder.Parent = assets
+end
+folder:ClearAllChildren()
+out.Parent = folder
 model:Destroy()
 Selection:Set({ out })
-print(("[TinyZoo] %s ready: %d pieces. Missing: %s"):format(out.Name, found, #missing > 0 and table.concat(missing, ", ") or "none"))
+print(("[TinyZoo] %s ready in ReplicatedStorage > Assets: %d pieces. Missing: %s"):format(out.Name, found, #missing > 0 and table.concat(missing, ", ") or "none"))

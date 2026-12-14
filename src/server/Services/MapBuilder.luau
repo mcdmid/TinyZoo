@@ -22,7 +22,9 @@ local function findPieces(): { [string]: BasePart }
 		return pieces
 	end
 	for _, inst in assets:GetDescendants() do
-		if inst:IsA("BasePart") and not pieces[inst.Name] then
+		-- A MeshPart with no mesh is invisible, so skip those and report them as missing.
+		local hasMesh = not inst:IsA("MeshPart") or (inst :: MeshPart).MeshId ~= ""
+		if inst:IsA("BasePart") and hasMesh and not pieces[inst.Name] then
 			pieces[inst.Name] = inst
 		end
 	end
@@ -30,8 +32,8 @@ local function findPieces(): { [string]: BasePart }
 end
 
 local function warnOwner(missing: { string })
-	local text = ("Tiny Zoo: %d model pieces are missing, so parts of the map won't show. "
-		.. "Run the 'Updating models' steps in the README. Missing: %s"):format(
+	local text = ("Tiny Zoo: %d model pieces are missing or have no mesh, so parts of the map won't show. "
+		.. "Re-import them (README: Importing new models into Studio). Missing: %s"):format(
 		#missing,
 		table.concat(missing, ", ", 1, math.min(#missing, 12)) .. (if #missing > 12 then ", ..." else "")
 	)
@@ -106,9 +108,11 @@ function MapBuilder.Start()
 	map.Name = "StarterMap"
 
 	local missingSet: { [string]: boolean } = {}
+	local built = 0
 	for _, item in MapLayout.Items do
 		local source = pieces[item.Name]
 		if source then
+			built += 1
 			local part = source:Clone()
 			part.Anchored = true
 			part.CFrame = MAP_ORIGIN * CFrame.new(item.Position) * CFrame.Angles(0, math.rad(90 * item.Turn), 0)
@@ -127,6 +131,7 @@ function MapBuilder.Start()
 		table.insert(missing, name)
 	end
 	table.sort(missing)
+	print(("[MapBuilder] Built %d of %d map pieces."):format(built, #MapLayout.Items))
 	if #missing > 0 then
 		warnOwner(missing)
 	end

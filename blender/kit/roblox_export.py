@@ -220,6 +220,7 @@ def write_setup_lua(set_name, pieces, path):
         '-- 1. Import %s_All.fbx with Import 3D (Merge Meshes unticked).' % set_name,
         '-- 2. Select the imported model in the Explorer.',
         '-- 3. Paste this whole file into the Command Bar and press Enter.',
+        '-- It tidies the pieces and moves them to ReplicatedStorage > Assets > %s, then press Ctrl+S.' % set_name,
         'local SPECS = {',
     ]
     for p in pieces:
@@ -257,10 +258,24 @@ def write_setup_lua(set_name, pieces, path):
         'for name in SPECS do',
         '\tif not seen[name] then table.insert(missing, name) end',
         'end',
-        'out.Parent = model.Parent',
+        'local ReplicatedStorage = game:GetService("ReplicatedStorage")',
+        'local assets = ReplicatedStorage:FindFirstChild("Assets")',
+        'if not assets then',
+        '\tassets = Instance.new("Folder")',
+        '\tassets.Name = "Assets"',
+        '\tassets.Parent = ReplicatedStorage',
+        'end',
+        'local folder = assets:FindFirstChild("%s")' % set_name,
+        'if not folder then',
+        '\tfolder = Instance.new("Folder")',
+        '\tfolder.Name = "%s"' % set_name,
+        '\tfolder.Parent = assets',
+        'end',
+        'folder:ClearAllChildren()',
+        'out.Parent = folder',
         'model:Destroy()',
         'Selection:Set({ out })',
-        'print(("[TinyZoo] %s ready: %d pieces. Missing: %s"):format(out.Name, found, #missing > 0 and table.concat(missing, ", ") or "none"))',
+        'print(("[TinyZoo] %s ready in ReplicatedStorage > Assets: %d pieces. Missing: %s"):format(out.Name, found, #missing > 0 and table.concat(missing, ", ") or "none"))',
     ]
     with open(path, 'w', newline='\r\n') as f:
         f.write('\n'.join(lines) + '\n')
