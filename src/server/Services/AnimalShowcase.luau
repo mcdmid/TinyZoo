@@ -38,7 +38,7 @@ local function tag(parent: BasePart, lines: string, colour: Color3, offsetY: num
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.new(0, width, 0, 44)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, offsetY, 0)
-	gui.MaxDistance = 80
+	gui.MaxDistance = 45
 	gui.AlwaysOnTop = false
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
@@ -76,7 +76,7 @@ function AnimalShowcase.Start()
 	floor.Anchored = true
 	floor.Size = Vector3.new(width, 1, depth)
 	floor.CFrame = CFrame.new(START_X - 20 + width / 2, GROUND - 0.5, 0)
-	floor.Color = Color3.fromRGB(196, 232, 170)
+	floor.Color = Color3.fromRGB(120, 176, 96)
 	floor.Material = Enum.Material.SmoothPlastic
 	floor.TopSurface = Enum.SurfaceType.Smooth
 	floor.Parent = folder
