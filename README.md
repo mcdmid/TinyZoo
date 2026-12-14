@@ -97,7 +97,7 @@ To start everyone from zero while testing, bump `Config.DataStoreName` (for exam
 
 ## Hand-editing the animals (Blender master file)
 
-`art/master/Animals_Master.blend` holds all 200 animals, one collection per zone, ready to tweak by hand
+`art/master/Animals_Master.blend` holds all 200 animals, one collection per zone, each split into separate blocks (eyes, ears, legs...) ready to tweak by hand
 (it has a READ ME text inside: open the Scripting tab to see it). It is now the master copy of the animal models.
 After editing, run `blender/master/export_master.py` inside Blender (Scripting tab > Open > Run Script).
 It rewrites `art/export/animals/Animals_*.fbx`, `AnimalPalette.png`, `Animals_setup.lua` and the sizes in

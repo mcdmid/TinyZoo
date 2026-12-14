@@ -11,9 +11,11 @@ It writes, in art/export/animals/:
     Animals_setup.lua         the Command Bar script, with each animal's new size
 and updates the sizes in src/shared/AnimalCatalog.luau.
 
-What it reads from the master file: every MESH object inside a "Zone_..." collection, with its
-modifiers, rotation and scale applied (its position is ignored). Colours come from the face colour
-attribute "Col". The object name is the animal's id in the game, so don't rename animals.
+What it reads from the master file: in every "Zone_..." collection, each animal is an Empty named with the
+animal's game id, and all MESH objects parented under it are joined into one model (modifiers, rotation and
+scale applied; where the animal stands in the file is ignored). A plain mesh with no parent also counts as
+one animal. Colours come from the face colour attribute "Col" (faces without it export white).
+Don't rename the animal Empties: the name is how the game finds the model.
 The master file itself is not changed.
 """
 import os
@@ -105,30 +107,43 @@ def main():
     depsgraph = bpy.context.evaluated_depsgraph_get()
     zones = sorted((c for c in bpy.data.collections if c.name.startswith('Zone_')), key=lambda c: c.name)
 
-    # 1. evaluated, centred meshes with their face colours
-    items = []  # (zone id, name, mesh copy, colours)
+    # 1. one joined, centred mesh per animal, with its face colours
+    items = []  # (zone id, name, mesh, colours, size, tris)
     palette = Palette()
     for zc in zones:
         zid = zc.name[5:]
-        for ob in sorted((o for o in zc.all_objects if o.type == 'MESH'), key=lambda o: o.location.x):
-            ev = ob.evaluated_get(depsgraph)
-            me = bpy.data.meshes.new_from_object(ev, depsgraph=depsgraph)
-            m = ob.matrix_world.copy()
-            m.translation = (0, 0, 0)
-            me.transform(m)
-            xs = [v.co for v in me.vertices]
-            lo = [min(c[k] for c in xs) for k in range(3)]
-            hi = [max(c[k] for c in xs) for k in range(3)]
+        roots = [o for o in zc.objects if o.parent is None and (o.type == 'EMPTY' or o.type == 'MESH')]
+        for root in sorted(roots, key=lambda o: o.location.x):
+            parts = [root] if root.type == 'MESH' else []
+            parts += [o for o in root.children_recursive if o.type == 'MESH']
+            if not parts:
+                continue
+            origin = root.matrix_world.to_translation()
+            verts, faces, cols = [], [], []
+            for ob in parts:
+                ev = ob.evaluated_get(depsgraph)
+                me = bpy.data.meshes.new_from_object(ev, depsgraph=depsgraph)
+                m = ob.matrix_world.copy()
+                m.translation -= origin
+                me.transform(m)
+                base = len(verts)
+                verts += [tuple(v.co) for v in me.vertices]
+                faces += [tuple(base + i for i in p.vertices) for p in me.polygons]
+                cols += face_colours(me)
+                bpy.data.meshes.remove(me)
+            lo = [min(v[k] for v in verts) for k in range(3)]
+            hi = [max(v[k] for v in verts) for k in range(3)]
             centre = [(a + b) / 2 for a, b in zip(lo, hi)]
-            for v in me.vertices:
-                v.co = (v.co[0] - centre[0], v.co[1] - centre[1], v.co[2] - centre[2])
-            cols = face_colours(me)
+            verts = [(v[0] - centre[0], v[1] - centre[1], v[2] - centre[2]) for v in verts]
+            me = bpy.data.meshes.new(root.name + '__export')
+            me.from_pydata(verts, [], faces)
+            me.update()
             for c in cols:
                 palette.get(c)
             size = (hi[0] - lo[0], hi[2] - lo[2], hi[1] - lo[1])  # Roblox X, Y, Z
             tris = sum(len(p.vertices) - 2 for p in me.polygons)
-            assert tris <= TRI_LIMIT, '%s has %d triangles (Roblox limit %d)' % (ob.name, tris, TRI_LIMIT)
-            items.append((zid, ob.name, me, cols, size, tris))
+            assert tris <= TRI_LIMIT, '%s has %d triangles (Roblox limit %d)' % (root.name, tris, TRI_LIMIT)
+            items.append((zid, root.name, me, cols, size, tris))
 
     # 2. palette texture and material
     pal_path = os.path.join(out_dir, 'AnimalPalette.png')
