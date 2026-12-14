@@ -68,6 +68,29 @@ python blender/build_tinyzoo.py --preview  # also renders art/export/preview_*.p
 
 `blender/kit/` is the reusable part: `lib.py` (voxels), `blocks.py`, `env.py`, `pens.py`, `animals.py` (pieces) and `roblox_export.py` (greedy meshing, one shared palette texture, FBX export, Studio setup script). Scale is 1 block = 16 voxels = 5 studs, so a 1-block visitor is the same height as a player.
 
+## Animals (all 200 launch animals)
+
+The animals are built by `blender/build_animals.py` from one spec per animal in `blender/kit/zoo200.py` (body plans in `blender/kit/kit.py`). Everything lands in `art/export/animals/`:
+
+- `Animals_<NN>_<Zone>.fbx`: one file per zone, each mesh named after its animal (for example `CheetahCub`).
+- `Animals_setup.lua`: one Command Bar script that works for every zone file.
+- `Animals.blend`: every model in Blender, one collection per zone.
+- `preview_<NN>_<Zone>.png`: renders of the exported meshes.
+- `src/shared/AnimalCatalog.luau` (generated): every animal's Id, name, zone, rarity and size, for the game code.
+
+To bring a zone into Studio (start with `Animals_01_Garden.fbx`):
+
+1. **Home** tab > **Import 3D**. Pick `art/export/animals/Animals_01_Garden.fbx`.
+2. In the import window, untick **Merge Meshes**. Click **Import**.
+3. In the Explorer, click the model it just added.
+4. Open `art/export/animals/Animals_setup.lua` in Notepad, press **Ctrl+A**, **Ctrl+C**.
+5. Click in the **Command Bar**, **Ctrl+V**, press **Enter**. The Output says `10 animals ready in ReplicatedStorage > Assets > Animals (01_Garden)`.
+6. **Ctrl+S**.
+
+Repeat for any other zone. Each run only replaces that zone's animals.
+
+To rebuild after changing an animal: `python blender/build_animals.py --preview`.
+
 ## Fresh save slot
 
 To start everyone from zero while testing, bump `Config.DataStoreName` (for example `_v1` to `_v2`).

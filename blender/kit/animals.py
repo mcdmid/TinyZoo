@@ -116,13 +116,13 @@ def bristle():
     for x0 in (3, 10):
         v.box(x0, 3, 0, x0 + 3, 6, 1, foot)
         v.box(x0, 11, 0, x0 + 3, 14, 1, foot)
-    # apple riding on its back
-    v.box(6, 8, 11, 11, 13, 15, apple)
-    v.box(6, 8, 11, 11, 9, 12, apple_d)
-    v.set(6, 12, 14, apple_d)
-    for p in ((6, 8, 14), (10, 8, 14), (6, 12, 11), (10, 12, 11)):
-        v.d.pop(p, None)
-    v.box(8, 10, 15, 9, 11, 17, stem)
+    # apple riding on its back: a whole, upright, straight-edged apple
+    for p in [p for p in v.d if 5 <= p[0] <= 10 and 6 <= p[1] <= 11 and p[2] >= 10]:
+        v.d.pop(p)
+    v.box(5, 6, 10, 11, 12, 15, apple)
+    v.box(5, 6, 10, 11, 12, 11, apple_d)          # even shaded base row
+    v.box(7, 8, 15, 9, 10, 17, stem)              # centred stem
+    v.box(9, 8, 16, 11, 10, 17, leaf)             # leaf to one side
     v.box(9, 10, 16, 11, 12, 17, leaf)
     v.set(7, 9, 13, H('#ff8a7a'))                 # shine
     return v

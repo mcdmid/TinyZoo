@@ -1,0 +1,249 @@
+"""Build all 200 launch animals as game-ready Roblox models.
+
+Run from the repo root (needs `pip install bpy pillow`):
+    python blender/build_animals.py              # FBX per zone, setup script, catalogue, Animals.blend
+    python blender/build_animals.py --preview    # also render art/export/animals/preview_<zone>.png
+
+Every animal comes from one spec in blender/kit/zoo200.py, drawn by the body plans in blender/kit/kit.py
+(the same code that made the approved design pass 3 sheets). The concept sheets stood water-dwellers on a
+little puddle; game models leave it off, because the pen supplies the water.
+
+Outputs (all in art/export/animals/ unless noted):
+    Animals_<NN>_<Zone>.fbx   one per zone, each mesh named after its animal (e.g. CheetahCub)
+    Animals_setup.lua         one Command Bar script for every zone file
+    AnimalPalette.png         the shared colour texture (also embedded in every FBX)
+    Animals.blend             every model in Blender, one collection per zone
+    animals.md                triangle counts and sizes
+    src/shared/AnimalCatalog.luau   id, name, zone and rarity of every animal, for the game code
+"""
+import math
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(HERE, 'kit'))
+
+import bpy  # noqa: E402
+import lib  # noqa: E402
+import kit  # noqa: E402
+import zoo200  # noqa: E402
+import roblox_export as RX  # noqa: E402
+
+OUT = os.path.join(ROOT, 'art', 'export', 'animals')
+TRI_LIMIT = 20000  # Roblox MeshPart limit
+
+
+def camel(name):
+    return ''.join(w[:1].upper() + w[1:] for w in re.split(r'[^A-Za-z0-9]+', name) if w)
+
+
+def zone_id(zi, zone):
+    return '%02d_%s' % (zi + 1, camel(zone))
+
+
+def game_spec(spec):
+    s = dict(spec)
+    s['aquatic'] = False  # no concept-sheet puddle
+    return s
+
+
+def catalogue():
+    """[(zone index, zone name, animal id, display name, rarity, spec)]"""
+    out = []
+    for zi, (zone, animals) in enumerate(zoo200.ZONES):
+        for name, rarity, spec in animals:
+            out.append((zi, zone, camel(name), name, rarity, spec))
+    ids = [a[2] for a in out]
+    assert len(set(ids)) == len(ids), 'animal ids must be unique'
+    return out
+
+
+def write_setup_lua(pieces, zone_of, path):
+    lines = [
+        '-- Tiny Zoo animals setup. Works for every Animals_<NN>_<Zone>.fbx file.',
+        '-- 1. Home > Import 3D, pick one Animals_..._.fbx, untick Merge Meshes, Import.',
+        '-- 2. Click the imported model in the Explorer.',
+        '-- 3. Paste this whole file into the Command Bar and press Enter.',
+        '-- Each animal goes to ReplicatedStorage > Assets > Animals > <zone>. Other zones are left alone.',
+        'local SPECS = {',
+    ]
+    for p in pieces:
+        lines.append('\t["%s"] = { Zone = "%s", Size = %s },' % (p.name, zone_of[p.name], RX.lua_vec(p.size_studs())))
+    lines += [
+        '}',
+        'local Selection = game:GetService("Selection")',
+        'local model = Selection:Get()[1]',
+        'assert(model, "Select the imported animals model first")',
+        'local ReplicatedStorage = game:GetService("ReplicatedStorage")',
+        'local function folder(parent, name)',
+        '\tlocal f = parent:FindFirstChild(name)',
+        '\tif not f then',
+        '\t\tf = Instance.new("Folder")',
+        '\t\tf.Name = name',
+        '\t\tf.Parent = parent',
+        '\tend',
+        '\treturn f',
+        'end',
+        'local animals = folder(folder(ReplicatedStorage, "Assets"), "Animals")',
+        'local found, zones = 0, {}',
+        'for _, part in model:GetDescendants() do',
+        '\tlocal spec = part:IsA("MeshPart") and SPECS[part.Name]',
+        '\tif spec then',
+        '\t\tlocal zoneFolder = folder(animals, spec.Zone)',
+        '\t\tlocal old = zoneFolder:FindFirstChild(part.Name)',
+        '\t\tif old then old:Destroy() end',
+        '\t\tlocal pivot = part.Position',
+        '\t\tpart.Size = spec.Size',
+        '\t\tpart.Position = pivot',
+        '\t\tpart.Anchored = true',
+        '\t\tpart.CanCollide = false',
+        '\t\tpart.CanQuery = true',
+        '\t\tpart.CanTouch = false',
+        '\t\tpart.CollisionFidelity = Enum.CollisionFidelity.Box',
+        '\t\tpart.Material = Enum.Material.SmoothPlastic',
+        '\t\tpart.Parent = zoneFolder',
+        '\t\tfound += 1',
+        '\t\tzones[spec.Zone] = true',
+        '\tend',
+        'end',
+        'model:Destroy()',
+        'local names = {}',
+        'for z in zones do table.insert(names, z) end',
+        'table.sort(names)',
+        'print(("[TinyZoo] %d animals ready in ReplicatedStorage > Assets > Animals (%s)"):format(found, table.concat(names, ", ")))',
+    ]
+    with open(path, 'w', newline='\r\n') as f:
+        f.write('\n'.join(lines) + '\n')
+
+
+def write_catalogue(cat, pieces_by_id, path):
+    lines = [
+        '--!strict',
+        '-- Generated by blender/build_animals.py. Do not edit by hand: change blender/kit/zoo200.py and rebuild.',
+        '-- Every launch animal: Id matches the model name in ReplicatedStorage > Assets > Animals > <Zone>.',
+        '',
+        'export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary"',
+        'export type Animal = { Id: string, Name: string, Zone: string, ZoneNumber: number, Rarity: Rarity, Size: Vector3 }',
+        '',
+        'local AnimalCatalog: { Animal } = {',
+    ]
+    for zi, zone, aid, name, rarity, _ in cat:
+        lines.append('\t{ Id = "%s", Name = "%s", Zone = "%s", ZoneNumber = %d, Rarity = "%s", Size = %s },' % (
+            aid, name, zone_id(zi, zone), zi + 1, rarity, RX.lua_vec(pieces_by_id[aid].size_studs())))
+    lines += ['}', '', 'return AnimalCatalog', '']
+    with open(path, 'w') as f:
+        f.write('\n'.join(lines))
+
+
+def main():
+    preview = '--preview' in sys.argv
+    os.makedirs(OUT, exist_ok=True)
+    lib.reset()
+    cat = catalogue()
+
+    pieces, zone_of = [], {}
+    for zi, zone, aid, name, rarity, spec in cat:
+        p = RX.Piece(aid, kit.make(game_spec(spec)), collide='none', folder=zone_id(zi, zone))
+        pieces.append(p)
+        zone_of[aid] = zone_id(zi, zone)
+
+    palette = RX.Palette()
+    for p in pieces:
+        for c in p.d.values():
+            palette.get(c)
+    pal_path = os.path.join(OUT, 'AnimalPalette.png')
+    palette.save(pal_path)
+    mat = RX.make_material('TinyZooAnimals', pal_path)
+    print('palette colours:', len(palette.colours))
+
+    by_zone, objects, report = {}, {}, []
+    for p in pieces:
+        col = by_zone.setdefault(p.folder, [])
+        zi = int(p.folder[:2]) - 1
+        ob, tris = RX.build_object(p, palette, mat, location=(len(col) * 8.0, -zi * 10.0, 0))
+        assert tris <= TRI_LIMIT, '%s has %d triangles' % (p.name, tris)
+        objects[p.name] = ob
+        col.append(p)
+        report.append((p.folder, p.name, tris, p.size_studs()))
+
+    for zid, ps in by_zone.items():
+        RX.export_fbx([objects[p.name] for p in ps], os.path.join(OUT, 'Animals_%s.fbx' % zid))
+    write_setup_lua(pieces, zone_of, os.path.join(OUT, 'Animals_setup.lua'))
+    write_catalogue(cat, {p.name: p for p in pieces}, os.path.join(ROOT, 'src', 'shared', 'AnimalCatalog.luau'))
+
+    with open(os.path.join(OUT, 'animals.md'), 'w') as f:
+        f.write('| Zone | Animal | Triangles | Size (studs) |\n| --- | --- | --- | --- |\n')
+        for z, n, t, size in report:
+            f.write('| %s | %s | %d | %s |\n' % (z, n, t, ' x '.join(('%.3f' % a).rstrip('0').rstrip('.') for a in size)))
+    print('animals:', len(pieces), 'triangles:', sum(r[2] for r in report), 'max:', max(r[2] for r in report))
+
+    # Blender file: one collection per zone, animals in a row, zones front to back
+    scene_col = bpy.context.scene.collection
+    for zid, ps in by_zone.items():
+        zc = bpy.data.collections.new('Zone_' + zid)
+        scene_col.children.link(zc)
+        for p in ps:
+            ob = objects[p.name]
+            for c in list(ob.users_collection):
+                c.objects.unlink(ob)
+            zc.objects.link(ob)
+    bpy.ops.file.pack_all()
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'Animals.blend'), compress=True)
+
+    if preview:
+        render_previews(by_zone, objects)
+
+
+def render_previews(by_zone, objects):
+    """Render the exported meshes (not the concept voxels) so the game models can be checked."""
+    s = bpy.context.scene
+    s.render.engine = 'CYCLES'
+    s.cycles.samples = 24
+    s.cycles.use_denoising = True
+    s.view_settings.view_transform = 'Standard'
+    s.render.resolution_x, s.render.resolution_y = 2000, 420
+    w = bpy.data.worlds.new('W')
+    w.use_nodes = True
+    w.node_tree.nodes['Background'].inputs[0].default_value = (1.0, 0.97, 0.88, 1)
+    w.node_tree.nodes['Background'].inputs[1].default_value = 1.0
+    s.world = w
+    sun = bpy.data.objects.new('Sun', bpy.data.lights.new('Sun', 'SUN'))
+    sun.data.energy = 3.0
+    sun.rotation_euler = (math.radians(48), 0, math.radians(30))
+    s.collection.objects.link(sun)
+    bpy.ops.mesh.primitive_plane_add(size=2000, location=(0, 0, 0))
+    ground = bpy.context.active_object
+    gm = bpy.data.materials.new('Ground')
+    gm.use_nodes = True
+    gm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (1.0, 0.95, 0.82, 1)
+    ground.data.materials.append(gm)
+    cam = bpy.data.objects.new('Cam', bpy.data.cameras.new('Cam'))
+    cam.data.type = 'ORTHO'
+    s.collection.objects.link(cam)
+    s.camera = cam
+    for zid, ps in by_zone.items():
+        obs = [objects[p.name] for p in ps]
+        for o in objects.values():
+            o.hide_render = o not in obs
+        ground.hide_render = False
+        # stand each one on the ground in a row, 8 studs apart
+        for i, o in enumerate(obs):
+            lo = min((o.matrix_world @ v.co).z for v in o.data.vertices)
+            o.location.z -= lo
+        xs = [o.location.x for o in obs]
+        y = obs[0].location.y
+        mid = ((min(xs) + max(xs)) / 2, y, 2.5)
+        cam.data.ortho_scale = (max(xs) - min(xs)) + 9
+        d = 60
+        el, az = math.radians(15), math.radians(-12)
+        cam.location = (mid[0] + d * math.cos(el) * math.sin(az), mid[1] - d * math.cos(el) * math.cos(az), mid[2] + d * math.sin(el))
+        cam.rotation_euler = (math.radians(90) - el, 0, az)
+        s.render.filepath = os.path.join(OUT, 'preview_%s.png' % zid)
+        bpy.ops.render.render(write_still=True)
+        print('preview', zid)
+
+
+if __name__ == '__main__':
+    main()
