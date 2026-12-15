@@ -42,8 +42,8 @@ local COLORS = {
 	WoodDark = Color3.fromHex("8a5a33"),
 	Hay = Color3.fromHex("f1cf5c"),
 	Flower = { Color3.fromHex("ff9ec4"), Color3.fromHex("ffffff"), Color3.fromHex("ffd84d"), Color3.fromHex("8fb8ff") },
-	Hedge = Color3.fromHex("4f9f4a"),
-	HedgeLight = Color3.fromHex("66b85a"),
+	Hedge = Color3.fromHex("3e8540"),
+	HedgeLight = Color3.fromHex("4f9f4a"),
 	Blossom = { Color3.fromHex("fff4f7"), Color3.fromHex("ff9ec4") },
 }
 
@@ -172,7 +172,8 @@ buildHedge = function(parent: Instance, rng: Random)
 		local along = (b - a).Unit
 		local base = CFrame.lookAt((a + b) / 2, b)
 		-- One solid block for the whole run (overlapping the corners so they close up).
-		block(hedge, "Hedge", Vector3.new(4.4, HEDGE_HEIGHT, length + 4.4), base + Vector3.new(0, HEDGE_HEIGHT / 2, 0), COLORS.Hedge, true)
+		local body = block(hedge, "Hedge", Vector3.new(4.4, HEDGE_HEIGHT, length + 4.4), base + Vector3.new(0, HEDGE_HEIGHT / 2, 0), COLORS.Hedge, true)
+		body.Material = Enum.Material.Grass -- leafy texture for free, no extra triangles
 		-- Lumpy tops, a block long each, so it reads as a clipped voxel hedge.
 		local steps = math.floor(length / 5 + 0.5)
 		for i = 0, steps - 1 do
