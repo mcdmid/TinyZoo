@@ -42,14 +42,18 @@ local COLORS = {
 	WoodDark = Color3.fromHex("8a5a33"),
 	Hay = Color3.fromHex("f1cf5c"),
 	Flower = { Color3.fromHex("ff9ec4"), Color3.fromHex("ffffff"), Color3.fromHex("ffd84d"), Color3.fromHex("8fb8ff") },
+	Hedge = Color3.fromHex("4f9f4a"),
+	HedgeLight = Color3.fromHex("66b85a"),
+	Blossom = { Color3.fromHex("fff4f7"), Color3.fromHex("ff9ec4") },
 }
 
+local buildHedge: (parent: Instance, rng: Random) -> ()
 local fieldsFolder: Folder
 local areasFolder: Folder
 local areaModels: { [string]: Instance } = {}
 local busy: { [Player]: boolean } = {}
 
-local function block(parent: Instance, name: string, size: Vector3, cframe: CFrame, color: Color3, collide: boolean?): Part
+local function block(parent: Instance, name: string, size: Vector3, cframe: CFrame, color: Color3, collide: boolean?, shadow: boolean?): Part
 	local part = Instance.new("Part")
 	part.Name = name
 	part.Anchored = true
@@ -62,6 +66,7 @@ local function block(parent: Instance, name: string, size: Vector3, cframe: CFra
 	part.Color = color
 	part.Size = size
 	part.CFrame = cframe
+	part.CastShadow = shadow ~= false
 	part.Parent = parent
 	return part
 end
@@ -136,6 +141,56 @@ local function buildCrop(parent: Instance, crop: Crop, rng: Random)
 	end
 end
 
+-- The hedge round the biggest the zoo can grow (every area bought), joining the hedge
+-- either side of the entrance arch. Built from plain blocks, not the TallHedge mesh: that
+-- mesh is ~2,300 triangles per block and this hedge is ~220 blocks long, which would be
+-- half a million triangles on a phone. This way it's one long solid block per straight run
+-- (players can't jump it) plus a lumpy lighter top every 5 studs and a few blossoms, about
+-- 300 simple parts in all.
+local HEDGE_HEIGHT = 9 -- studs: taller than a jump (7.2), close to the entrance hedge
+local HEDGE_RUNS: { { number } } = {
+	-- x1, z1, x2, z2 along the middle of the hedge (2.5 studs outside the zoo's edge)
+	{ -42.5, 27.5, -42.5, 7.5 },
+	{ -42.5, 7.5, -212.5, 7.5 },
+	{ -212.5, 7.5, -212.5, -67.5 },
+	{ -212.5, -67.5, -42.5, -67.5 },
+	{ -42.5, -67.5, -42.5, -137.5 },
+	{ -42.5, -137.5, 42.5, -137.5 },
+	{ 42.5, -137.5, 42.5, -67.5 },
+	{ 42.5, -67.5, 212.5, -67.5 },
+	{ 212.5, -67.5, 212.5, 7.5 },
+	{ 212.5, 7.5, 42.5, 7.5 },
+	{ 42.5, 7.5, 42.5, 27.5 },
+}
+
+buildHedge = function(parent: Instance, rng: Random)
+	local hedge = Instance.new("Model")
+	hedge.Name = "ZooHedge"
+	for _, run in HEDGE_RUNS do
+		local a, b = Vector3.new(run[1], GROUND, run[2]), Vector3.new(run[3], GROUND, run[4])
+		local length = (b - a).Magnitude
+		local along = (b - a).Unit
+		local base = CFrame.lookAt((a + b) / 2, b)
+		-- One solid block for the whole run (overlapping the corners so they close up).
+		block(hedge, "Hedge", Vector3.new(4.4, HEDGE_HEIGHT, length + 4.4), base + Vector3.new(0, HEDGE_HEIGHT / 2, 0), COLORS.Hedge, true)
+		-- Lumpy tops, a block long each, so it reads as a clipped voxel hedge.
+		local steps = math.floor(length / 5 + 0.5)
+		for i = 0, steps - 1 do
+			local mid = a + along * (i * 5 + 2.5)
+			local h = if i % 3 == 0 then 1.6 elseif i % 3 == 1 then 0.9 else 1.25
+			local cap = CFrame.lookAt(mid, mid + along) + Vector3.new(0, HEDGE_HEIGHT + h / 2 - 0.2, 0)
+			block(hedge, "HedgeTop", Vector3.new(4.0, h, 4.6), cap, COLORS.HedgeLight, false, false)
+			if rng:NextInteger(1, 4) == 1 then
+				local color = COLORS.Blossom[rng:NextInteger(1, #COLORS.Blossom)]
+				local side = if rng:NextInteger(0, 1) == 0 then -1 else 1
+				local dot = cap * CFrame.new(side * rng:NextNumber(0.4, 1.4), h / 2 + 0.2, rng:NextNumber(-1.6, 1.6))
+				block(hedge, "Blossom", Vector3.new(0.6, 0.4, 0.6), dot, color, false, false)
+			end
+		end
+	end
+	hedge.Parent = parent
+end
+
 local function buildFields()
 	fieldsFolder = Instance.new("Folder")
 	fieldsFolder.Name = "Fields"
@@ -172,7 +227,7 @@ local function buildFields()
 	end
 	local placed = 0
 	local tries = 0
-	while placed < 60 and tries < 2000 do
+	while placed < 45 and tries < 2000 do
 		tries += 1
 		local x, z = rng:NextNumber(WORLD.MinX + 6, WORLD.MaxX - 6), rng:NextNumber(WORLD.MinZ + 6, WORLD.MaxZ - 6)
 		-- Most trees near the edge of the world.
@@ -187,10 +242,11 @@ local function buildFields()
 		local x, z = rng:NextNumber(WORLD.MinX + 4, WORLD.MaxX - 4), rng:NextNumber(WORLD.MinZ + 4, WORLD.MaxZ - 4)
 		if clear(x, z) then
 			local color = COLORS.Flower[rng:NextInteger(1, #COLORS.Flower)]
-			block(fieldsFolder, "Flower", Vector3.new(0.8, 0.5, 0.8), CFrame.new(x, GROUND + 0.25, z), color)
-			block(fieldsFolder, "FlowerLeaf", Vector3.new(1.2, 0.2, 0.5), CFrame.new(x, GROUND + 0.1, z) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0), COLORS.GrassDark)
+			block(fieldsFolder, "Flower", Vector3.new(0.8, 0.5, 0.8), CFrame.new(x, GROUND + 0.25, z), color, false, false)
+			block(fieldsFolder, "FlowerLeaf", Vector3.new(1.2, 0.2, 0.5), CFrame.new(x, GROUND + 0.1, z) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0), COLORS.GrassDark, false, false)
 		end
 	end
+	buildHedge(fieldsFolder, rng)
 	fieldsFolder.Parent = Workspace
 end
 
