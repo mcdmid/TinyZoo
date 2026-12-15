@@ -46,7 +46,7 @@ local baseBoxes: { [number]: { AnimalService.Box } } = {} -- solid parts of the 
 local floorTiles: { [number]: { [number]: BasePart } } = {} -- per plot, per cell (x * 5 + z), for pools
 local busy: { [Player]: boolean } = {}
 local signs: { [number]: Model } = {}
-local beforeRender: (() -> ())? = nil -- LandService lays the bought land before plots are built
+local beforeRender: { () -> () } = {} -- LandService lays the bought land before plots are built; AmenityService its amenities
 
 local function key(plot: number): string
 	return tostring(plot)
@@ -423,17 +423,18 @@ end
 
 local function renderAll()
 	root:SetAttribute("OwnerId", if owner then owner.UserId else 0) -- the client's Build button reads this
-	if beforeRender then
-		beforeRender()
+	for _, fn in beforeRender do
+		fn()
 	end
 	for plot in ZooPlots.Centres do
 		renderPlot(plot, false)
 	end
 end
 
--- LandService: lay out the bought land before plots are (re)built.
+-- Runs fn whenever the whole zoo is (re)built for a new owner, before the plots are built.
+-- LandService lays out the bought land this way; AmenityService puts back the amenities.
 function PlotService.SetBeforeRender(fn: () -> ())
-	beforeRender = fn
+	table.insert(beforeRender, fn)
 end
 
 -- Builds the plots of a newly bought area (empty, with their signs).

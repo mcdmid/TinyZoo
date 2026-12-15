@@ -147,6 +147,18 @@ Press **F** at a built enclosure for **Enclosure upgrades**:
 
 ## Land, build mode and the economy
 
+- **Amenities** (`src/shared/Amenities.luau`, `AmenityModels.luau`, `server/Services/AmenityService.luau`,
+  client `ZooBuildMenu` + `AmenityPlacer`): the Build button opens a menu of toilets, snack
+  stalls, ice cream carts and cleaners' sheds (prices and numbers in `Config.Amenities`). They go
+  on grass the player owns (not paths or plots; in the starter area, the two grass strips by the
+  entrance) on the 5-stud grid; pick-up gives the coins back. Visitors start needing toilets,
+  snacks and tidiness at set visitor counts; how well those are met is their **happiness**
+  (HUD, under the rating), which scales what they pay (75% to 110%). Food amenities also sell
+  snacks. Unhappy visitors sometimes show a thought bubble of what they want.
+- **Zookeeper Nikki** (`ZookeeperService`): after the tutorial she stands at the entrance and
+  sometimes walks the paths to check on an enclosure. After 10 minutes without using Build
+  (and with coins for a piece) she walks over and suggests it (`Config.Zookeeper`).
+
 - **Land** (`src/shared/ZooAreas.luau`, `src/server/Services/LandService.luau`): fields with
   crops, hay and trees surround the zoo. Fully bought, the zoo is one rectangle inside a hedge:
   5 x 2 areas of four plots each (40 plots), with grass round the plots for paths, decor and

@@ -5,6 +5,9 @@
 -- coins. Visitors only come once the ticket office is built, and the zoo rating is how many
 -- arrive each minute (see ZooRating). In a zoo with bought land, each visitor walks the
 -- starter area plus a few of the other areas, picked at random (Config.Visitors.ExtraAreasPerVisit).
+-- Amenities (toilets, snacks, cleaners; see Amenities) set the visitors' happiness, which
+-- scales what they pay. Food amenities sell snacks on the way out. The owner gets
+-- "Happiness" (0-100) and "VisitorWish" (what they'd like next) attributes for the HUD.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -26,6 +29,7 @@ local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local Economy = require(Shared:WaitForChild("Economy"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
+local Amenities = require(Shared:WaitForChild("Amenities"))
 
 local VisitorService = {}
 
@@ -37,14 +41,54 @@ local visitors: { Visitor } = {}
 local rng = Random.new()
 local folder: Folder
 local tours: { [string]: { Stop } } = {} -- by the areas walked, e.g. "North,Starter"
+local mood: Amenities.Mood = Amenities.Mood({}, 0)
 
-local function payOwner(amount: number, from: BasePart, reason: string)
+-- scaled: multiply by the visitors' happiness (fees, not snacks).
+local function payOwner(amount: number, from: BasePart, reason: string, scaled: boolean?)
 	local owner = PlotService.GetOwner()
 	if amount <= 0 or not owner then
 		return
 	end
+	if scaled then
+		amount = math.max(1, math.floor(amount * mood.Pay + 0.5))
+	end
 	PlayerData.AddCoins(owner, amount, reason)
 	CoinPop.Show(from, amount)
+end
+
+-- The highest zone with an enclosure built (snack prices grow with the zoo).
+local function topZone(): string
+	local owner = PlotService.GetOwner()
+	local data = if owner then PlayerData.Get(owner) else nil
+	local best, bestN = "01_Garden", 1
+	if data then
+		for _, saved in data.Plots do
+			local pen = PenCatalog.ById[saved.Pen]
+			if pen and Economy.ZoneNumber(pen.Zone) > bestN then
+				best, bestN = pen.Zone, Economy.ZoneNumber(pen.Zone)
+			end
+		end
+	end
+	return best
+end
+
+-- A little thought bubble over a visitor who wishes the zoo had something.
+local function thinkBubble(part: BasePart, icon: string)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Wish"
+	gui.Size = UDim2.fromOffset(40, 40)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, part.Size.Y / 2 + 2.2, 0)
+	gui.MaxDistance = 60
+	local bubble = Instance.new("TextLabel")
+	bubble.Size = UDim2.fromScale(1, 1)
+	bubble.BackgroundColor3 = Color3.fromRGB(255, 252, 244)
+	bubble.Text = icon
+	bubble.TextScaled = true
+	bubble.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = bubble
+	gui.Parent = part
 end
 
 -- The walk round some areas (ZooAreas.Tour), with a viewing stop added on the path at the
@@ -190,7 +234,7 @@ local function watchPlot(v: Visitor, plot: number)
 	for _, animal in AnimalService.GetPenAnimals(plot) do
 		fee += Economy.ViewFee(animal.Rarity, zone)
 	end
-	payOwner(fee, v.Part, "ViewFee")
+	payOwner(fee, v.Part, "ViewFee", true)
 end
 
 local function runVisitor(v: Visitor, tour: { Stop })
@@ -199,13 +243,19 @@ local function runVisitor(v: Visitor, tour: { Stop })
 		walkTo(v, p)
 	end
 	faceAndWait(v, Landmarks.TicketOffice, 1.2)
-	payOwner(Config.Visitors.EntryFee, v.Part, "EntryFee")
+	payOwner(Config.Visitors.EntryFee, v.Part, "EntryFee", true)
 
-	-- Round the zoo and out, stopping at each enclosure.
-	for _, stop in tour do
+	-- Round the zoo and out, stopping at each enclosure. Halfway round, if there's a snack
+	-- stall or ice cream cart free, they buy a treat.
+	local snackAt = math.max(1, math.floor(#tour / 2))
+	for i, stop in tour do
 		walkTo(v, stop.Pos)
 		if stop.Plot then
 			watchPlot(v, stop.Plot)
+		end
+		if i == snackAt and rng:NextNumber() < mood.SnackShare then
+			local price = Economy.Nice(Config.Amenities.SnackInViewFees * Economy.ViewFee("Common", topZone()))
+			payOwner(price, v.Part, "Snack")
 		end
 	end
 end
@@ -217,6 +267,14 @@ local function spawnVisitor(template: BasePart, tour: { Stop })
 	local start = MapLayout.VisitorIn[1]
 	local v: Visitor = { Part = part, Pos = start, Heading = Vector3.new(0, 0, -1), Moving = false }
 	setCFrame(v, 0)
+	-- Some visitors show what they wish the zoo had (more of them the less it's met).
+	local wants = mood.Wants
+	if wants and rng:NextNumber() < (1 - (mood.Met[wants] or 1)) * 0.6 then
+		local need = Amenities.NeedInfo(wants)
+		if need then
+			thinkBubble(part, need.Icon)
+		end
+	end
 	part.Parent = folder
 	table.insert(visitors, v)
 	local owner = PlotService.GetOwner()
@@ -262,6 +320,17 @@ function VisitorService.Start()
 			if not (data and data.TicketOffice) then
 				due = 1 -- so the first visitor walks in as soon as the gates open
 				continue
+			end
+			-- How happy visitors are with the amenities right now.
+			mood = Amenities.Mood(data.Amenities, #visitors)
+			local happiness = math.floor(mood.Happiness * 100 + 0.5)
+			if owner and owner:GetAttribute("Happiness") ~= happiness then
+				owner:SetAttribute("Happiness", happiness)
+			end
+			local needInfo = if mood.Wants then Amenities.NeedInfo(mood.Wants :: string) else nil
+			local wish = if needInfo then needInfo.Wish else nil
+			if owner and owner:GetAttribute("VisitorWish") ~= wish then
+				owner:SetAttribute("VisitorWish", wish)
 			end
 			due = math.min(due + ZooRating.Compute(data) / 60 * TICK, 2)
 			local enclosures = 0

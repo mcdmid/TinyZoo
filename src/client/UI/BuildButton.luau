@@ -1,7 +1,8 @@
 --!strict
 -- The round Build button on the right edge of the screen (clear of the phone's thumbstick
--- and jump button). It opens the decor pieces for your nearest enclosure (build mode). Shown
--- once you own an enclosure, hidden while building or while a menu is open.
+-- and jump button). It opens the Build menu: amenities for the visitors (ZooBuildMenu) and
+-- the decor pieces for your nearest enclosure. Shown once you own an enclosure, hidden while
+-- building or while a menu is open.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local UpgradesMenu = require(script.Parent:WaitForChild("UpgradesMenu"))
+local ZooBuildMenu = require(script.Parent:WaitForChild("ZooBuildMenu"))
 
 local BuildButton = {}
 
@@ -76,7 +78,10 @@ function BuildButton.Start()
 			Popup.Toast("Build an enclosure first: walk up to an empty plot's sign.")
 			return
 		end
-		UpgradesMenu.Open(best, bestPen, true)
+		local plot, pen = best :: number, bestPen
+		ZooBuildMenu.Open(function()
+			UpgradesMenu.Open(plot, pen, true)
+		end)
 	end)
 
 	-- Show it only for the zoo's owner, once there's something to decorate, and never on
@@ -93,7 +98,7 @@ function BuildButton.Start()
 		local menuOpen = false
 		local playerGui = player:FindFirstChildOfClass("PlayerGui")
 		if playerGui then
-			for _, name in { "UpgradesMenu", "GachaMenu", "BuildMenu", "LandMenu", "DecorPlacer" } do
+			for _, name in { "UpgradesMenu", "GachaMenu", "BuildMenu", "LandMenu", "DecorPlacer", "ZooBuildMenu", "AmenityPlacer" } do
 				if playerGui:FindFirstChild(name) then
 					menuOpen = true
 				end

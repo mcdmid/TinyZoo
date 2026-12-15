@@ -131,6 +131,30 @@ Config.EconomyLog = {
 	SummarySeconds = 60,
 }
 
+-- Visitor amenities (src/shared/Amenities.luau), placed on the zoo's grass in build mode.
+-- Each need starts once this many visitors are in the zoo at once; each amenity looks after
+-- Serves visitors. Happiness (how well the started needs are met) scales what visitors pay,
+-- from PayAtZero to PayAtFull. Food amenities also sell snacks on the way out.
+Config.Amenities = {
+	Needs = {
+		{ Id = "Toilet", Name = "Toilets", Icon = "🚻", StartAt = 8, Wish = "Visitors would love some toilets" },
+		{ Id = "Food", Name = "Snacks", Icon = "🍦", StartAt = 12, Wish = "Visitors are getting peckish" },
+		{ Id = "Clean", Name = "Tidiness", Icon = "🧹", StartAt = 18, Wish = "The paths could do with a tidy" },
+	},
+	Kinds = {
+		{ Id = "Toilets", Name = "Toilets", Icon = "🚻", Need = "Toilet", W = 2, D = 2, Price = 150, Serves = 12, Blurb = "Looks after 12 visitors" },
+		{ Id = "SnackStall", Name = "Snack stall", Icon = "🥨", Need = "Food", W = 2, D = 2, Price = 250, Serves = 12, Blurb = "Feeds 12 visitors and sells snacks" },
+		{ Id = "IceCream", Name = "Ice cream cart", Icon = "🍦", Need = "Food", W = 1, D = 1, Price = 120, Serves = 5, Blurb = "Feeds 5 visitors and sells ice creams" },
+		{ Id = "CleanerShed", Name = "Cleaner's shed", Icon = "🧹", Need = "Clean", W = 1, D = 1, Price = 150, Serves = 15, Blurb = "A cleaner keeps the paths tidy for 15 visitors" },
+	},
+	PayAtZero = 0.75, -- visitors pay 75% when none of their needs are met...
+	PayAtFull = 1.1, -- ...and 110% when they all are
+	-- A snack costs this many of the top zone's Common viewing fees.
+	SnackInViewFees = 2,
+	MaxPlaced = 80,
+	RefundShare = 1, -- picked-up amenities give all their coins back
+}
+
 -- Land the player can buy to grow the zoo (src/shared/ZooAreas.luau has the layout).
 -- Each area adds 4 enclosure plots. Prices from the simulator.
 Config.Areas = {

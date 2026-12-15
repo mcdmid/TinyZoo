@@ -38,6 +38,9 @@
         "BuildOpened": {
           "$className": "RemoteEvent"
         },
+        "Amenities": {
+          "$className": "RemoteFunction"
+        },
         "Upgrades": {
           "$className": "RemoteFunction"
         },

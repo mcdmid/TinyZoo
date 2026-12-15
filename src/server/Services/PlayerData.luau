@@ -37,6 +37,7 @@ export type Data = {
 	Areas: { string }, -- land areas bought (ZooAreas ids); the starter area is always owned
 	AutoSell: { string }, -- rarities sold straight away when they're won for a full enclosure
 	UsedBuild: boolean, -- has opened build mode (or placed decor) at least once
+	Amenities: { { K: string, X: number, Z: number, T: number } }, -- toilets, snack stalls... (see Amenities)
 }
 
 local PlayerData = {}
@@ -57,6 +58,7 @@ local function defaultData(): Data
 		Areas = { "Starter" },
 		AutoSell = {},
 		UsedBuild = false,
+		Amenities = {},
 	}
 end
 

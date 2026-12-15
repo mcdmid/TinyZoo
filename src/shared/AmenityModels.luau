@@ -1,0 +1,163 @@
+--!strict
+-- Builds the amenity models from plain blocks (cheap on phones: 8-16 parts each), so the
+-- server and the build-mode ghost use the same shapes. Each model's pivot is the middle of
+-- its footprint at ground level, with its front facing -Z.
+
+local AmenityModels = {}
+
+local function rgb(hex: string): Color3
+	return Color3.fromHex(hex)
+end
+
+local C = {
+	Cream = rgb("fff4e0"),
+	White = rgb("ffffff"),
+	Stone = rgb("d9cbb4"),
+	Wood = rgb("b9824f"),
+	WoodDark = rgb("8f6040"),
+	Teal = rgb("5cc2b8"),
+	TealLight = rgb("8fded4"),
+	Blue = rgb("6aa6e8"),
+	Pink = rgb("f59fb8"),
+	Peach = rgb("ffc59a"),
+	Red = rgb("ee6f6f"),
+	Mint = rgb("a8e6c2"),
+	Yellow = rgb("ffd84d"),
+	Green = rgb("6fbf62"),
+	Grey = rgb("9aa3ad"),
+	Dark = rgb("4a3b45"),
+	Tan = rgb("e2b46c"),
+}
+
+type Builder = { Model: Model, Root: BasePart }
+
+local function start(name: string, w: number, d: number): Builder
+	local model = Instance.new("Model")
+	model.Name = name
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Anchored = true
+	root.CanCollide = false
+	root.CanTouch = false
+	root.Transparency = 1
+	root.Size = Vector3.new(w * 5 - 0.4, 0.4, d * 5 - 0.4)
+	root.CFrame = CFrame.new(0, 0.2, 0)
+	root.Parent = model
+	model.PrimaryPart = root
+	return { Model = model, Root = root }
+end
+
+local function box(b: Builder, size: Vector3, at: Vector3, color: Color3, rot: number?, collide: boolean?): Part
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = collide ~= false
+	part.CanTouch = false
+	part.Material = Enum.Material.SmoothPlastic
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Size = size
+	part.Color = color
+	part.CFrame = CFrame.new(at) * CFrame.Angles(0, 0, math.rad(rot or 0))
+	part.Parent = b.Model
+	return part
+end
+
+local function sign(part: BasePart, text: string)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.LightInfluence = 0.3
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextColor3 = C.Dark
+	label.Text = text
+	label.Parent = gui
+	gui.Parent = part
+end
+
+local function toilets(): Model
+	local b = start("Toilets", 2, 2)
+	box(b, Vector3.new(9.6, 0.4, 9.6), Vector3.new(0, 0.2, 0), C.Stone)
+	box(b, Vector3.new(8, 6, 6), Vector3.new(0, 3.4, 1), C.Cream)
+	box(b, Vector3.new(9, 0.8, 7.4), Vector3.new(0, 6.8, 1), C.Teal)
+	box(b, Vector3.new(7, 0.6, 5.4), Vector3.new(0, 7.5, 1), C.TealLight)
+	box(b, Vector3.new(2, 3.6, 0.25), Vector3.new(-1.9, 2.2, -2.1), C.Blue)
+	box(b, Vector3.new(2, 3.6, 0.25), Vector3.new(1.9, 2.2, -2.1), C.Pink)
+	box(b, Vector3.new(0.3, 0.3, 0.2), Vector3.new(-1.3, 2.2, -2.3), C.Yellow, nil, false)
+	box(b, Vector3.new(0.3, 0.3, 0.2), Vector3.new(1.3, 2.2, -2.3), C.Yellow, nil, false)
+	local board = box(b, Vector3.new(5, 1.4, 0.3), Vector3.new(0, 5.1, -2.2), C.White, nil, false)
+	sign(board, "🚻 Toilets")
+	-- A little hedge either side of the doors.
+	box(b, Vector3.new(1.4, 1.2, 1.4), Vector3.new(-3.9, 1, -3.2), C.Green, nil, false)
+	box(b, Vector3.new(1.4, 1.2, 1.4), Vector3.new(3.9, 1, -3.2), C.Green, nil, false)
+	return b.Model
+end
+
+local function snackStall(): Model
+	local b = start("SnackStall", 2, 2)
+	box(b, Vector3.new(9.6, 0.4, 9.6), Vector3.new(0, 0.2, 0), C.Stone)
+	box(b, Vector3.new(8, 3.4, 5), Vector3.new(0, 2.1, 1), C.Peach)
+	box(b, Vector3.new(8.6, 0.4, 2.2), Vector3.new(0, 3.9, -1.6), C.Wood)
+	for _, x in { -3.9, 3.9 } do
+		for _, z in { -2.4, 3.2 } do
+			box(b, Vector3.new(0.4, 4.4, 0.4), Vector3.new(x, 6.1, z), C.WoodDark)
+		end
+	end
+	-- Striped awning.
+	for i = 0, 4 do
+		box(b, Vector3.new(1.8, 0.35, 6.6), Vector3.new(-3.6 + i * 1.8, 8.4, 0.4), if i % 2 == 0 then C.Red else C.White, nil, false)
+	end
+	local board = box(b, Vector3.new(6, 1.4, 0.3), Vector3.new(0, 9.4, -2.8), C.Yellow, nil, false)
+	sign(board, "🥨 Snacks")
+	-- Treats on the counter.
+	box(b, Vector3.new(0.9, 0.9, 0.9), Vector3.new(-2.5, 4.55, -1.6), C.Tan, nil, false)
+	box(b, Vector3.new(0.9, 1.2, 0.9), Vector3.new(-1, 4.7, -1.6), C.Pink, nil, false)
+	box(b, Vector3.new(0.9, 0.7, 0.9), Vector3.new(2.4, 4.45, -1.6), C.Mint, nil, false)
+	return b.Model
+end
+
+local function iceCream(): Model
+	local b = start("IceCream", 1, 1)
+	box(b, Vector3.new(3.6, 2.2, 2.4), Vector3.new(0, 1.9, 0), C.Pink)
+	box(b, Vector3.new(3.8, 0.3, 2.6), Vector3.new(0, 3.15, 0), C.White)
+	box(b, Vector3.new(0.4, 1.3, 1.3), Vector3.new(-1.9, 0.65, 0), C.Dark)
+	box(b, Vector3.new(0.4, 1.3, 1.3), Vector3.new(1.9, 0.65, 0), C.Dark)
+	box(b, Vector3.new(0.25, 3.4, 0.25), Vector3.new(0.6, 4.9, 0.6), C.White, nil, false)
+	box(b, Vector3.new(4.2, 0.4, 4.2), Vector3.new(0.6, 6.7, 0.6), C.Mint, nil, false)
+	box(b, Vector3.new(2.8, 0.4, 2.8), Vector3.new(0.6, 7.05, 0.6), C.White, nil, false)
+	-- A giant cone on the lid.
+	box(b, Vector3.new(0.8, 1.2, 0.8), Vector3.new(-1, 3.9, -0.4), C.Tan, nil, false)
+	box(b, Vector3.new(1.1, 1, 1.1), Vector3.new(-1, 4.95, -0.4), C.Pink, nil, false)
+	return b.Model
+end
+
+local function cleanerShed(): Model
+	local b = start("CleanerShed", 1, 1)
+	box(b, Vector3.new(4, 4.2, 3.4), Vector3.new(0, 2.1, 0.5), C.Green)
+	box(b, Vector3.new(4.6, 0.6, 4.2), Vector3.new(0, 4.5, 0.4), C.WoodDark)
+	box(b, Vector3.new(1.6, 3, 0.2), Vector3.new(0, 1.5, -1.25), C.Cream)
+	box(b, Vector3.new(0.2, 3.6, 0.2), Vector3.new(1.75, 1.9, -1.7), C.Wood, 12, false)
+	box(b, Vector3.new(0.9, 0.7, 0.45), Vector3.new(2.05, 0.35, -1.7), C.Yellow, nil, false)
+	box(b, Vector3.new(1.1, 1.5, 1.1), Vector3.new(-1.6, 0.75, -1.7), C.Grey)
+	box(b, Vector3.new(1.2, 0.2, 1.2), Vector3.new(-1.6, 1.6, -1.7), C.Dark, nil, false)
+	return b.Model
+end
+
+local BUILDERS: { [string]: () -> Model } = {
+	Toilets = toilets,
+	SnackStall = snackStall,
+	IceCream = iceCream,
+	CleanerShed = cleanerShed,
+}
+
+-- A new model of this amenity (not parented), or nil for an unknown kind.
+function AmenityModels.Build(kind: string): Model?
+	local build = BUILDERS[kind]
+	return if build then build() else nil
+end
+
+return AmenityModels

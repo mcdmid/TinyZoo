@@ -1,6 +1,7 @@
 --!strict
 -- Coin counter and zoo rating in the top-left, and the current objective at the top.
--- Reads the Coins, ZooRating, GatesOpen and Objective attributes set by the server.
+-- Reads the Coins, ZooRating, GatesOpen and Objective attributes set by the server, and
+-- Happiness / VisitorWish (how happy visitors are with the amenities) once the gates open.
 -- Kept small and up out of the way of the thumbstick and jump button on phones.
 
 local Players = game:GetService("Players")
@@ -84,7 +85,7 @@ function Hud.Start()
 	corner.Name = "TopLeft"
 	corner.BackgroundTransparency = 1
 	corner.Position = UDim2.fromOffset(12, 12)
-	corner.Size = UDim2.fromOffset(260, 130)
+	corner.Size = UDim2.fromOffset(260, 190)
 	corner.Parent = gui
 	local fit = Instance.new("UIScale")
 	fit.Parent = corner
@@ -140,6 +141,38 @@ function Hud.Start()
 	player:GetAttributeChangedSignal("ZooRating"):Connect(updateRating)
 	player:GetAttributeChangedSignal("GatesOpen"):Connect(updateRating)
 	updateRating()
+
+	-- Visitor happiness, under the rating (once the zoo is open). The small line says what
+	-- they'd like next, so it's a gentle nudge to build toilets, snack stalls and so on.
+	local happy, happyLabel, happyBadge = pill(corner, "Happiness", 126, 190, Theme.Leaf, "☺")
+	happyLabel.Size = UDim2.new(1, -50, 0, 30)
+	happyLabel.Position = UDim2.fromOffset(36, 2)
+	happyLabel.TextSize = 24
+	local wishLabel = Theme.Body(happy, "", 13, UDim2.new(1, -50, 0, 16), UDim2.fromOffset(36, 28))
+	wishLabel.TextXAlignment = Enum.TextXAlignment.Left
+	wishLabel.TextWrapped = false
+	wishLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	local lastHappy: number? = nil
+	local function updateHappy()
+		local value = player:GetAttribute("Happiness")
+		local open = player:GetAttribute("GatesOpen") == true
+		happy.Visible = open and type(value) == "number"
+		if type(value) ~= "number" then
+			return
+		end
+		happyLabel.Text = ("Happy %d%%"):format(value)
+		local wish = player:GetAttribute("VisitorWish")
+		wishLabel.Text = if type(wish) == "string" then wish else "Visitors are loving it!"
+		happyBadge.BackgroundColor3 = if value >= 80 then Theme.Leaf elseif value >= 50 then Theme.Sun else Theme.Peach
+		if lastHappy and value > lastHappy then
+			bump(happyBadge)
+		end
+		lastHappy = value
+	end
+	player:GetAttributeChangedSignal("Happiness"):Connect(updateHappy)
+	player:GetAttributeChangedSignal("VisitorWish"):Connect(updateHappy)
+	player:GetAttributeChangedSignal("GatesOpen"):Connect(updateHappy)
+	updateHappy()
 
 	-- The current objective, in a ribbon at the top of the screen (only when there is one).
 	local objective = Instance.new("TextLabel")
