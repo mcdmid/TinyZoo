@@ -117,9 +117,10 @@ for the models after hand edits, or it will overwrite them.
 
 ## Pen kit (build pens by hand, like Minecraft)
 
-`blender/build_penkit.py` makes a kit of block pieces for every zone (237 pieces, list in
+`blender/build_penkit.py` makes a kit of block pieces for every zone (260 pieces, list in
 `art/export/penkit/pieces.md`): `Floor`, `Floor2`, `Water`, `Fence`, `FenceCorner`, `Gate`, `Climb`,
-`ClimbHalf` and a few props (Garden: Hutch, Flowers, Carrots, Tree, Pebbles...). Every piece is a Model
+`ClimbHalf`, a sleeping `Den` (where animals go to sleep) and a few props (Garden: Hutch, Flowers, Carrots, Tree, Pebbles...). There is also a **Premium** row (any zone): clear glass `GlassWall`, `GlassCorner` and `GlassGate`,
+each a gold frame with a see-through pane inside the same Model. Every piece is a Model
 whose invisible `Cell` box is exactly 5 studs per block, so with grid snap on they click together.
 
 Rebuild: `python blender/build_penkit.py --preview`. Outputs in `art/export/penkit/`:
@@ -130,7 +131,7 @@ Import (once, and again after a rebuild):
 1. **Home** tab > **Import 3D**. Pick `art/export/penkit/PenKit_All.fbx`. Untick **Merge Meshes**. **Import**.
 2. Click the imported model in the Explorer.
 3. Paste `art/export/penkit/PenKit_setup.lua` into the Command Bar, press **Ctrl+Enter**.
-   Output: `Pen kit ready: 237 pieces ... Missing: none`.
+   Output: `Pen kit ready: 263 pieces ... Missing: none`.
 
 That makes `ReplicatedStorage > Assets > PenKit` and `Workspace > PenWorkshop` (400 studs west of the zoo):
 a **Palette** with one row per zone, and **Plots** `Example` (a finished Garden pen), `Garden`, `Spare1`, `Spare2`.
