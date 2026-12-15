@@ -10,6 +10,14 @@ MapLayout.GroundHeight = 5
 MapLayout.Size = Vector3.new(80, 0, 130)
 MapLayout.Spawn = Vector3.new(0, 5, 52.188)
 MapLayout.GardenPen = { Min = Vector3.new(-35, 0, -25), Max = Vector3.new(-10, 0, 0) }
+-- Every 5x5 plot (plot 1 = Garden). PathSide is the side the visitors' path runs along:
+-- "E" = +X, "W" = -X. Pen designs are built with the path on the east (+X) side.
+MapLayout.Plots = {
+	{ Min = Vector3.new(-35, 0, -25), Max = Vector3.new(-10, 0, 0), PathSide = "E" },
+	{ Min = Vector3.new(10, 0, -25), Max = Vector3.new(35, 0, 0), PathSide = "W" },
+	{ Min = Vector3.new(-35, 0, -60), Max = Vector3.new(-10, 0, -35), PathSide = "E" },
+	{ Min = Vector3.new(10, 0, -60), Max = Vector3.new(35, 0, -35), PathSide = "W" },
+}
 
 -- Visitor route at ground level: walk In, pay at the ticket window (last In point), walk Tour,
 -- look into the pen at each ViewSpot, then walk Out and leave.

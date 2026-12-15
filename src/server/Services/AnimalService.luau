@@ -12,6 +12,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local MapLayout = require(Shared:WaitForChild("MapLayout"))
 local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
+local MapBuilder = require(script.Parent:WaitForChild("MapBuilder"))
 
 local AnimalService = {}
 
@@ -94,7 +95,41 @@ local function place(a: Animal, hop: number)
 	a.Part.CFrame = CFrame.new(a.Pos.X, ground + a.HalfHeight + hop, a.Pos.Y) * CFrame.Angles(0, a.Yaw + Config.ModelFacingYaw, 0)
 end
 
+-- Pen kit pieces animals walk round: fences, gates, climbing blocks and big props standing on
+-- the floor. Floor, water and small decor (flowers, shells...) can be walked over.
+local WALK_OVER = { Floor = true, Water = true, Decor = true }
+
+local function designObstacles(design: Model)
+	local ground = MapLayout.GroundHeight
+	for _, piece in design:GetChildren() do
+		local kind = piece:GetAttribute("Kind")
+		if not piece:IsA("Model") or kind == nil or WALK_OVER[kind] then
+			continue
+		end
+		for _, part in piece:GetChildren() do
+			if part:IsA("BasePart") and part.Name ~= "Cell" then
+				local cf, size = part.CFrame, part.Size
+				local half = Vector3.new(
+					math.abs(cf.RightVector.X) * size.X + math.abs(cf.UpVector.X) * size.Y + math.abs(cf.LookVector.X) * size.Z,
+					math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.LookVector.Y) * size.Z,
+					math.abs(cf.RightVector.Z) * size.X + math.abs(cf.UpVector.Z) * size.Y + math.abs(cf.LookVector.Z) * size.Z
+				) / 2
+				local p = cf.Position
+				-- only things an animal would bump into (not clouds or treetops overhead)
+				if p.Y - half.Y < ground + 2 and p.Y + half.Y > ground + 0.2 then
+					table.insert(obstacles, { MinX = p.X - half.X, MaxX = p.X + half.X, MinZ = p.Z - half.Z, MaxZ = p.Z + half.Z })
+				end
+			end
+		end
+	end
+end
+
 local function buildObstacles()
+	local design = MapBuilder.GetPlotDesign(1)
+	if design then
+		designObstacles(design)
+		return
+	end
 	-- The hutch and grass steps inside the pen, from the map layout and the piece sizes.
 	for _, item in MapLayout.Items do
 		local p = item.Position

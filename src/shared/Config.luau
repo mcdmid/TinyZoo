@@ -31,6 +31,13 @@ Config.ModelFacingYaw = math.pi
 -- Prototype: the Garden pen on plot 1 and the visitors who come to see it.
 Config.GardenPenAnimals = { "Puffbun", "Bristle", "Pottle", "PipTheRobin" } -- max 4 per pen
 
+-- Hand-built pens (pen kit). Plot number -> the name of a design saved with SavePen.lua into
+-- ReplicatedStorage > Assets > PenDesigns. If that design isn't there, the plot keeps its normal pen.
+-- Plot 1 is the Garden pen.
+Config.PlotDesigns = {
+	[1] = "Garden",
+} :: { [number]: string }
+
 Config.Animals = {
 	WalkSpeed = 2.5, -- studs per second
 	PauseMin = 1.5, -- seconds standing still between strolls

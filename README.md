@@ -103,3 +103,32 @@ After editing, run `blender/master/export_master.py` inside Blender (Scripting t
 It rewrites `art/export/animals/Animals_*.fbx`, `AnimalPalette.png`, `Animals_setup.lua` and the sizes in
 `src/shared/AnimalCatalog.luau`; then re-import the changed zones in Studio. Don't re-run `build_animals.py`
 for the models after hand edits, or it will overwrite them.
+
+## Pen kit (build pens by hand, like Minecraft)
+
+`blender/build_penkit.py` makes a kit of block pieces for every zone (237 pieces, list in
+`art/export/penkit/pieces.md`): `Floor`, `Floor2`, `Water`, `Fence`, `FenceCorner`, `Gate`, `Climb`,
+`ClimbHalf` and a few props (Garden: Hutch, Flowers, Carrots, Tree, Pebbles...). Every piece is a Model
+whose invisible `Cell` box is exactly 5 studs per block, so with grid snap on they click together.
+
+Rebuild: `python blender/build_penkit.py --preview`. Outputs in `art/export/penkit/`:
+`PenKit_All.fbx`, `PenKit_setup.lua`, `SavePen.lua`, previews.
+
+Import (once, and again after a rebuild):
+
+1. **Home** tab > **Import 3D**. Pick `art/export/penkit/PenKit_All.fbx`. Untick **Merge Meshes**. **Import**.
+2. Click the imported model in the Explorer.
+3. Paste `art/export/penkit/PenKit_setup.lua` into the Command Bar, press **Ctrl+Enter**.
+   Output: `Pen kit ready: 237 pieces ... Missing: none`.
+
+That makes `ReplicatedStorage > Assets > PenKit` and `Workspace > PenWorkshop` (400 studs west of the zoo):
+a **Palette** with one row per zone, and **Plots** `Example` (a finished Garden pen), `Garden`, `Spare1`, `Spare2`.
+Running the setup again refreshes the palette but never touches your plots.
+
+Building: set **Model** tab > **Move** to 5 studs and **Rotate** to 90. Select a palette piece, **Ctrl+D**,
+drag it onto your plot, **Ctrl+R** to turn it. Drag every piece into the plot's Model in the Explorer.
+Floors go on the plot base; everything else goes on top of the floor. The visitors' path is on the east side.
+
+Saving: select the plot, paste `art/export/penkit/SavePen.lua` into the Command Bar, **Ctrl+Enter**, then **Ctrl+S**.
+It copies the pen into `ReplicatedStorage > Assets > PenDesigns > <plot name>`. `Config.PlotDesigns` says which
+design goes on which plot: a design called `Garden` replaces the Garden pen. The workshop is deleted when the game starts.
