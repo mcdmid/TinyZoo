@@ -17,7 +17,6 @@ local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local DecorPlacer = require(script.Parent:WaitForChild("DecorPlacer"))
-local BuildCamera = require(script.Parent:WaitForChild("BuildCamera"))
 
 local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Upgrades") :: RemoteFunction
 
@@ -36,8 +35,7 @@ local function luckLevel(player: Player, zone: string): number
 	return if type(v) == "number" then v else 0
 end
 
--- buildMode: opened from the Build button (or back from placing): the camera is in its
--- bird's-eye view and the menu starts on Decorate; closing it leaves build mode.
+-- buildMode: opened from the Build button (or back from placing): starts on Decorate.
 function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 	local player = Players.LocalPlayer
 	local pen = PenCatalog.ById[penId or ""]
@@ -46,7 +44,6 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 	end
 	if buildMode then
 		lastTab = "Decorate"
-		BuildCamera.Enter(plot)
 	end
 	local popup = Popup.Open("UpgradesMenu", WIDTH, HEIGHT, { Title = pen.Name, TitleColor = Theme.Sky })
 	local panel = popup.Panel
@@ -230,10 +227,6 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 	local luckConn = player:GetAttributeChangedSignal(Luck.Attribute(pen.Zone)):Connect(refreshLuck)
 	popup.Gui.Destroying:Connect(function()
 		luckConn:Disconnect()
-		-- Closing the menu leaves build mode, unless a piece is about to be placed.
-		if BuildCamera.IsActive() and not DecorPlacer.IsActive() then
-			BuildCamera.ExitSoon()
-		end
 	end)
 
 	local busy = false

@@ -1,8 +1,7 @@
 --!strict
 -- The round Build button on the right edge of the screen (clear of the phone's thumbstick
--- and jump button). It enters build mode at your nearest enclosure: the camera swoops to a
--- bird's-eye view and the decor pieces open. Shown once you own an enclosure, hidden while
--- building or while a menu is open.
+-- and jump button). It opens the decor pieces for your nearest enclosure (build mode). Shown
+-- once you own an enclosure, hidden while building or while a menu is open.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -10,7 +9,6 @@ local Workspace = game:GetService("Workspace")
 
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
-local BuildCamera = require(script.Parent:WaitForChild("BuildCamera"))
 local UpgradesMenu = require(script.Parent:WaitForChild("UpgradesMenu"))
 
 local BuildButton = {}
@@ -86,7 +84,7 @@ function BuildButton.Start()
 				menuOpen = true
 			end
 		end
-		button.Visible = isOwner and not BuildCamera.IsActive() and not menuOpen and next(builtPlots()) ~= nil
+		button.Visible = isOwner and not menuOpen and next(builtPlots()) ~= nil
 	end)
 end
 

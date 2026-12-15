@@ -153,9 +153,10 @@ Press **F** at a built enclosure for **Enclosure upgrades**:
   Plots are numbered 1-24 (1-4 are the starter map's).
 - **Plot signs**: every plot has a little round-topped wooden sign on its path side. Its
   prompts are on the sign: build / add an animal (E) and upgrades (F).
-- **Build mode**: the round Build button on the right of the screen (or picking a decor
-  piece) swoops the camera to a 3/4 bird's-eye view of the enclosure (`UI/BuildCamera.luau`).
-  The eye button (or C) turns the view; the mouse wheel or a pinch zooms.
+- **Build mode**: the round Build button on the right of the screen opens the decor pieces for
+  your nearest enclosure. The camera and character move as normal while building. Block
+  pieces (climb blocks, dens, pools) snap to the 5x5 grid; little decor and props move freely.
+- **Fences**: players can jump over enclosure fences (no invisible walls round the plots).
 - **Economy**: prices grow zone by zone (`Config.ZonePrices`, `src/shared/Economy.luau`), and a
   zone's enclosure unlocks once you've built the zone before it. The visitor cap grows with
   enclosures and land (`Config.Visitors.Cap`). To see how long each zone takes, run

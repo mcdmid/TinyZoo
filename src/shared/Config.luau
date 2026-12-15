@@ -128,14 +128,6 @@ Config.Areas = {
 	FarEast = 250_000_000,
 } :: { [string]: number }
 
--- Build mode: the bird's-eye camera when decorating an enclosure.
-Config.BuildCamera = {
-	Pitch = 52, -- degrees looking down
-	Distance = 46, -- studs from the enclosure's middle
-	MinDistance = 28,
-	MaxDistance = 80,
-}
-
 Config.Dev = {
 	CoinButtons = { 1_000, 100_000, 10_000_000, 1_000_000_000 },
 	-- Studio only: the build menu offers all 20 zone enclosures, not just the ones unlocked.

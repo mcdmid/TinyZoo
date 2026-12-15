@@ -45,9 +45,21 @@ local function buyLuck(player: Player, data: PlayerData.Data, pen: PenCatalog.Pe
 	return true, level + 1
 end
 
+-- A free piece's position: any number from 0 to 5, kept to 0.05 of a cell.
+local function free(v: unknown): number?
+	if type(v) == "number" and v == v and v >= 0 and v <= 5 then
+		return math.floor(v * 20 + 0.5) / 20
+	end
+	return nil
+end
+
 local function place(player: Player, plot: number, saved: PlayerData.Plot, pen: PenCatalog.Pen, args: { any }): (boolean, any)
-	local name, x, z, turn = args[1], whole(args[2], 0, 4), whole(args[3], 0, 4), whole(args[4], 0, 3)
+	local name = args[1]
 	local info = if type(name) == "string" then DecorKit.Info(name) else nil
+	local isFree = info ~= nil and info.Free
+	local x = if isFree then free(args[2]) else whole(args[2], 0, 4)
+	local z = if isFree then free(args[3]) else whole(args[3], 0, 4)
+	local turn = whole(args[4], 0, 3)
 	if not (info and x and z and turn) or info.Theme ~= pen.Theme then
 		return false, "That piece doesn't go in this enclosure."
 	end
@@ -67,10 +79,13 @@ local function place(player: Player, plot: number, saved: PlayerData.Plot, pen: 
 end
 
 local function remove(player: Player, plot: number, saved: PlayerData.Plot, args: { any }): (boolean, any)
-	local x, z, level = whole(args[1], 0, 4), whole(args[2], 0, 4), whole(args[3], 0, Config.Decor.MaxHeight)
+	local x, z, level = free(args[1]), free(args[2]), whole(args[3], 0, Config.Decor.MaxHeight)
+	if not (x and z and level) then
+		return false, "Couldn't find that piece."
+	end
 	local items = saved.Decor or {}
 	for i, item in items do
-		if item.X == x and item.Z == z and item.L == level then
+		if math.abs(item.X - x) < 0.01 and math.abs(item.Z - z) < 0.01 and item.L == level then
 			local ok, err = DecorKit.CanRemove(items, item)
 			if not ok then
 				return false, err

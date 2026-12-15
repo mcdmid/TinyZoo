@@ -36,6 +36,7 @@ export type Info = {
 	CellHeight: number, -- studs, height of the piece's Cell box
 	Stackable: boolean, -- other pieces can sit on top (full climb blocks)
 	Floor: boolean, -- a pool block that replaces the floor tile
+	Free: boolean, -- little decor and props move freely (X, Z need not be whole cells); blocks snap
 }
 
 export type Item = { P: string, X: number, Z: number, L: number, T: number }
@@ -91,6 +92,7 @@ local function scan()
 				CellHeight = 0.2,
 				Stackable = false,
 				Floor = true,
+				Free = false,
 			}
 			infos[name] = info
 			byTheme[e.Key] = byTheme[e.Key] or {}
@@ -130,6 +132,9 @@ local function scan()
 			CellHeight = cell.Size.Y,
 			Stackable = kind == "Climb" and height >= CELL - 0.2,
 			Floor = false,
+			-- Cam: block pieces (climb blocks, dens, pools) snap to the grid; decorative
+			-- pieces move freely.
+			Free = kind == "Decor" or kind == "Prop",
 		}
 		infos[model.Name] = info
 		local list = byTheme[theme] or {}
@@ -231,12 +236,27 @@ function DecorKit.LocalCFrame(info: Info, x: number, z: number, level: number, t
 	return CFrame.new(pos) * CFrame.Angles(0, math.rad(90 * turn), 0)
 end
 
--- What's in each column: the top of the climb stack, and whether a non-stackable piece sits there.
-local function columns(items: { Item }): ({ [number]: number }, { [number]: boolean }, { [number]: boolean }, { [number]: boolean })
-	local top, blocked, pool, used = {}, {}, {}, {}
+-- The cell a free piece's middle is over (key x * 5 + z).
+function DecorKit.CentreCell(info: Info, x: number, z: number, turn: number): number
+	local w, d = DecorKit.Footprint(info, turn)
+	local cx = math.clamp(math.floor(x + w / 2), 0, GRID - 1)
+	local cz = math.clamp(math.floor(z + d / 2), 0, GRID - 1)
+	return cx * GRID + cz
+end
+
+-- What's in each column: the top of the climb stack, whether a non-stackable piece sits
+-- there, pools, anything at all, and free decor (by the cell its middle is over).
+local function columns(items: { Item }): ({ [number]: number }, { [number]: boolean }, { [number]: boolean }, { [number]: boolean }, { [number]: boolean })
+	local top, blocked, pool, used, decor = {}, {}, {}, {}, {}
 	for _, item in items do
 		local info = DecorKit.Info(item.P)
 		if not info then
+			continue
+		end
+		if info.Free then
+			local k = DecorKit.CentreCell(info, item.X, item.Z, item.T)
+			decor[k] = true
+			used[k] = true
 			continue
 		end
 		local w, d = DecorKit.Footprint(info, item.T)
@@ -255,7 +275,7 @@ local function columns(items: { Item }): ({ [number]: number }, { [number]: bool
 			end
 		end
 	end
-	return top, blocked, pool, used
+	return top, blocked, pool, used, decor
 end
 
 -- Cells (key x * 5 + z) that have a pool block.
@@ -264,12 +284,15 @@ function DecorKit.PoolCells(items: { Item }): { [number]: boolean }
 	return pool
 end
 
--- Can this piece go at cell (x, z) with this turn? Returns true and the level it lands on,
--- or false and a friendly reason.
+-- Can this piece go at (x, z) with this turn? x and z are whole cells for blocks, and any
+-- number for free pieces. Returns true and the level it lands on, or false and a reason.
 function DecorKit.Check(items: { Item }, info: Info, x: number, z: number, turn: number): (boolean, number | string)
 	local w, d = DecorKit.Footprint(info, turn)
-	if x < 0 or z < 0 or x + w > GRID or z + d > GRID then
+	if x < -0.001 or z < -0.001 or x + w > GRID + 0.001 or z + d > GRID + 0.001 then
 		return false, "Keep it inside the enclosure."
+	end
+	if not info.Free and (x ~= math.floor(x) or z ~= math.floor(z)) then
+		return false, "Blocks snap to the grid."
 	end
 	-- Free pool blocks don't use up the piece limit.
 	local counted = 0
@@ -282,7 +305,22 @@ function DecorKit.Check(items: { Item }, info: Info, x: number, z: number, turn:
 	if not info.Floor and counted >= Config.Decor.MaxPieces then
 		return false, ("This enclosure has the most pieces it can hold (%d)."):format(Config.Decor.MaxPieces)
 	end
-	local top, blocked, pool, used = columns(items)
+	local top, blocked, pool, used, decor = columns(items)
+	if info.Free then
+		-- Free pieces sit on whatever is under their middle: the floor, a pool or a climb block.
+		local k = DecorKit.CentreCell(info, x, z, turn)
+		if pool[k] and info.Kind ~= "Decor" then
+			return false, "Only little decor can go in the water."
+		end
+		if blocked[k] then
+			return false, "Something's already there."
+		end
+		local lvl = top[k] or 0
+		if lvl + info.H > Config.Decor.MaxHeight then
+			return false, ("Too tall! Enclosures have a %d block height limit."):format(Config.Decor.MaxHeight)
+		end
+		return true, lvl
+	end
 	if info.Floor then
 		local k = x * GRID + z
 		if used[k] then
@@ -306,6 +344,9 @@ function DecorKit.Check(items: { Item }, info: Info, x: number, z: number, turn:
 			end
 			if blocked[k] then
 				return false, "Something's already there."
+			end
+			if decor[k] then
+				return false, "Move the decor out of the way first."
 			end
 			local t = top[k] or 0
 			if level == nil then
