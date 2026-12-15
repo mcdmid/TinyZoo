@@ -79,6 +79,11 @@ function MapBuilder.Start()
 				position = Vector3.new(position.X, ZooPlots.GroundHeight - 0.625, position.Z)
 			end
 		end
+		if name == "TicketBooth" then
+			-- Built by TicketOfficeService once the player buys it.
+			skipped += 1
+			continue
+		end
 		local source = AssetLibrary.Get(name)
 		if source then
 			built += 1

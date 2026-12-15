@@ -1,9 +1,10 @@
 --!strict
--- Visitors arrive in the car park, walk under the arch, pay at the ticket booth, stroll
--- past the Garden pen (stopping to watch the animals and tip), then head home.
--- Prototype: every player in the server gets the coins.
+-- Visitors arrive in the car park, walk under the arch, pay the entrance fee at the ticket
+-- office, stroll round the plots (stopping at each enclosure with animals and paying a viewing
+-- fee for every animal in it, more for rarer ones), then head home. The zoo's owner gets the
+-- coins. Visitors only come once the ticket office is built, and the zoo rating is how many
+-- arrive each minute (see ZooRating).
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -15,24 +16,74 @@ local Services = script.Parent
 local AssetLibrary = require(Services:WaitForChild("AssetLibrary"))
 local AnimalService = require(Services:WaitForChild("AnimalService"))
 local PlayerData = require(Services:WaitForChild("PlayerData"))
+local PlotService = require(Services:WaitForChild("PlotService"))
+local ZooRating = require(Services:WaitForChild("ZooRating"))
 local CoinPop = require(Services:WaitForChild("CoinPop"))
+local Landmarks = require(Shared:WaitForChild("Landmarks"))
 
 local VisitorService = {}
 
 type Visitor = { Part: BasePart, Pos: Vector3, Heading: Vector3, Moving: boolean }
+-- A point on the tour. Plot is set where visitors stop to watch that plot's enclosure.
+type Stop = { Pos: Vector3, Plot: number? }
 
 local visitors: { Visitor } = {}
 local rng = Random.new()
 local folder: Folder
+local tour: { Stop } = {}
 
-local function payAll(amount: number, from: BasePart)
-	if amount <= 0 then
+local function payOwner(amount: number, from: BasePart)
+	local owner = PlotService.GetOwner()
+	if amount <= 0 or not owner then
 		return
 	end
-	for _, player in Players:GetPlayers() do
-		PlayerData.AddCoins(player, amount)
-	end
+	PlayerData.AddCoins(owner, amount)
 	CoinPop.Show(from, amount)
+end
+
+-- The tour (VisitorTour then VisitorOut), with a viewing stop added on the path at the point
+-- nearest to each plot.
+local function buildTour(): { Stop }
+	local points = {}
+	for _, list in { MapLayout.VisitorTour, MapLayout.VisitorOut } do
+		for _, p in list do
+			table.insert(points, p)
+		end
+	end
+	-- For each plot, the nearest point on the path to the middle of its path-side edge.
+	type Extra = { T: number, Stop: Stop }
+	local extra: { [number]: { Extra } } = {}
+	for plot in MapLayout.Plots do
+		local edge = Landmarks.PlotEdge(plot)
+		local bestDist, bestSeg, bestT, bestPos = math.huge, 1, 0, points[1]
+		for i = 1, #points - 1 do
+			local a, b = points[i], points[i + 1]
+			local ab = b - a
+			local t = if ab.Magnitude > 0 then math.clamp((edge - a):Dot(ab) / ab:Dot(ab), 0, 1) else 0
+			local pos = a + ab * t
+			local d = (Vector3.new(edge.X, pos.Y, edge.Z) - pos).Magnitude
+			if d < bestDist - 0.01 then
+				bestDist, bestSeg, bestT, bestPos = d, i, t, pos
+			end
+		end
+		local list = extra[bestSeg] or {}
+		extra[bestSeg] = list
+		table.insert(list, { T = bestT, Stop = { Pos = bestPos, Plot = plot } })
+	end
+	local result: { Stop } = {}
+	for i, p in points do
+		table.insert(result, { Pos = p })
+		local list = extra[i]
+		if list then
+			table.sort(list, function(x: Extra, y: Extra)
+				return x.T < y.T
+			end)
+			for _, e in list do
+				table.insert(result, e.Stop)
+			end
+		end
+	end
+	return result
 end
 
 local function setCFrame(v: Visitor, hop: number)
@@ -91,43 +142,34 @@ local function faceAndWait(v: Visitor, lookAt: Vector3, seconds: number)
 	task.wait(seconds)
 end
 
-local function watchAnimals(v: Visitor, spot: { Stand: Vector3, LookAt: Vector3 })
-	faceAndWait(v, spot.LookAt, Config.Visitors.LookSeconds)
-	local best = 0
-	for _, animal in AnimalService.GetAnimals() do
-		local d = Vector3.new(animal.Position.X - spot.LookAt.X, 0, animal.Position.Z - spot.LookAt.Z).Magnitude
-		if d < 16 then
-			best = math.max(best, Config.Visitors.TipByRarity[animal.Rarity] or 0)
-		end
+-- Stops to watch a plot's animals, then pays the viewing fee for each one.
+local function watchPlot(v: Visitor, plot: number)
+	local animals = AnimalService.GetPenAnimals(plot)
+	if #animals == 0 then
+		return
 	end
-	payAll(best, v.Part)
-end
-
-local function viewSpotAt(p: Vector3): { Stand: Vector3, LookAt: Vector3 }?
-	for _, spot in MapLayout.ViewSpots do
-		if (spot.Stand - p).Magnitude < 0.5 then
-			return spot
-		end
+	local centre = (MapLayout.Plots[plot].Min + MapLayout.Plots[plot].Max) / 2
+	faceAndWait(v, Vector3.new(centre.X, v.Pos.Y, centre.Z), Config.Visitors.LookSeconds)
+	local fee = 0
+	for _, animal in AnimalService.GetPenAnimals(plot) do
+		fee += Config.Visitors.ViewFeeByRarity[animal.Rarity] or 0
 	end
-	return nil
+	payOwner(fee, v.Part)
 end
 
 local function runVisitor(v: Visitor)
-	-- In: car park to the ticket window, then pay.
+	-- In: car park to the ticket window, then pay the entrance fee.
 	for _, p in MapLayout.VisitorIn do
 		walkTo(v, p)
 	end
-	faceAndWait(v, v.Pos + Vector3.new(0, 0, -5), 1.2)
-	payAll(Config.Visitors.EntryFee, v.Part)
+	faceAndWait(v, Landmarks.TicketOffice, 1.2)
+	payOwner(Config.Visitors.EntryFee, v.Part)
 
-	-- Tour and out, stopping at each view spot.
-	for _, list in { MapLayout.VisitorTour, MapLayout.VisitorOut } do
-		for _, p in list do
-			walkTo(v, p)
-			local spot = viewSpotAt(p)
-			if spot then
-				watchAnimals(v, spot)
-			end
+	-- Round the zoo and out, stopping at each enclosure.
+	for _, stop in tour do
+		walkTo(v, stop.Pos)
+		if stop.Plot then
+			watchPlot(v, stop.Plot)
 		end
 	end
 end
@@ -163,8 +205,25 @@ function VisitorService.Start()
 	folder.Name = "Visitors"
 	folder.Parent = Workspace
 
+	tour = buildTour()
+
+	-- Each tick adds rating/60 visitors' worth to a running total; a visitor arrives each time
+	-- it reaches 1. Nobody comes until the ticket office is built.
+	local due = 0
+	local TICK = 0.25
 	task.spawn(function()
 		while true do
+			task.wait(TICK)
+			local owner = PlotService.GetOwner()
+			local data = if owner then PlayerData.Get(owner) else nil
+			if not (data and data.TicketOffice) then
+				due = 1 -- so the first visitor walks in as soon as the gates open
+				continue
+			end
+			due = math.min(due + ZooRating.Compute(data) / 60 * TICK, 2)
+			if due < 1 or #visitors >= Config.Visitors.MaxVisitors then
+				continue
+			end
 			-- Only start a new visitor when the car park entrance is clear.
 			local start = MapLayout.VisitorIn[1]
 			local clear = true
@@ -173,10 +232,10 @@ function VisitorService.Start()
 					clear = false
 				end
 			end
-			if clear and #visitors < Config.Visitors.MaxVisitors then
+			if clear then
+				due -= 1
 				spawnVisitor(template :: BasePart)
 			end
-			task.wait(Config.Visitors.SpawnEvery)
 		end
 	end)
 end

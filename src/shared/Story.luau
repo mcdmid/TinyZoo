@@ -1,0 +1,57 @@
+--!strict
+-- Everything the zookeeper says, and the objective shown at the top of the screen.
+-- Edit the words freely. %s in a line is replaced with the player's name.
+
+local Story = {}
+
+-- When a new player arrives in the car park.
+Story.Intro = {
+	"Oh! You must be %s. Welcome to Tiny Zoo!",
+	"Your grandmother looked after this zoo for years and years... and she left it to you.",
+	"It's gone a bit quiet since then. But I just know the two of us can restore it to its glory days.",
+	"Let's start small. Pick an enclosure on one of the empty plots, then find an animal to live in it.",
+	"Follow the little sparkly trail on the path. I'll be right here if you need me!",
+}
+
+-- After the first animal has moved in.
+Story.FirstAnimal = {
+	"Look at them! They're settling in already.",
+	"Now let's open the gates. Buy the ticket office at the entrance and visitors will start to arrive.",
+}
+
+-- After the ticket office is built.
+Story.TicketOffice = {
+	"Wonderful, we're open! Visitors pay a little at the ticket office to come in...",
+	"...and a little more for every animal they see. Rarer animals earn the most.",
+	"The more enclosures and animals you have, the higher your zoo rating, and the more visitors come each minute.",
+	"No rush, though. Grow the zoo however you like. Your grandmother would be so proud.",
+}
+
+-- If the ticket office costs more than the player has left, she pays the difference.
+Story.ChippedIn = "The zookeeper chipped in the rest. Thank you, Grandma's tin!"
+
+-- What she says if you talk to her again, by current objective.
+Story.Hints = {
+	BuildPen = { "Pick any empty plot with a + on it and choose an enclosure. Follow the trail!" },
+	GetAnimal = { "Walk up to your new enclosure and press E to find an animal for it." },
+	TicketOffice = { "The ticket office goes right by the entrance arch. Then the visitors can come in!" },
+} :: { [string]: { string } }
+
+-- Once the intro is done, she says one of these.
+Story.Chat = {
+	"The animals look so happy here.",
+	"Rare animals bring in the most visitors. Keep trying your luck!",
+	"Every enclosure you build makes the zoo rating go up.",
+	"Your grandmother always said a zoo is about the animals first.",
+	"Have you seen the visitors' faces? They love it here.",
+}
+
+-- The line shown at the top of the screen (with the guidance trail) for each objective.
+Story.Objectives = {
+	MeetKeeper = "Say hello to the zookeeper",
+	BuildPen = "Build your first enclosure",
+	GetAnimal = "Get your first animal",
+	TicketOffice = "Buy the ticket office",
+} :: { [string]: string }
+
+return Story

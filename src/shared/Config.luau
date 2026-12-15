@@ -43,15 +43,34 @@ Config.Animals = {
 	HopHeight = 0.35,
 }
 
+-- The ticket office at the zoo entrance. Visitors only come once it's built. The starting
+-- coins cover a first enclosure and a first animal with just enough left over for this.
+-- If a new player has spent too much, the zookeeper chips in the rest (it's never a dead end).
+Config.TicketOffice = {
+	Cost = 50,
+}
+
+-- Zoo rating = visitors per minute. Every enclosure adds PerEnclosure, and every animal adds
+-- by its rarity, so rare animals make the zoo much more popular.
+Config.Rating = {
+	PerEnclosure = 2,
+	PerAnimal = { Common = 1, Uncommon = 2, Rare = 4, Epic = 7, Legendary = 12 } :: { [string]: number },
+}
+
 Config.Visitors = {
-	SpawnEvery = 5, -- seconds between new visitors
-	MaxVisitors = 8,
+	MaxVisitors = 20, -- most visitors walking round at once
 	WalkSpeed = 6,
 	HopHeight = 0.3,
-	EntryFee = 5, -- paid at the ticket booth
-	LookSeconds = 3, -- time spent watching the animals at each view spot
-	-- Tip paid at each view spot, by the rarity of the best animal in sight.
-	TipByRarity = { Common = 1, Uncommon = 2, Rare = 4, Epic = 8, Legendary = 15 } :: { [string]: number },
+	EntryFee = 5, -- paid at the ticket office
+	LookSeconds = 3, -- time spent watching each enclosure's animals
+	-- Paid for every animal a visitor watches, by its rarity.
+	ViewFeeByRarity = { Common = 2, Uncommon = 3, Rare = 5, Epic = 8, Legendary = 15 } :: { [string]: number },
+}
+
+-- The zookeeper who greets you in the car park. Her lines are in src/shared/Story.luau.
+Config.Zookeeper = {
+	Name = "Zookeeper",
+	GreetDelay = 2, -- seconds after a new player spawns before she says hello
 }
 
 -- Studio-only test buttons (the dev panel never appears in a live server).

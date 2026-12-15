@@ -25,6 +25,12 @@
         },
         "Notice": {
           "$className": "RemoteEvent"
+        },
+        "Dialogue": {
+          "$className": "RemoteEvent"
+        },
+        "DialogueDone": {
+          "$className": "RemoteEvent"
         }
       }
     },

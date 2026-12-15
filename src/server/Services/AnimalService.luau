@@ -195,6 +195,18 @@ function AnimalService.ClearPen(plot: number)
 	end
 end
 
+-- The animals in one plot's enclosure right now, for visitors watching it.
+function AnimalService.GetPenAnimals(plot: number): { { Id: string, Rarity: string } }
+	local list = {}
+	local pen = pens[plot]
+	if pen then
+		for _, a in pen.Animals do
+			table.insert(list, { Id = a.Id, Rarity = a.Rarity })
+		end
+	end
+	return list
+end
+
 function AnimalService.Count(plot: number): number
 	local pen = pens[plot]
 	return if pen then #pen.Animals else 0

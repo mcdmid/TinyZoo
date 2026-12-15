@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local AnimalShowcase = require(script.Parent:WaitForChild("AnimalShowcase"))
 local PlotService = require(script.Parent:WaitForChild("PlotService"))
+local ZookeeperService = require(script.Parent:WaitForChild("ZookeeperService"))
 local MapLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MapLayout"))
 
 local DevTools = {}
@@ -29,6 +30,13 @@ function DevTools.Start()
 		elseif action == "ResetData" then
 			PlayerData.Reset(player)
 			PlotService.Refresh(player)
+			ZookeeperService.Reset(player)
+			-- Back to the car park, as if joining for the first time.
+			local character = player.Character
+			if character then
+				local spot = MapLayout.Spawn + Vector3.new(0, 4, 0)
+				character:PivotTo(CFrame.lookAt(spot, spot + Vector3.new(0, 0, -1)))
+			end
 		elseif action == "Teleport" and (arg == "Showcase" or arg == "Zoo") then
 			local character = player.Character
 			if character then

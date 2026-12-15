@@ -26,6 +26,8 @@ export type Data = {
 	UnlockedZones: { string },
 	Animals: { Animal },
 	Plots: { [string]: Plot },
+	MetKeeper: boolean, -- heard the zookeeper's welcome
+	TicketOffice: boolean, -- bought the ticket office, so visitors come
 }
 
 local PlayerData = {}
@@ -40,6 +42,8 @@ local function defaultData(): Data
 		UnlockedZones = { "Garden" },
 		Animals = {},
 		Plots = {},
+		MetKeeper = false,
+		TicketOffice = false,
 	}
 end
 
