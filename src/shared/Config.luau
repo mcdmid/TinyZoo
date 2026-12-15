@@ -86,6 +86,14 @@ Config.Visitors = {
 	LookSeconds = 3, -- time spent watching each enclosure's animals
 	-- Paid for every animal a visitor watches, by its rarity.
 	ViewFeeByRarity = { Common = 2, Uncommon = 3, Rare = 5, Epic = 8, Legendary = 15 } :: { [string]: number },
+	-- Speech bubbles (lines in src/shared/VisitorLines.luau). Kept few for phones.
+	Chatter = {
+		WatchChance = 0.3, -- chance a visitor says something at an enclosure
+		NeedChance = 0.6, -- times how unmet a need is: chance they mention it on the way in
+		TagalogShare = 0.35, -- share of lines in Tagalog
+		MaxBubbles = 5, -- most bubbles showing at once
+		Seconds = 3.5,
+	},
 }
 
 -- The zookeeper who greets you in the car park. Her lines are in src/shared/Story.luau.

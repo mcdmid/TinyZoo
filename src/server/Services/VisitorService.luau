@@ -6,7 +6,8 @@
 -- arrive each minute (see ZooRating). In a zoo with bought land, each visitor walks the
 -- starter area plus a few of the other areas, picked at random (Config.Visitors.ExtraAreasPerVisit).
 -- Amenities (toilets, snacks, cleaners; see Amenities) set the visitors' happiness, which
--- scales what they pay. Food amenities sell snacks on the way out. The owner gets
+-- scales what they pay. Food amenities sell snacks on the way out. Visitors chat in little
+-- speech bubbles (VisitorLines, some in Tagalog), and mention what the zoo's missing. The owner gets
 -- "Happiness" (0-100) and "VisitorWish" (what they'd like next) attributes for the HUD.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,6 +31,7 @@ local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local Economy = require(Shared:WaitForChild("Economy"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local Amenities = require(Shared:WaitForChild("Amenities"))
+local VisitorLines = require(Shared:WaitForChild("VisitorLines"))
 
 local VisitorService = {}
 
@@ -72,23 +74,46 @@ local function topZone(): string
 	return best
 end
 
--- A little thought bubble over a visitor who wishes the zoo had something.
-local function thinkBubble(part: BasePart, icon: string)
+-- A speech bubble over a visitor for a few seconds (only a few at once, for phones).
+local bubbles = 0
+local function say(part: BasePart, text: string)
+	local cfg = Config.Visitors.Chatter
+	if bubbles >= cfg.MaxBubbles or part:FindFirstChild("Speech") then
+		return
+	end
+	bubbles += 1
 	local gui = Instance.new("BillboardGui")
-	gui.Name = "Wish"
-	gui.Size = UDim2.fromOffset(40, 40)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, part.Size.Y / 2 + 2.2, 0)
-	gui.MaxDistance = 60
-	local bubble = Instance.new("TextLabel")
-	bubble.Size = UDim2.fromScale(1, 1)
-	bubble.BackgroundColor3 = Color3.fromRGB(255, 252, 244)
-	bubble.Text = icon
-	bubble.TextScaled = true
-	bubble.Parent = gui
+	gui.Name = "Speech"
+	gui.Size = UDim2.fromOffset(170, 44)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, part.Size.Y / 2 + 2.6, 0)
+	gui.MaxDistance = 55
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundColor3 = Color3.fromRGB(255, 252, 244)
+	label.TextColor3 = Color3.fromRGB(92, 64, 51)
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.Text = text
+	label.Parent = gui
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
-	corner.Parent = bubble
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = label
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 10)
+	pad.PaddingRight = UDim.new(0, 10)
+	pad.PaddingTop = UDim.new(0, 5)
+	pad.PaddingBottom = UDim.new(0, 5)
+	pad.Parent = label
 	gui.Parent = part
+	task.delay(cfg.Seconds, function()
+		bubbles -= 1
+		gui:Destroy()
+	end)
+end
+
+local function pickLine(lines: { En: { string }, Tl: { string } }): string
+	local list = if rng:NextNumber() < Config.Visitors.Chatter.TagalogShare and #lines.Tl > 0 then lines.Tl else lines.En
+	return list[rng:NextInteger(1, #list)]
 end
 
 -- The walk round some areas (ZooAreas.Tour), with a viewing stop added on the path at the
@@ -231,8 +256,13 @@ local function watchPlot(v: Visitor, plot: number)
 	local pen = if saved then PenCatalog.ById[saved.Pen] else nil
 	local zone = if pen then pen.Zone else "01_Garden"
 	local fee = 0
+	local rare = false
 	for _, animal in AnimalService.GetPenAnimals(plot) do
 		fee += Economy.ViewFee(animal.Rarity, zone)
+		rare = rare or animal.Rarity == "Rare" or animal.Rarity == "Epic" or animal.Rarity == "Legendary"
+	end
+	if rng:NextNumber() < Config.Visitors.Chatter.WatchChance then
+		say(v.Part, pickLine(if rare and rng:NextNumber() < 0.6 then VisitorLines.Rare else VisitorLines.Watch))
 	end
 	payOwner(fee, v.Part, "ViewFee", true)
 end
@@ -267,15 +297,20 @@ local function spawnVisitor(template: BasePart, tour: { Stop })
 	local start = MapLayout.VisitorIn[1]
 	local v: Visitor = { Part = part, Pos = start, Heading = Vector3.new(0, 0, -1), Moving = false }
 	setCFrame(v, 0)
-	-- Some visitors show what they wish the zoo had (more of them the less it's met).
+	part.Parent = folder
+	-- Some visitors say what they wish the zoo had (more of them the less it's met).
 	local wants = mood.Wants
-	if wants and rng:NextNumber() < (1 - (mood.Met[wants] or 1)) * 0.6 then
+	if wants and rng:NextNumber() < (1 - (mood.Met[wants] or 1)) * Config.Visitors.Chatter.NeedChance then
 		local need = Amenities.NeedInfo(wants)
-		if need then
-			thinkBubble(part, need.Icon)
+		local lines = VisitorLines.Needs[wants]
+		if need and lines then
+			task.delay(rng:NextNumber(2, 8), function()
+				if part.Parent then
+					say(part, need.Icon .. " " .. pickLine(lines))
+				end
+			end)
 		end
 	end
-	part.Parent = folder
 	table.insert(visitors, v)
 	local owner = PlotService.GetOwner()
 	if owner then
