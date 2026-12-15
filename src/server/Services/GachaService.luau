@@ -12,6 +12,7 @@ local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local Luck = require(Shared:WaitForChild("Luck"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
 local AnimalService = require(script.Parent:WaitForChild("AnimalService"))
 local PlotService = require(script.Parent:WaitForChild("PlotService"))
 
@@ -103,10 +104,12 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 	if not animal then
 		return false, "No animals for this zone yet."
 	end
-	if not PlayerData.SpendCoins(player, Config.Gacha.SpinCost) then
+	if not PlayerData.SpendCoins(player, Config.Gacha.SpinCost, "GachaSpin") then
 		return false, ("You need %d coins to spin."):format(Config.Gacha.SpinCost)
 	end
 
+	EconomyLog.Count(player, "Got_" .. animal.Rarity)
+	EconomyLog.Milestone(player, "FirstAnimal_" .. animal.Rarity)
 	-- Save it now so it's never lost, then wait for the reel before it appears.
 	if data then
 		table.insert(data.Animals, { Id = animal.Id, Rarity = animal.Rarity })

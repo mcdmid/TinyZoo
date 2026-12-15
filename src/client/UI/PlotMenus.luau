@@ -14,7 +14,6 @@ local remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local PlotMenus = {}
 
-local POP_WAIT = 1.4 -- let the enclosure finish bouncing in before the gacha opens
 
 function PlotMenus.Start()
 	local open = false
@@ -33,11 +32,8 @@ function PlotMenus.Start()
 	(remotes:WaitForChild("PlotPrompt") :: RemoteEvent).OnClientEvent:Connect(function(plot: number, mode: string, penId: string?)
 		guard(function()
 			if mode == "Build" then
-				BuildMenu.Open(plot, function(builtPen: string)
-					task.delay(POP_WAIT, function()
-						GachaMenu.Open(plot, builtPen)
-					end)
-				end)
+				-- The gacha opens from the enclosure's "Add an animal" prompt, not straight away.
+				BuildMenu.Open(plot, function(_builtPen: string) end)
 			elseif mode == "Gacha" then
 				GachaMenu.Open(plot, penId)
 			elseif mode == "Upgrades" then

@@ -92,12 +92,21 @@ Config.Decor = {
 	MaxPoolShare = 0.5, -- at most this share of an enclosure's 25 cells can be pool (Cam: at least half stays floor)
 }
 
+-- Economy log (server/Services/EconomyLog.luau): coins in/out by reason, milestones and
+-- per-minute samples, printed to Output for tuning. Dev panel > "Economy report" prints it all.
+Config.EconomyLog = {
+	Enabled = true,
+	InLiveGames = false, -- Studio only unless this is true
+	SampleSeconds = 60,
+	SummarySeconds = 60,
+}
+
 Config.Dev = {
 	CoinButtons = { 1_000, 100_000 },
 	-- Studio only: the build menu offers all 20 zone enclosures, not just the starter ones.
 	AllEnclosures = true,
 	-- Lines up every animal beside the zoo (Studio only) so you can walk round and inspect them.
-	AnimalShowcase = true,
+	AnimalShowcase = false,
 }
 
 return Config

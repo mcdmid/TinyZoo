@@ -39,6 +39,11 @@ function AssetLibrary.Get(name: string): BasePart?
 	return part
 end
 
+-- Like Get, but for optional pieces: a missing one isn't reported.
+function AssetLibrary.Find(name: string): BasePart?
+	return index()[name]
+end
+
 -- Call once after every service has started.
 function AssetLibrary.ReportMissing()
 	local names = {}

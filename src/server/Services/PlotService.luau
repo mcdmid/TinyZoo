@@ -28,6 +28,7 @@ local plotPrompt = remotes:WaitForChild("PlotPrompt") :: RemoteEvent
 local buildPen = remotes:WaitForChild("BuildPen") :: RemoteFunction
 local notice = remotes:WaitForChild("Notice") :: RemoteEvent
 
+local PLOT_WALL_HEIGHT = 30 -- studs: too tall to jump over
 local POP_SPREAD = 0.7 -- seconds for the pop to ripple from the middle of the plot to its corners
 
 -- Pen kit pieces animals can walk over: floors, water and small decor (flowers, shells...).
@@ -311,6 +312,20 @@ local function renderPlot(plot: number, pop: boolean)
 	anchor.CFrame = CFrame.new(centre + Vector3.new(0, 3, 0))
 	anchor.Parent = model
 
+	-- Invisible walls along the plot's white edge line, so players can't walk or jump in.
+	local half = ZooPlots.Size / 2
+	for _, side in { Vector3.new(1, 0, 0), Vector3.new(-1, 0, 0), Vector3.new(0, 0, 1), Vector3.new(0, 0, -1) } do
+		local wall = Instance.new("Part")
+		wall.Name = "PlotWall"
+		wall.Anchored = true
+		wall.CanQuery = false
+		wall.CanTouch = false
+		wall.Transparency = 1
+		wall.Size = if side.X ~= 0 then Vector3.new(1, PLOT_WALL_HEIGHT, ZooPlots.Size + 1) else Vector3.new(ZooPlots.Size + 1, PLOT_WALL_HEIGHT, 1)
+		wall.CFrame = CFrame.new(centre + side * half + Vector3.new(0, PLOT_WALL_HEIGHT / 2, 0))
+		wall.Parent = model
+	end
+
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.MaxActivationDistance = 18
@@ -413,7 +428,8 @@ local function onBuildPen(player: Player, plot: unknown, penId: unknown): (boole
 	if type(plot) ~= "number" or ZooPlots.Centres[plot] == nil or type(penId) ~= "string" then
 		return false, "Something went wrong."
 	end
-	if not table.find(PenCatalog.Choices(), penId) then
+	local current = PlayerData.Get(player)
+	if not table.find(PenCatalog.Choices(current ~= nil and PlayerData.TutorialDone(current)), penId) then
 		return false, "That enclosure isn't available yet."
 	end
 	local data = PlayerData.Get(player)
@@ -424,7 +440,7 @@ local function onBuildPen(player: Player, plot: unknown, penId: unknown): (boole
 		return false, "This plot already has an enclosure."
 	end
 	local pen = PenCatalog.ById[penId]
-	if not PlayerData.SpendCoins(player, pen.Cost) then
+	if not PlayerData.SpendCoins(player, pen.Cost, "Enclosure") then
 		return false, ("You need %d coins for this one."):format(pen.Cost)
 	end
 	busy[player] = true

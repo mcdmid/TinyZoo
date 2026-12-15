@@ -15,13 +15,14 @@ Landmarks.KeeperFront = Landmarks.KeeperPosition + (Landmarks.KeeperLooksAt - La
 
 -- The ticket office (the map's TicketBooth piece). Built only once the player buys it.
 Landmarks.TicketOffice = Vector3.new(0, 11.406, 12.969)
+Landmarks.TicketOfficeTurn = 0
 for _, item in MapLayout.Items do
 	if item.Name == "TicketBooth" then
 		Landmarks.TicketOffice = item.Position
+		Landmarks.TicketOfficeTurn = item.Turn
 		break
 	end
 end
-Landmarks.TicketOfficeTurn = 0
 -- Visitors pay at the window here (the last point of their walk in).
 Landmarks.TicketWindow = MapLayout.VisitorIn[#MapLayout.VisitorIn]
 

@@ -42,41 +42,65 @@ local greeted: { [Player]: boolean } = {}
 
 -- Model ------------------------------------------------------------------------
 
-local SKIN = Color3.fromRGB(240, 196, 150)
+-- She's built like the visitors (one chunky head-body cube on tiny legs, arm nubs; see
+-- blender/kit/animals.py visitor()), dressed as a zookeeper: khaki shirt and safari hat,
+-- light brown skin and a black bob.
+local SKIN = Color3.fromRGB(198, 142, 94)
+local HAIR = Color3.fromRGB(30, 26, 31)
 local SHIRT = Color3.fromRGB(196, 170, 112)
+local SHIRT_D = Color3.fromRGB(176, 150, 94)
+local GREEN = Color3.fromRGB(70, 122, 72)
 local SHORTS = Color3.fromRGB(92, 128, 72)
 local BOOTS = Color3.fromRGB(110, 74, 48)
-local HAIR = Color3.fromRGB(150, 84, 46)
-local HAT = Color3.fromRGB(222, 196, 140)
-local BAND = Color3.fromRGB(92, 128, 72)
-local DARK = Color3.fromRGB(46, 36, 30)
+local HAT = Color3.fromRGB(226, 202, 148)
+local GOLD = Color3.fromRGB(255, 208, 77)
+local DARK = Color3.fromRGB(43, 35, 48)
+local BLUSH = Color3.fromRGB(226, 128, 112)
+local WHITE = Color3.fromRGB(255, 255, 255)
 
--- Size and centre (from her feet, +X = her left, -Z = her front) of each block.
-local BLOCKS: { { Name: string, Size: Vector3, At: Vector3, Color: Color3 } } = {
-	{ Name = "BootL", Size = Vector3.new(0.8, 0.5, 1.0), At = Vector3.new(-0.5, 0.25, -0.1), Color = BOOTS },
-	{ Name = "BootR", Size = Vector3.new(0.8, 0.5, 1.0), At = Vector3.new(0.5, 0.25, -0.1), Color = BOOTS },
-	{ Name = "LegL", Size = Vector3.new(0.7, 0.7, 0.7), At = Vector3.new(-0.5, 0.85, 0), Color = SKIN },
-	{ Name = "LegR", Size = Vector3.new(0.7, 0.7, 0.7), At = Vector3.new(0.5, 0.85, 0), Color = SKIN },
-	{ Name = "Shorts", Size = Vector3.new(1.9, 0.6, 1.1), At = Vector3.new(0, 1.5, 0), Color = SHORTS },
-	{ Name = "Shirt", Size = Vector3.new(1.9, 1.4, 1.1), At = Vector3.new(0, 2.5, 0), Color = SHIRT },
-	{ Name = "Pocket", Size = Vector3.new(0.45, 0.4, 0.05), At = Vector3.new(-0.45, 2.75, -0.575), Color = SHORTS },
-	{ Name = "ArmL", Size = Vector3.new(0.55, 1.2, 0.6), At = Vector3.new(-1.25, 2.55, 0), Color = SHIRT },
-	{ Name = "ArmR", Size = Vector3.new(0.55, 1.2, 0.6), At = Vector3.new(1.25, 2.55, 0), Color = SHIRT },
-	{ Name = "HandL", Size = Vector3.new(0.5, 0.45, 0.55), At = Vector3.new(-1.25, 1.72, 0), Color = SKIN },
-	{ Name = "HandR", Size = Vector3.new(0.5, 0.45, 0.55), At = Vector3.new(1.25, 1.72, 0), Color = SKIN },
-	{ Name = "Head", Size = Vector3.new(1.7, 1.6, 1.6), At = Vector3.new(0, 4.0, 0), Color = SKIN },
-	{ Name = "Hair", Size = Vector3.new(1.8, 1.3, 0.5), At = Vector3.new(0, 3.95, 0.6), Color = HAIR },
-	{ Name = "Plait", Size = Vector3.new(0.45, 1.1, 0.45), At = Vector3.new(0, 3.0, 0.8), Color = HAIR },
-	{ Name = "Fringe", Size = Vector3.new(1.8, 0.35, 0.3), At = Vector3.new(0, 4.62, -0.7), Color = HAIR },
-	{ Name = "EyeL", Size = Vector3.new(0.25, 0.35, 0.05), At = Vector3.new(-0.38, 4.05, -0.82), Color = DARK },
-	{ Name = "EyeR", Size = Vector3.new(0.25, 0.35, 0.05), At = Vector3.new(0.38, 4.05, -0.82), Color = DARK },
-	{ Name = "CheekL", Size = Vector3.new(0.3, 0.15, 0.05), At = Vector3.new(-0.6, 3.7, -0.82), Color = Color3.fromRGB(240, 150, 140) },
-	{ Name = "CheekR", Size = Vector3.new(0.3, 0.15, 0.05), At = Vector3.new(0.6, 3.7, -0.82), Color = Color3.fromRGB(240, 150, 140) },
-	{ Name = "Smile", Size = Vector3.new(0.4, 0.1, 0.05), At = Vector3.new(0, 3.55, -0.82), Color = DARK },
-	{ Name = "HatBrim", Size = Vector3.new(2.5, 0.2, 2.4), At = Vector3.new(0, 4.9, 0), Color = HAT },
-	{ Name = "HatBand", Size = Vector3.new(1.85, 0.2, 1.75), At = Vector3.new(0, 5.1, 0), Color = BAND },
-	{ Name = "HatTop", Size = Vector3.new(1.7, 0.45, 1.6), At = Vector3.new(0, 5.42, 0), Color = HAT },
+-- Voxel boxes {x0, y0, z0, x1, y1, z1, colour} on the visitors' 16-voxel grid: x across,
+-- y front (0) to back (16), z up. A voxel is 5/16 stud, so she's one block wide like them.
+local VOXELS: { { any } } = {
+	{ 4, 6, 0, 7, 10, 1, BOOTS }, { 9, 6, 0, 12, 10, 1, BOOTS },
+	{ 4, 6, 1, 7, 10, 2, SHORTS }, { 9, 6, 1, 12, 10, 2, SHORTS },
+	-- the cube: shirt below, head above
+	{ 2, 4, 2, 14, 13, 8, SHIRT },
+	{ 2, 3, 2, 14, 4, 7, SHIRT_D },
+	{ 2, 3, 7, 14, 4, 8, GREEN }, -- collar
+	{ 2, 4, 8, 14, 13, 14, HAIR },
+	{ 3, 3, 8, 13, 4, 12, SKIN }, -- face
+	{ 2, 3, 8, 3, 4, 14, HAIR }, { 13, 3, 8, 14, 4, 14, HAIR }, -- hair at the sides of her face
+	{ 3, 3, 12, 13, 4, 14, HAIR }, -- straight fringe
+	-- the bob flares out at the sides and back, down to her chin
+	{ 1, 4, 7, 2, 13, 13, HAIR }, { 14, 4, 7, 15, 13, 13, HAIR }, { 2, 13, 7, 14, 14, 13, HAIR },
+	-- face, one voxel proud
+	{ 4, 2, 9, 6, 3, 11, DARK }, { 10, 2, 9, 12, 3, 11, DARK },
+	{ 5, 2, 10, 6, 3, 11, WHITE }, { 11, 2, 10, 12, 3, 11, WHITE },
+	{ 3, 2, 8, 4, 3, 9, BLUSH }, { 12, 2, 8, 13, 3, 9, BLUSH },
+	{ 7, 2, 8, 9, 3, 9, Color3.fromRGB(160, 90, 70) },
+	-- shirt pocket and gold name badge
+	{ 4, 2, 4, 7, 3, 6, GREEN }, { 9, 2, 5, 11, 3, 6, GOLD },
+	-- arm nubs
+	{ 1, 6, 4, 2, 10, 7, SHIRT }, { 1, 6, 3, 2, 10, 4, SKIN },
+	{ 14, 6, 4, 15, 10, 7, SHIRT }, { 14, 6, 3, 15, 10, 4, SKIN },
+	-- safari hat
+	{ 0, 2, 14, 16, 15, 15, HAT },
+	{ 3, 4, 15, 13, 12, 16, GREEN },
+	{ 3, 4, 16, 13, 12, 18, HAT },
 }
+local VOXEL = 5 / 16
+
+local BLOCKS: { { Name: string, Size: Vector3, At: Vector3, Color: Color3 } } = {}
+for i, b in VOXELS do
+	local x0, y0, z0, x1, y1, z1 = b[1], b[2], b[3], b[4], b[5], b[6]
+	table.insert(BLOCKS, {
+		Name = "Block" .. i,
+		Size = Vector3.new(x1 - x0, z1 - z0, y1 - y0) * VOXEL,
+		-- +X = her left, -Z = her front (y = 0 is the front of the grid)
+		At = Vector3.new((x0 + x1) / 2 - 8, (z0 + z1) / 2, (y0 + y1) / 2 - 8) * VOXEL,
+		Color = b[7],
+	})
+end
 
 local function buildModel(): Model
 	local model = Instance.new("Model")
@@ -86,13 +110,13 @@ local function buildModel(): Model
 	root.Anchored = true
 	root.CanCollide = true -- players bump into her rather than walk through
 	root.Transparency = 1
-	root.Size = Vector3.new(2.6, 5.6, 2)
+	root.Size = Vector3.new(5, 5.6, 4)
 	root.CFrame = CFrame.new(0, 2.8, 0)
 	root.PivotOffset = CFrame.new(0, -2.8, 0) -- pivot at her feet
 	root.Parent = model
 	model.PrimaryPart = root
 
-	local imported = AssetLibrary.Get("Zookeeper")
+	local imported = AssetLibrary.Find("Zookeeper")
 	if imported then
 		local part = imported:Clone()
 		part.Anchored = true

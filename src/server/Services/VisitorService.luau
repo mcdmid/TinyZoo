@@ -19,6 +19,7 @@ local PlayerData = require(Services:WaitForChild("PlayerData"))
 local PlotService = require(Services:WaitForChild("PlotService"))
 local ZooRating = require(Services:WaitForChild("ZooRating"))
 local CoinPop = require(Services:WaitForChild("CoinPop"))
+local EconomyLog = require(Services:WaitForChild("EconomyLog"))
 local Landmarks = require(Shared:WaitForChild("Landmarks"))
 
 local VisitorService = {}
@@ -32,12 +33,12 @@ local rng = Random.new()
 local folder: Folder
 local tour: { Stop } = {}
 
-local function payOwner(amount: number, from: BasePart)
+local function payOwner(amount: number, from: BasePart, reason: string)
 	local owner = PlotService.GetOwner()
 	if amount <= 0 or not owner then
 		return
 	end
-	PlayerData.AddCoins(owner, amount)
+	PlayerData.AddCoins(owner, amount, reason)
 	CoinPop.Show(from, amount)
 end
 
@@ -154,7 +155,7 @@ local function watchPlot(v: Visitor, plot: number)
 	for _, animal in AnimalService.GetPenAnimals(plot) do
 		fee += Config.Visitors.ViewFeeByRarity[animal.Rarity] or 0
 	end
-	payOwner(fee, v.Part)
+	payOwner(fee, v.Part, "ViewFee")
 end
 
 local function runVisitor(v: Visitor)
@@ -163,7 +164,7 @@ local function runVisitor(v: Visitor)
 		walkTo(v, p)
 	end
 	faceAndWait(v, Landmarks.TicketOffice, 1.2)
-	payOwner(Config.Visitors.EntryFee, v.Part)
+	payOwner(Config.Visitors.EntryFee, v.Part, "EntryFee")
 
 	-- Round the zoo and out, stopping at each enclosure.
 	for _, stop in tour do
@@ -183,6 +184,12 @@ local function spawnVisitor(template: BasePart)
 	setCFrame(v, 0)
 	part.Parent = folder
 	table.insert(visitors, v)
+	local owner = PlotService.GetOwner()
+	if owner then
+		EconomyLog.Count(owner, "Visitor")
+		EconomyLog.Milestone(owner, "FirstVisitor")
+	end
+	EconomyLog.SetVisitorsNow(#visitors)
 	task.spawn(function()
 		local ok, err = pcall(runVisitor, v)
 		if not ok then
@@ -192,6 +199,7 @@ local function spawnVisitor(template: BasePart)
 		if i then
 			table.remove(visitors, i)
 		end
+		EconomyLog.SetVisitorsNow(#visitors)
 		part:Destroy()
 	end)
 end

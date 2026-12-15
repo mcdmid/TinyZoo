@@ -181,11 +181,16 @@ class Layout:
         self.by_name = {p.name: p for p in pieces}
         self.items = []
 
-    def put(self, name, x, y, z=0, k=0, square=None, lift=0.0):
+    def put(self, name, x, y, z=0, k=0, square=None, lift=0.0, spin=0):
         """Place a piece with its local voxel origin at (x, y, z), turned k * 90 degrees.
-        square: rotate within a square of this many voxels (like lib.rot) instead of about the origin."""
+        square: rotate within a square of this many voxels (like lib.rot) instead of about the origin.
+        spin: extra quarter turns about the piece's own centre (position unchanged)."""
         p = self.by_name[name]
         k %= 4
+        if spin:
+            cx, cy, cz = p.centre
+            self.items.append((name, x + cx, y + cy, z + cz, spin % 4, lift))
+            return
         if square:
             ox, oy = OFF[k]
             x += ox * square; y += oy * square
@@ -258,38 +263,23 @@ def starter_map(L):
     # pavement
     for bx in range(MAP_W):
         L.put('Kerb', bx * N, PAVE_ROW * N)
-    for bx in (1, 5, 10, 14):
-        L.put('Lamp', bx * N + 7, PAVE_ROW * N + 8)
     # hedge wall + arch
     for bx in range(MAP_W):
         if bx in GAP or bx in (GAP[0] - 1, GAP[-1] + 1):
             continue
         L.put('TallHedge_%d' % (bx % 2 + 1), bx * N, HEDGE_ROW * N, TOP)
-    L.put('EntranceArch', (GAP[0] - 1) * N, HEDGE_ROW * N, TOP)
+    # the arch's voxels already start at ground level; turn 2 so the sign faces the car park in Roblox
+    L.put('EntranceArch', (GAP[0] - 1) * N, HEDGE_ROW * N, 0, spin=2)
     # courtyard
     ry = 10 * N + 4
-    L.put('TicketBooth', 7 * N, 10 * N - 2)
+    L.put('TicketBooth', 7 * N, 10 * N - 2, spin=2)
     L.put('Turnstile', 6 * N, ry)
     L.put('Turnstile', 9 * N, ry)
-    L.put('Railing_3', 3 * N, ry)
-    L.put('Railing_3', 10 * N, ry)
-    for (bx, by) in ((3, 8), (12, 8), (3, 12), (12, 12)):
-        L.put('Planter', bx * N, by * N, 8)
-    L.put('Bench', 4 * N + 4, 8 * N + 2)
-    L.put('Bench', 10 * N + 6, 8 * N + 2)
-    L.put('MapBoard', 5 * N - 4, 9 * N - 2)
-    for i, (bx, by) in enumerate(((1, 9), (14, 10), (1, 12), (14, 8))):
-        L.put('Tree_Round_1', bx * N + 8, by * N + 8, 0, i)
+    # (no railings, planters, benches, trees, lamps or fountain: players add decor with the build menu)
+    L.put('MapBoard', 5 * N - 4, 9 * N - 2, spin=2)
     # plots, fountain, path lamps, benches, trees
     for (px, py) in PLOTS[1:]:
         L.put('PlotMarker_Plus', px * N, py * N)
-    L.put('Fountain', 8 * N, 19 * N)
-    L.put('FountainWater', 8 * N, 19 * N)
-    for (bx, by) in ((6, 15), (9, 15), (6, 22), (9, 22)):
-        L.put('Lamp', bx * N + (2 if bx == 6 else 12), by * N + 6)
-    L.put('Bench', 6 * N + 2, 13 * N + 2 + 22, 0, 3)
-    for i, (bx, by) in enumerate(((0, 15), (15, 17), (0, 23), (15, 24), (5, 25), (11, 25))):
-        L.put('Tree_Round_2', bx * N + 8, by * N + 8, 0, i)
 
     # the Garden pen on plot 1
     x, y = GARDEN[0] * N, GARDEN[1] * N

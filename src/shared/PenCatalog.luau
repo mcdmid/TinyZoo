@@ -111,11 +111,12 @@ for _, pen in PenCatalog.Pens do
 	PenCatalog.ById[pen.Id] = pen
 end
 
--- The build menu's choices. In Studio with Config.Dev.AllEnclosures, every zone enclosure.
-function PenCatalog.Choices(): { string }
+-- The build menu's choices. During the tutorial only the Garden enclosure; after it, in Studio
+-- with Config.Dev.AllEnclosures, every zone enclosure.
+function PenCatalog.Choices(tutorialDone: boolean): { string }
 	local RunService = game:GetService("RunService")
 	local Config = require(script.Parent:WaitForChild("Config"))
-	if RunService:IsStudio() and Config.Dev.AllEnclosures then
+	if tutorialDone and RunService:IsStudio() and Config.Dev.AllEnclosures then
 		return PenCatalog.Enclosures
 	end
 	return PenCatalog.StarterChoices

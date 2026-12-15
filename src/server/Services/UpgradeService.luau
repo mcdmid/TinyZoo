@@ -13,6 +13,7 @@ local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local DecorKit = require(Shared:WaitForChild("DecorKit"))
 local Luck = require(Shared:WaitForChild("Luck"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
 local PlotService = require(script.Parent:WaitForChild("PlotService"))
 
 local UpgradeService = {}
@@ -34,10 +35,11 @@ local function buyLuck(player: Player, data: PlayerData.Data, pen: PenCatalog.Pe
 	if not cost then
 		return false, "Luck is already at its best for this zone!"
 	end
-	if not PlayerData.SpendCoins(player, cost) then
+	if not PlayerData.SpendCoins(player, cost, "Luck") then
 		return false, ("You need %d coins for the next luck level."):format(cost)
 	end
 	data.Luck[pen.Zone] = level + 1
+	EconomyLog.Milestone(player, ("Luck_%s_%d"):format(pen.Zone, level + 1))
 	PlayerData.Refresh(player)
 	return true, level + 1
 end
@@ -53,7 +55,7 @@ local function place(player: Player, plot: number, saved: PlayerData.Plot, pen: 
 	if not ok then
 		return false, result
 	end
-	if not PlayerData.SpendCoins(player, info.Price) then
+	if not PlayerData.SpendCoins(player, info.Price, "Decor_" .. info.Kind) then
 		return false, ("You need %d coins for that."):format(info.Price)
 	end
 	local item: DecorKit.Item = { P = info.Name, X = x, Z = z, L = result :: number, T = turn }
@@ -75,7 +77,7 @@ local function remove(player: Player, plot: number, saved: PlayerData.Plot, args
 			table.remove(items, i)
 			local info = DecorKit.Info(item.P)
 			if info then
-				PlayerData.AddCoins(player, math.floor(info.Price * Config.Decor.RefundShare))
+				PlayerData.AddCoins(player, math.floor(info.Price * Config.Decor.RefundShare), "DecorRefund")
 			end
 			PlotService.RenderDecor(plot, nil)
 			return true, nil

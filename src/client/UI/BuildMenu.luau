@@ -20,7 +20,7 @@ local GRID_COLUMNS, GRID_ROWS_SHOWN = 4, 1.6
 
 -- onBuilt runs after the server has built the enclosure.
 function BuildMenu.Open(plot: number, onBuilt: (penId: string) -> ())
-	local choices = PenCatalog.Choices()
+	local choices = PenCatalog.Choices(game:GetService("Players").LocalPlayer:GetAttribute("TutorialDone") == true)
 	local grid = #choices > 3
 	local columns = if grid then GRID_COLUMNS else #choices
 	local width = columns * CARD_W + (columns + 1) * GAP + (if grid then 16 else 0)

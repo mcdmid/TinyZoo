@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
 
 export type Animal = {
 	Id: string, -- species id, e.g. "Garden_Bunny"
@@ -86,9 +87,15 @@ local function mirror(player: Player)
 	player:SetAttribute("Coins", data.Coins)
 	player:SetAttribute("UnlockedZones", table.concat(data.UnlockedZones, ","))
 	player:SetAttribute("AnimalCount", #data.Animals)
+	player:SetAttribute("TutorialDone", PlayerData.TutorialDone(data))
 	for zone, level in data.Luck do
 		player:SetAttribute("Luck_" .. zone, level)
 	end
+end
+
+-- The tutorial is over once the player has met the keeper, has an animal and owns the ticket office.
+function PlayerData.TutorialDone(data: Data): boolean
+	return data.MetKeeper and data.TicketOffice and #data.Animals > 0
 end
 
 local function key(player: Player): string
@@ -150,21 +157,23 @@ function PlayerData.GetCoins(player: Player): number
 	return if data then data.Coins else 0
 end
 
-function PlayerData.AddCoins(player: Player, amount: number)
+function PlayerData.AddCoins(player: Player, amount: number, reason: string?)
 	local data = cache[player]
 	if not data then
 		return
 	end
+	EconomyLog.Earn(player, amount, reason or "Other")
 	data.Coins = math.max(0, math.floor(data.Coins + amount))
 	mirror(player)
 end
 
 -- Returns true and takes the coins only if the player can afford it.
-function PlayerData.SpendCoins(player: Player, amount: number): boolean
+function PlayerData.SpendCoins(player: Player, amount: number, reason: string?): boolean
 	local data = cache[player]
 	if not data or amount < 0 or data.Coins < amount then
 		return false
 	end
+	EconomyLog.Spend(player, amount, reason or "Other")
 	data.Coins -= amount
 	mirror(player)
 	return true

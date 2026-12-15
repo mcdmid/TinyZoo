@@ -132,7 +132,7 @@ function TicketOfficeService.Buy(player: Player)
 		cost = data.Coins
 		chippedIn = true
 	end
-	if not PlayerData.SpendCoins(player, cost) then
+	if not PlayerData.SpendCoins(player, cost, "TicketOffice") then
 		return
 	end
 	data.TicketOffice = true

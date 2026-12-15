@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
 local AnimalShowcase = require(script.Parent:WaitForChild("AnimalShowcase"))
 local PlotService = require(script.Parent:WaitForChild("PlotService"))
 local ZookeeperService = require(script.Parent:WaitForChild("ZookeeperService"))
@@ -26,7 +27,9 @@ function DevTools.Start()
 
 	remote.OnServerEvent:Connect(function(player: Player, action: unknown, arg: unknown)
 		if action == "AddCoins" and type(arg) == "number" and allowedCoins[arg] then
-			PlayerData.AddCoins(player, arg)
+			PlayerData.AddCoins(player, arg, "DevButton")
+		elseif action == "EconomyReport" then
+			EconomyLog.Report(player)
 		elseif action == "ResetData" then
 			PlayerData.Reset(player)
 			PlotService.Refresh(player)
