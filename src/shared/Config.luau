@@ -90,8 +90,17 @@ Config.Visitors = {
 
 -- The zookeeper who greets you in the car park. Her lines are in src/shared/Story.luau.
 Config.Zookeeper = {
-	Name = "Zookeeper",
+	Name = "Zookeeper Nikki",
 	GreetDelay = 2, -- seconds after a new player spawns before she says hello
+	-- After the tutorial she walks the paths: stands at the entrance for a while, then
+	-- sometimes goes to check on an enclosure or two.
+	WalkSpeed = 7, -- studs per second
+	EntranceWait = { 25, 50 }, -- seconds standing at the entrance
+	CheckWait = { 12, 20 }, -- seconds watching an enclosure
+	CheckChance = 0.7, -- chance she goes to check on the animals after each entrance stint
+	-- If a player hasn't used the Build button after this many seconds of play (this visit),
+	-- she walks over and suggests it (once per visit; only if they can afford a piece).
+	BuildNudgeAfter = 600,
 }
 
 -- Studio-only test buttons (the dev panel never appears in a live server).

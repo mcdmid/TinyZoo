@@ -1,5 +1,10 @@
 --!strict
--- The zookeeper in the car park, and the first-play objectives.
+-- Zookeeper Nikki, and the first-play objectives.
+--
+-- During the tutorial she waits in the car park. Once it's done she walks the zoo's paths:
+-- she stands at the entrance for a while, then sometimes goes to check on an enclosure or
+-- two (Config.Zookeeper). If the zoo's owner hasn't tried build mode after
+-- Config.Zookeeper.BuildNudgeAfter seconds, she walks over and suggests it.
 --
 -- She greets a new player with Story.Intro, then each player with an unfinished objective
 -- gets "Objective" (text) and "ObjectiveTarget" (a Vector3) attributes, which the client
@@ -12,6 +17,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -19,6 +25,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Landmarks = require(Shared:WaitForChild("Landmarks"))
 local Story = require(Shared:WaitForChild("Story"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
+local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
 local Services = script.Parent
 local AssetLibrary = require(Services:WaitForChild("AssetLibrary"))
 local PlayerData = require(Services:WaitForChild("PlayerData"))
@@ -31,6 +38,7 @@ local ZookeeperService = {}
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local dialogueRemote = remotes:WaitForChild("Dialogue") :: RemoteEvent
 local dialogueDone = remotes:WaitForChild("DialogueDone") :: RemoteEvent
+local buildOpened = remotes:WaitForChild("BuildOpened") :: RemoteEvent
 
 local rng = Random.new()
 local keeper: Model
@@ -39,6 +47,8 @@ local bubble: BillboardGui
 local talking: { [Player]: string } = {}
 local lastObjective: { [Player]: string } = {}
 local greeted: { [Player]: boolean } = {}
+local joinedAt: { [Player]: number } = {}
+local nudged: { [Player]: boolean } = {}
 
 -- Model ------------------------------------------------------------------------
 
@@ -116,13 +126,22 @@ local function buildModel(): Model
 	root.Parent = model
 	model.PrimaryPart = root
 
+	-- Every other part is welded to the root, so she walks by moving the root alone.
+	local function attach(part: BasePart)
+		part.Anchored = false
+		part.Massless = true
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = root
+		weld.Part1 = part
+		weld.Parent = part
+		part.Parent = model
+	end
 	local imported = AssetLibrary.Find("Zookeeper")
 	if imported then
 		local part = imported:Clone()
-		part.Anchored = true
 		part.CanCollide = false
 		part.CFrame = CFrame.new(0, part.Size.Y / 2, 0)
-		part.Parent = model
+		attach(part)
 	else
 		for _, block in BLOCKS do
 			local part = Instance.new("Part")
@@ -136,7 +155,7 @@ local function buildModel(): Model
 			part.Color = block.Color
 			part.Size = block.Size
 			part.CFrame = CFrame.new(block.At)
-			part.Parent = model
+			attach(part)
 		end
 	end
 	return model
@@ -159,6 +178,194 @@ local function makeLabel(parent: Instance, text: string, height: number, offset:
 	label.Parent = gui
 	gui.Parent = parent
 	return gui
+end
+
+-- Walking ------------------------------------------------------------------------
+
+local GROUND = Landmarks.KeeperPosition.Y
+-- From the car park, in through the exit turnstile (the visitors' way out, walked backwards).
+local WAY_IN = {
+	Landmarks.KeeperPosition,
+	Vector3.new(3.75, GROUND, 36.25),
+	Vector3.new(3.75, GROUND, 26.875),
+	Vector3.new(7.5, GROUND, 18.125),
+	Vector3.new(7.5, GROUND, 6.875),
+	Vector3.new(0, GROUND, -2),
+}
+-- Her spot just inside the entrance, beside the path, watching visitors come in.
+local ENTRANCE = Vector3.new(-12.5, GROUND, 2)
+local ENTRANCE_LOOK = Vector3.new(0, GROUND, 10)
+
+local pos = Landmarks.KeeperPosition
+local look = Landmarks.KeeperLooksAt
+local pauseUntil = 0 -- she stops while someone talks to her
+local faceWhilePaused: Vector3? = nil
+local nudgeFor: Player? = nil -- a player she's about to go and see
+local resetting = false
+
+local function pose(hop: number)
+	local root = keeper.PrimaryPart :: BasePart
+	local facing = Vector3.new(look.X, pos.Y, look.Z)
+	if (facing - pos).Magnitude < 0.05 then
+		facing = pos + Vector3.new(0, 0, -1)
+	end
+	root.CFrame = CFrame.lookAt(pos, facing) * CFrame.new(0, 2.8 + hop, 0)
+end
+
+local function key(p: Vector3): string
+	return ("%d,%d"):format(math.floor(p.X + 0.5), math.floor(p.Z + 0.5))
+end
+
+-- The paths she can walk: the car park way in plus the visitors' paths of owned areas.
+local function segments(): { { Vector3 } }
+	local owner = PlotService.GetOwner()
+	local data = if owner then PlayerData.Get(owner) else nil
+	local owned = ZooAreas.Owned(if data then data.Areas else nil)
+	local list = {}
+	for i = 1, #WAY_IN - 1 do
+		table.insert(list, { WAY_IN[i], WAY_IN[i + 1] })
+	end
+	for _, area in ZooAreas.List do
+		if owned[area.Id] then
+			for i = 1, #area.Route - 1 do
+				table.insert(list, { area.Route[i], area.Route[i + 1] })
+			end
+		end
+	end
+	return list
+end
+
+local function nearestOn(list: { { Vector3 } }, p: Vector3): ({ Vector3 }, Vector3)
+	local best, bestQ, bestD = list[1], list[1][1], math.huge
+	for _, seg in list do
+		local a, b = seg[1], seg[2]
+		local ab = b - a
+		local t = if ab.Magnitude > 0 then math.clamp((p - a):Dot(ab) / ab:Dot(ab), 0, 1) else 0
+		local q = a + ab * t
+		local d = (q - p).Magnitude
+		if d < bestD then
+			best, bestQ, bestD = seg, q, d
+		end
+	end
+	return best, bestQ
+end
+
+-- Points to walk from here to there along the paths (then straight to there).
+local function route(from: Vector3, to: Vector3): { Vector3 }
+	local list = segments()
+	local points: { [string]: Vector3 } = {}
+	local links: { [string]: { string } } = {}
+	local function link(a: Vector3, b: Vector3)
+		local ka, kb = key(a), key(b)
+		if ka == kb then
+			return
+		end
+		points[ka], points[kb] = a, b
+		links[ka] = links[ka] or {}
+		links[kb] = links[kb] or {}
+		table.insert(links[ka], kb)
+		table.insert(links[kb], ka)
+	end
+	for _, seg in list do
+		link(seg[1], seg[2])
+	end
+	local segFrom, qFrom = nearestOn(list, from)
+	local segTo, qTo = nearestOn(list, to)
+	link(qFrom, segFrom[1])
+	link(qFrom, segFrom[2])
+	link(qTo, segTo[1])
+	link(qTo, segTo[2])
+	if segFrom == segTo then
+		link(qFrom, qTo)
+	end
+	points[key(qFrom)], points[key(qTo)] = qFrom, qTo
+	-- Breadth-first search (the paths are a small tree).
+	local start, goal = key(qFrom), key(qTo)
+	local cameFrom: { [string]: string } = {}
+	local seen = { [start] = true }
+	local queue = { start }
+	local head = 1
+	while head <= #queue do
+		local at = queue[head]
+		head += 1
+		if at == goal then
+			break
+		end
+		for _, nextKey in links[at] or {} do
+			if not seen[nextKey] then
+				seen[nextKey] = true
+				cameFrom[nextKey] = at
+				table.insert(queue, nextKey)
+			end
+		end
+	end
+	local path = { to }
+	local at: string? = goal
+	while at do
+		table.insert(path, 1, points[at])
+		at = cameFrom[at]
+	end
+	table.insert(path, 1, from)
+	return path
+end
+
+-- True while she should drop what she's doing (a player to go and see, or a data reset).
+local function interrupted(): boolean
+	return resetting or nudgeFor ~= nil
+end
+
+-- Walks along the points. Returns false if interrupted on the way.
+local function walk(path: { Vector3 }, canInterrupt: boolean): boolean
+	local speed = Config.Zookeeper.WalkSpeed
+	local travelled = 0
+	for _, target in path do
+		while (target - pos).Magnitude > 0.1 do
+			if canInterrupt and interrupted() then
+				pose(0)
+				return false
+			end
+			local dt = RunService.Heartbeat:Wait()
+			if os.clock() < pauseUntil then
+				if faceWhilePaused then
+					look = faceWhilePaused
+				end
+				pose(0)
+			else
+				local to = target - pos
+				local step = math.min(to.Magnitude, speed * dt)
+				pos += to.Unit * step
+				look = pos + to.Unit
+				travelled += step
+				pose(math.abs(math.sin(travelled * 1.2)) * 0.35)
+			end
+		end
+	end
+	pose(0)
+	return true
+end
+
+-- Stands still for a while (facing lookAt). Returns false if interrupted.
+local function rest(seconds: number, lookAt: Vector3): boolean
+	local untilTime = os.clock() + seconds
+	look = lookAt
+	pose(0)
+	while os.clock() < untilTime or os.clock() < pauseUntil do
+		if interrupted() then
+			return false
+		end
+		if os.clock() < pauseUntil and faceWhilePaused then
+			look = faceWhilePaused
+		else
+			look = lookAt
+		end
+		pose(0)
+		task.wait(0.2)
+	end
+	return true
+end
+
+local function between(range: { number }): number
+	return rng:NextNumber(range[1], range[2])
 end
 
 -- Talking ------------------------------------------------------------------------
@@ -203,6 +410,13 @@ local function objectiveFor(player: Player): (string?, Vector3?)
 end
 
 local function onTalk(player: Player)
+	-- Stop and turn to face them.
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if hrp then
+		faceWhilePaused = hrp.Position
+		pauseUntil = os.clock() + 8
+	end
 	local owner = PlotService.GetOwner()
 	if player ~= owner then
 		PlotService.Notify(player, if owner then ("This is %s's zoo."):format(owner.DisplayName) else "Loading the zoo...")
@@ -249,6 +463,150 @@ local function tryGreet(player: Player)
 	end)
 end
 
+-- Her day --------------------------------------------------------------------------
+
+local function ownerReady(): (Player?, PlayerData.Data?)
+	local owner = PlotService.GetOwner()
+	local data = if owner then PlayerData.Get(owner) else nil
+	if owner and data and PlayerData.TutorialDone(data) then
+		return owner, data
+	end
+	return nil, nil
+end
+
+-- Built plots with animals in, for her to check on.
+local function plotsWithAnimals(): { number }
+	local list = {}
+	for plot in ZooAreas.Plots do
+		if PlotService.GetPlot(plot) and AnimalService.Count(plot) > 0 then
+			table.insert(list, plot)
+		end
+	end
+	return list
+end
+
+local function goTo(target: Vector3): boolean
+	return walk(route(pos, target), true)
+end
+
+-- Walks over to the player and suggests building.
+local function visitForNudge(player: Player)
+	nudgeFor = nil
+	for _ = 1, 2 do
+		local character = player.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not hrp or not player.Parent then
+			return
+		end
+		local at = Vector3.new(hrp.Position.X, GROUND, hrp.Position.Z)
+		if (at - pos).Magnitude < 8 then
+			break
+		end
+		-- Stop a few studs short of them.
+		local path = route(pos, at)
+		local last = path[#path]
+		local before = path[#path - 1] or pos
+		if (last - before).Magnitude > 5 then
+			path[#path] = last + (before - last).Unit * 5
+		else
+			table.remove(path)
+		end
+		walk(path, false)
+	end
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if hrp then
+		look = hrp.Position
+		pose(0)
+	end
+	if player.Parent and talking[player] == nil then
+		ZookeeperService.Say(player, "BuildNudge", Story.BuildNudge)
+		player:SetAttribute("BuildHint", true)
+	end
+	pauseUntil = os.clock() + 6
+	faceWhilePaused = if hrp then hrp.Position else nil
+	rest(6, look)
+end
+
+-- Her routine, forever: car park during the tutorial, then entrance and enclosure visits.
+local function brain()
+	local atCarPark = true
+	while true do
+		if resetting then
+			resetting = false
+			atCarPark = true
+			nudgeFor = nil
+			pos = Landmarks.KeeperPosition
+			look = Landmarks.KeeperLooksAt
+			pose(0)
+		end
+		local owner = ownerReady()
+		if not owner then
+			if not atCarPark then
+				walk(route(pos, Landmarks.KeeperPosition), true)
+				atCarPark = (pos - Landmarks.KeeperPosition).Magnitude < 0.5
+				look = Landmarks.KeeperLooksAt
+				pose(0)
+			end
+			task.wait(1)
+		elseif nudgeFor then
+			atCarPark = false
+			visitForNudge(nudgeFor :: Player)
+		else
+			atCarPark = false
+			if goTo(ENTRANCE) and rest(between(Config.Zookeeper.EntranceWait), ENTRANCE_LOOK) then
+				if rng:NextNumber() < Config.Zookeeper.CheckChance then
+					local plots = plotsWithAnimals()
+					for _ = 1, math.min(#plots, rng:NextInteger(1, 2)) do
+						local plot = table.remove(plots, rng:NextInteger(1, #plots)) :: number
+						if not goTo(Landmarks.PlotFront(plot)) then
+							break
+						end
+						if not rest(between(Config.Zookeeper.CheckWait), ZooAreas.Plots[plot].Centre) then
+							break
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
+-- Can this player afford a decor piece, and is there an enclosure with room for one?
+local function canBuild(data: PlayerData.Data): boolean
+	local cheapest = math.huge
+	for _, price in Config.Decor.PriceByKind do
+		if price > 0 then
+			cheapest = math.min(cheapest, price)
+		end
+	end
+	if data.Coins < cheapest then
+		return false
+	end
+	for _, saved in data.Plots do
+		if #(saved.Decor or {}) < Config.Decor.MaxPieces then
+			return true
+		end
+	end
+	return false
+end
+
+local function checkNudge(player: Player)
+	if nudged[player] or nudgeFor or player ~= PlotService.GetOwner() then
+		return
+	end
+	local data = PlayerData.Get(player)
+	local since = joinedAt[player]
+	if not data or not since or data.UsedBuild or not PlayerData.TutorialDone(data) then
+		return
+	end
+	if os.clock() - since < Config.Zookeeper.BuildNudgeAfter or talking[player] ~= nil or not canBuild(data) then
+		return
+	end
+	nudged[player] = true
+	nudgeFor = player
+end
+
 -- Objectives and rating ------------------------------------------------------------------
 
 local function setAttr(player: Player, name: string, value: any)
@@ -274,6 +632,7 @@ local function update()
 			someoneToMeet = true
 			tryGreet(player)
 		end
+		checkNudge(player)
 
 		-- Once the first animal has moved in, she tells you about the ticket office.
 		local before = lastObjective[player]
@@ -291,9 +650,7 @@ end
 
 function ZookeeperService.Start()
 	keeper = buildModel()
-	local spot = Landmarks.KeeperPosition
-	local look = Landmarks.KeeperLooksAt
-	keeper:PivotTo(CFrame.lookAt(spot, Vector3.new(look.X, spot.Y, look.Z)))
+	pose(0)
 
 	local root = keeper.PrimaryPart :: BasePart
 	makeLabel(root, Config.Zookeeper.Name, 30, 3.6, Color3.fromRGB(255, 248, 231))
@@ -313,11 +670,31 @@ function ZookeeperService.Start()
 	keeper.Parent = Workspace
 
 	dialogueDone.OnServerEvent:Connect(onDialogueDone)
+	buildOpened.OnServerEvent:Connect(function(player: Player)
+		local data = PlayerData.Get(player)
+		if data then
+			data.UsedBuild = true
+		end
+		player:SetAttribute("BuildHint", nil)
+	end)
+	local function joined(player: Player)
+		joinedAt[player] = os.clock()
+	end
+	Players.PlayerAdded:Connect(joined)
+	for _, player in Players:GetPlayers() do
+		joined(player)
+	end
 	Players.PlayerRemoving:Connect(function(player)
 		talking[player] = nil
 		lastObjective[player] = nil
 		greeted[player] = nil
+		joinedAt[player] = nil
+		nudged[player] = nil
+		if nudgeFor == player then
+			nudgeFor = nil
+		end
 	end)
+	task.spawn(brain)
 
 	task.spawn(function()
 		while true do
@@ -329,6 +706,10 @@ end
 
 -- After a data reset (Studio), so she greets the player again.
 function ZookeeperService.Reset(player: Player)
+	resetting = true
+	nudged[player] = nil
+	joinedAt[player] = os.clock()
+	player:SetAttribute("BuildHint", nil)
 	greeted[player] = nil
 	talking[player] = nil
 	lastObjective[player] = nil

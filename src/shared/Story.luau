@@ -1,12 +1,12 @@
 --!strict
--- Everything the zookeeper says, and the objective shown at the top of the screen.
+-- Everything Zookeeper Nikki says, and the objective shown at the top of the screen.
 -- Edit the words freely. %s in a line is replaced with the player's name.
 
 local Story = {}
 
 -- When a new player arrives in the car park.
 Story.Intro = {
-	"Oh! You must be %s. Welcome to Tiny Zoo!",
+	"Oh! You must be %s. Welcome to Tiny Zoo! I'm Nikki, the zookeeper.",
 	"Your grandmother looked after this zoo for years and years... and she left it to you.",
 	"It's gone a bit quiet since then. But I just know the two of us can restore it to its glory days.",
 	"Let's start small. Pick an enclosure on one of the empty plots, then find an animal to live in it.",
@@ -28,7 +28,7 @@ Story.TicketOffice = {
 }
 
 -- If the ticket office costs more than the player has left, she pays the difference.
-Story.ChippedIn = "The zookeeper chipped in the rest. Thank you, Grandma's tin!"
+Story.ChippedIn = "Nikki chipped in the rest. Thank you, Grandma's tin!"
 
 -- What she says if you talk to her again, by current objective.
 Story.Hints = {
@@ -44,11 +44,21 @@ Story.Chat = {
 	"Every enclosure you build makes the zoo rating go up.",
 	"Your grandmother always said a zoo is about the animals first.",
 	"Have you seen the visitors' faces? They love it here.",
+	"I like to pop round and check on the animals. They're all doing beautifully.",
+	"I'll be by the entrance most of the time, saying hello to the visitors.",
+}
+
+-- If the player hasn't tried build mode after a while (Config.Zookeeper.BuildNudgeAfter),
+-- she walks over and says this.
+Story.BuildNudge = {
+	"Hi %s! Have you tried decorating the enclosures yet?",
+	"Tap the Build button on the right of the screen. You can add dens, climbing blocks, flowers and more.",
+	"The animals love a cosy home, and the visitors love seeing it!",
 }
 
 -- The line shown at the top of the screen (with the guidance trail) for each objective.
 Story.Objectives = {
-	MeetKeeper = "Say hello to the zookeeper",
+	MeetKeeper = "Say hello to Zookeeper Nikki",
 	BuildPen = "Build your first enclosure",
 	GetAnimal = "Get your first animal",
 	TicketOffice = "Buy the ticket office",

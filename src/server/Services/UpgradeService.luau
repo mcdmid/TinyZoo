@@ -74,6 +74,10 @@ local function place(player: Player, plot: number, saved: PlayerData.Plot, pen: 
 	local item: DecorKit.Item = { P = info.Name, X = x, Z = z, L = result :: number, T = turn }
 	table.insert(items, item)
 	saved.Decor = items
+	local data = PlayerData.Get(player)
+	if data then
+		data.UsedBuild = true
+	end
 	PlotService.RenderDecor(plot, item)
 	return true, nil
 end

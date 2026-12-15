@@ -4,7 +4,9 @@
 -- once you own an enclosure, hidden while building or while a menu is open.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Theme = require(script.Parent:WaitForChild("Theme"))
@@ -43,7 +45,24 @@ function BuildButton.Start()
 	button.Position = UDim2.new(1, -26, 0.42, 0)
 	button.Visible = false
 
+	-- Nikki suggested building: the button bobs until it's pressed.
+	local hintScale = Instance.new("UIScale")
+	hintScale.Parent = button
+	local hintTween = TweenService:Create(hintScale, TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.18 })
+	local function updateHint()
+		if player:GetAttribute("BuildHint") == true then
+			hintTween:Play()
+		else
+			hintTween:Cancel()
+			hintScale.Scale = 1
+		end
+	end
+	player:GetAttributeChangedSignal("BuildHint"):Connect(updateHint)
+	updateHint()
+	local buildOpened = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("BuildOpened") :: RemoteEvent
+
 	button.Activated:Connect(function()
+		buildOpened:FireServer()
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local best: number?, bestPen: string?, bestDist = nil, nil, math.huge

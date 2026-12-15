@@ -36,6 +36,7 @@ export type Data = {
 	Luck: { [string]: number }, -- gacha luck level per zone, e.g. Luck["01_Garden"] = 2
 	Areas: { string }, -- land areas bought (ZooAreas ids); the starter area is always owned
 	AutoSell: { string }, -- rarities sold straight away when they're won for a full enclosure
+	UsedBuild: boolean, -- has opened build mode (or placed decor) at least once
 }
 
 local PlayerData = {}
@@ -55,6 +56,7 @@ local function defaultData(): Data
 		Luck = {},
 		Areas = { "Starter" },
 		AutoSell = {},
+		UsedBuild = false,
 	}
 end
 

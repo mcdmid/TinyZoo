@@ -35,6 +35,9 @@
         "DialogueDone": {
           "$className": "RemoteEvent"
         },
+        "BuildOpened": {
+          "$className": "RemoteEvent"
+        },
         "Upgrades": {
           "$className": "RemoteFunction"
         },
