@@ -1,28 +1,102 @@
 --!strict
--- Shared look for the cosy UI: soft colours and rounded corners.
+-- Shared look for the cosy UI: warm cream panels, chunky rounded buttons with a soft
+-- "lip" underneath, tilted name tags and a squishy press bounce. Built for phones first:
+-- buttons are big enough for a thumb, text stays readable, and key hints (E, R, Q...) only
+-- show when the player is on a keyboard.
+
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Theme = {}
 
+-- Fonts -----------------------------------------------------------------------
+-- Fredoka One for titles and buttons, Nunito (extra bold) for smaller body text.
 Theme.Font = Enum.Font.FredokaOne
-Theme.Panel = Color3.fromRGB(255, 248, 231)
-Theme.PanelStroke = Color3.fromRGB(196, 160, 112)
-Theme.Text = Color3.fromRGB(92, 64, 51)
-Theme.Accent = Color3.fromRGB(126, 200, 120)
-Theme.Coin = Color3.fromRGB(255, 196, 61)
+Theme.TitleFace = Font.fromEnum(Enum.Font.FredokaOne)
+Theme.BodyFace = Font.new("rbxasset://fonts/families/Nunito.json", Enum.FontWeight.ExtraBold)
 
-Theme.Dim = Color3.fromRGB(40, 30, 24)
-Theme.ButtonGreen = Color3.fromRGB(126, 200, 120)
+-- Colours ---------------------------------------------------------------------
+Theme.Panel = Color3.fromRGB(255, 250, 236) -- cream paper
+Theme.PanelDeep = Color3.fromRGB(247, 237, 212) -- wells and inset areas
+Theme.PanelStroke = Color3.fromRGB(226, 204, 166) -- soft biscuit edge
+Theme.Card = Color3.fromRGB(255, 255, 255)
+Theme.Text = Color3.fromRGB(110, 82, 60) -- warm cocoa
+Theme.TextSoft = Color3.fromRGB(158, 128, 100)
+Theme.Shadow = Color3.fromRGB(120, 86, 52)
+
+Theme.Leaf = Color3.fromRGB(132, 206, 112) -- main "yes" colour
+Theme.Sky = Color3.fromRGB(140, 206, 238)
+Theme.Sun = Color3.fromRGB(255, 214, 92)
+Theme.Peach = Color3.fromRGB(255, 166, 136) -- close / cancel
+Theme.Berry = Color3.fromRGB(240, 130, 160)
+Theme.Lilac = Color3.fromRGB(190, 160, 236)
+Theme.PreviewSky = Color3.fromRGB(206, 234, 248)
+
+-- Older names, still used around the code.
+Theme.Accent = Theme.Leaf
+Theme.Coin = Color3.fromRGB(255, 200, 64)
+Theme.Dim = Color3.fromRGB(64, 44, 30)
+Theme.ButtonGreen = Theme.Leaf
 Theme.ButtonCream = Color3.fromRGB(255, 255, 255)
-Theme.Silhouette = Color3.fromRGB(46, 36, 30)
+Theme.Silhouette = Color3.fromRGB(70, 52, 40)
 
 -- Card colours for each rarity.
 Theme.Rarity = {
-	Common = Color3.fromRGB(176, 186, 170),
-	Uncommon = Color3.fromRGB(120, 200, 110),
-	Rare = Color3.fromRGB(96, 160, 240),
-	Epic = Color3.fromRGB(186, 110, 230),
-	Legendary = Color3.fromRGB(255, 190, 50),
+	Common = Color3.fromRGB(198, 204, 186),
+	Uncommon = Color3.fromRGB(140, 210, 120),
+	Rare = Color3.fromRGB(120, 178, 245),
+	Epic = Color3.fromRGB(196, 140, 236),
+	Legendary = Color3.fromRGB(255, 198, 70),
 } :: { [string]: Color3 }
+
+-- Sizes -----------------------------------------------------------------------
+Theme.TouchSize = 56 -- smallest button edge, in design pixels (Apple/Google ask for 44-48)
+Theme.Corner = 18
+
+-- Devices ---------------------------------------------------------------------
+
+-- True when the player is mainly using a touch screen (phone or tablet).
+function Theme.IsTouch(): boolean
+	local ok, preferred = pcall(function()
+		return UserInputService.PreferredInput
+	end)
+	if ok and preferred then
+		return preferred == Enum.PreferredInput.Touch
+	end
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+-- True when key hints like "(R)" should show.
+function Theme.ShowKeys(): boolean
+	local ok, preferred = pcall(function()
+		return UserInputService.PreferredInput
+	end)
+	if ok and preferred then
+		return preferred == Enum.PreferredInput.KeyboardAndMouse
+	end
+	return UserInputService.KeyboardEnabled
+end
+
+-- Calls fn now and again whenever the player switches between touch, mouse and gamepad.
+function Theme.OnInputChanged(fn: () -> ()): RBXScriptConnection?
+	fn()
+	local ok, signal = pcall(function()
+		return UserInputService:GetPropertyChangedSignal("PreferredInput")
+	end)
+	if ok and signal then
+		return signal:Connect(fn)
+	end
+	return UserInputService.LastInputTypeChanged:Connect(function()
+		fn()
+	end)
+end
+
+-- "Tap" on phones, "Click" with a mouse.
+function Theme.Verb(): string
+	return if Theme.IsTouch() then "Tap" else "Click"
+end
+
+-- Building blocks -------------------------------------------------------------
 
 function Theme.Round(parent: GuiObject, radius: number?)
 	local corner = Instance.new("UICorner")
@@ -30,14 +104,41 @@ function Theme.Round(parent: GuiObject, radius: number?)
 	corner.Parent = parent
 end
 
-function Theme.Stroke(parent: GuiObject, thickness: number?)
+function Theme.Stroke(parent: GuiObject, thickness: number?, color: Color3?)
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = Theme.PanelStroke
+	stroke.Color = color or Theme.PanelStroke
 	stroke.Thickness = thickness or 3
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = parent
 end
 
+function Theme.Pad(parent: GuiObject, top: number, right: number?, bottom: number?, left: number?)
+	local pad = parent:FindFirstChildOfClass("UIPadding") or Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, top)
+	pad.PaddingRight = UDim.new(0, right or top)
+	pad.PaddingBottom = UDim.new(0, bottom or top)
+	pad.PaddingLeft = UDim.new(0, left or right or top)
+	pad.Parent = parent
+end
+
+-- Caps how big scaled text can get, so short words don't turn huge.
+function Theme.MaxText(label: TextLabel | TextButton, max: number, min: number?)
+	local limit = Instance.new("UITextSizeConstraint")
+	limit.MaxTextSize = max
+	limit.MinTextSize = min or 1
+	limit.Parent = label
+end
+
+-- A soft two-tone fill: lighter at the top, a touch darker at the bottom.
+function Theme.SoftFill(parent: GuiObject, darken: number?)
+	local d = 1 - (darken or 0.05)
+	local gradient = Instance.new("UIGradient")
+	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(d, d, d))
+	gradient.Parent = parent
+end
+
+-- Title text (Fredoka), scaled to fit its box.
 function Theme.Label(parent: Instance, text: string, size: UDim2, position: UDim2): TextLabel
 	local label = Instance.new("TextLabel")
 	label.BackgroundTransparency = 1
@@ -51,9 +152,52 @@ function Theme.Label(parent: Instance, text: string, size: UDim2, position: UDim
 	return label
 end
 
+-- Smaller body text (Nunito) at a fixed size, wrapping onto more lines if needed.
+function Theme.Body(parent: Instance, text: string, textSize: number, size: UDim2, position: UDim2): TextLabel
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = size
+	label.Position = position
+	label.FontFace = Theme.BodyFace
+	label.TextColor3 = Theme.TextSoft
+	label.TextSize = textSize
+	label.TextWrapped = true
+	label.Text = text
+	label.Parent = parent
+	return label
+end
+
+-- Squish on press, bounce back on release. Works for mouse and touch.
+function Theme.Squish(button: GuiButton)
+	local scale = button:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+	scale.Parent = button
+	local down = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local up = TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	button.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			TweenService:Create(scale, down, { Scale = 0.92 }):Play()
+		end
+	end)
+	button.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			TweenService:Create(scale, up, { Scale = 1 }):Play()
+		end
+	end)
+	button.MouseEnter:Connect(function()
+		if not Theme.IsTouch() then
+			TweenService:Create(scale, up, { Scale = 1.04 }):Play()
+		end
+	end)
+	button.MouseLeave:Connect(function()
+		TweenService:Create(scale, up, { Scale = 1 }):Play()
+	end)
+end
+
+-- A chunky pill button. The darker strip along the bottom (the "lip") follows whatever
+-- BackgroundColor3 the button has, so recolouring a button later keeps the look.
 function Theme.Button(parent: Instance, text: string, color: Color3, size: UDim2, position: UDim2): TextButton
 	local button = Instance.new("TextButton")
-	button.AutoButtonColor = true
+	button.AutoButtonColor = false
 	button.BackgroundColor3 = color
 	button.Size = size
 	button.Position = position
@@ -62,15 +206,110 @@ function Theme.Button(parent: Instance, text: string, color: Color3, size: UDim2
 	button.TextScaled = true
 	button.Text = text
 	button.Parent = parent
-	Theme.Round(button, 12)
-	Theme.Stroke(button, 3)
-	local pad = Instance.new("UIPadding")
-	pad.PaddingTop = UDim.new(0, 8)
-	pad.PaddingBottom = UDim.new(0, 8)
-	pad.PaddingLeft = UDim.new(0, 10)
-	pad.PaddingRight = UDim.new(0, 10)
-	pad.Parent = button
+	Theme.Round(button, 999)
+	Theme.Stroke(button, 2.5)
+	local lip = Instance.new("UIGradient")
+	lip.Rotation = 90
+	lip.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(0.8, Color3.new(0.97, 0.97, 0.97)),
+		ColorSequenceKeypoint.new(0.81, Color3.new(0.84, 0.84, 0.84)),
+		ColorSequenceKeypoint.new(1, Color3.new(0.84, 0.84, 0.84)),
+	})
+	lip.Parent = button
+	Theme.Pad(button, 9, 16, 15, 16)
+	Theme.MaxText(button, 30)
+	Theme.Squish(button)
 	return button
+end
+
+-- A round button with a symbol, and a little caption underneath (outside the circle).
+function Theme.IconButton(parent: Instance, icon: string, caption: string?, color: Color3, diameter: number, position: UDim2?): TextButton
+	local button = Theme.Button(parent, icon, color, UDim2.fromOffset(diameter, diameter), position or UDim2.new())
+	button.Name = caption or icon
+	if caption then
+		local label = Instance.new("TextLabel")
+		label.Name = "Caption"
+		label.BackgroundTransparency = 1
+		label.AnchorPoint = Vector2.new(0.5, 0)
+		label.Position = UDim2.new(0.5, 0, 1, 20)
+		label.Size = UDim2.fromOffset(diameter + 40, 20)
+		label.Font = Theme.Font
+		label.TextSize = 17
+		label.TextColor3 = Theme.Text
+		label.Text = caption
+		label.Parent = button
+	end
+	return button
+end
+
+-- A tilted name tag that sits on a panel's top-left edge, like a label stuck on a box.
+function Theme.TitleTag(parent: GuiObject, text: string, color: Color3?): TextLabel
+	local tag = Instance.new("TextLabel")
+	tag.Name = "TitleTag"
+	tag.AnchorPoint = Vector2.new(0, 0.5)
+	tag.Position = UDim2.fromOffset(22, 0)
+	tag.Size = UDim2.fromOffset(0, 46)
+	tag.AutomaticSize = Enum.AutomaticSize.X
+	tag.Rotation = -3
+	tag.BackgroundColor3 = color or Theme.Sun
+	tag.Font = Theme.Font
+	tag.TextSize = 28
+	tag.TextColor3 = Theme.Text
+	tag.Text = text
+	tag.ZIndex = 5
+	tag.Parent = parent
+	Theme.Round(tag, 999)
+	Theme.Stroke(tag, 3, Color3.new(1, 1, 1))
+	Theme.Pad(tag, 0, 22, 0, 22)
+	return tag
+end
+
+-- A small rounded label with a coloured background (odds, prices, tags).
+function Theme.Chip(parent: Instance, text: string, color: Color3, textSize: number?): TextLabel
+	local chip = Instance.new("TextLabel")
+	chip.BackgroundColor3 = color
+	chip.AutomaticSize = Enum.AutomaticSize.X
+	chip.Size = UDim2.fromOffset(0, (textSize or 16) + 14)
+	chip.FontFace = Theme.BodyFace
+	chip.TextSize = textSize or 16
+	chip.TextColor3 = Theme.Text
+	chip.Text = text
+	chip.Parent = parent
+	Theme.Round(chip, 999)
+	Theme.Pad(chip, 0, 12, 0, 12)
+	return chip
+end
+
+-- A white card with a soft edge, for items in a menu.
+function Theme.CardFrame(parent: Instance, className: string?): GuiObject
+	local card = Instance.new((className or "Frame") :: any) :: GuiObject
+	card.BackgroundColor3 = Theme.Card
+	card.Parent = parent
+	Theme.Round(card, 18)
+	Theme.Stroke(card, 3)
+	if card:IsA("TextButton") then
+		(card :: TextButton).Text = ""
+		;(card :: TextButton).AutoButtonColor = false
+		Theme.Squish(card :: TextButton)
+	end
+	return card
+end
+
+-- A sky-blue window for a 3D preview inside a card.
+function Theme.PreviewWell(parent: Instance, size: UDim2, position: UDim2): Frame
+	local well = Instance.new("Frame")
+	well.BackgroundColor3 = Theme.PreviewSky
+	well.Size = size
+	well.Position = position
+	well.ClipsDescendants = true
+	well.Parent = parent
+	Theme.Round(well, 14)
+	local gradient = Instance.new("UIGradient")
+	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(236, 230, 205))
+	gradient.Parent = well
+	return well
 end
 
 return Theme

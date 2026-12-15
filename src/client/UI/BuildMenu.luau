@@ -1,8 +1,9 @@
 --!strict
 -- "Build an enclosure" menu for an empty plot: one card per choice in PenCatalog.Choices(),
--- each with a 3D preview, name, blurb and price. A few choices sit in a row; more (all 20
--- zone enclosures when testing in Studio) go in a scrolling grid.
+-- each with a 3D preview, name, blurb and price. Cards sit in a row you can swipe (or
+-- scroll) sideways, which suits phones held landscape.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -15,84 +16,62 @@ local buildPen = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("BuildPe
 
 local BuildMenu = {}
 
-local CARD_W, CARD_H, GAP = 280, 330, 20
-local GRID_COLUMNS, GRID_ROWS_SHOWN = 4, 1.6
+local CARD_W, CARD_H, GAP = 236, 316, 16
+local MAX_SHOWN = 3 -- cards visible at once; more scroll sideways
+local TOP = 62 -- room for the subtitle under the title tag
 
 -- onBuilt runs after the server has built the enclosure.
 function BuildMenu.Open(plot: number, onBuilt: (penId: string) -> ())
-	local choices = PenCatalog.Choices(game:GetService("Players").LocalPlayer:GetAttribute("TutorialDone") == true)
-	local grid = #choices > 3
-	local columns = if grid then GRID_COLUMNS else #choices
-	local width = columns * CARD_W + (columns + 1) * GAP + (if grid then 16 else 0)
-	local height = if grid then math.floor(GRID_ROWS_SHOWN * (CARD_H + GAP)) + 120 else CARD_H + 130
-	local popup = Popup.Open("BuildMenu", width, height)
+	local choices = PenCatalog.Choices(Players.LocalPlayer:GetAttribute("TutorialDone") == true)
+	local shown = math.clamp(#choices, 1, MAX_SHOWN)
+	local scrolls = #choices > MAX_SHOWN
+	local width = math.max(460, shown * CARD_W + (shown + 1) * GAP + (if scrolls then CARD_W * 0.35 else 0))
+	local height = TOP + CARD_H + GAP * 2 + (if scrolls then 12 else 0)
+	local popup = Popup.Open("BuildMenu", width, height, { Title = "Build an enclosure" })
 	local panel = popup.Panel
 
-	Theme.Label(panel, "Build an enclosure", UDim2.new(1, -120, 0, 44), UDim2.fromOffset(60, 14))
-	local subText = if grid
-		then ("Plot %d  ·  %d enclosures (Studio test: every zone)"):format(plot, #choices)
+	local subText = if #choices > MAX_SHOWN
+		then ("Plot %d  ·  %d enclosures  ·  swipe for more"):format(plot, #choices)
 		else ("Plot %d  ·  pick one to start your zoo"):format(plot)
-	local sub = Theme.Label(panel, subText, UDim2.new(1, -40, 0, 24), UDim2.fromOffset(20, 60))
-	sub.TextTransparency = 0.25
+	local sub = Theme.Body(panel, subText, 17, UDim2.new(1, -60, 0, 24), UDim2.fromOffset(30, 30))
+	sub.TextXAlignment = Enum.TextXAlignment.Left
 
-	local close = Theme.Button(panel, "X", Theme.ButtonCream, UDim2.fromOffset(44, 44), UDim2.new(1, -58, 0, 14))
-	close.Activated:Connect(function()
-		popup:Close()
-	end)
-
-	local holder: GuiObject = panel
-	if grid then
-		local scroll = Instance.new("ScrollingFrame")
-		scroll.BackgroundTransparency = 1
-		scroll.BorderSizePixel = 0
-		scroll.Position = UDim2.fromOffset(0, 96)
-		scroll.Size = UDim2.new(1, -8, 1, -106)
-		scroll.ScrollBarThickness = 10
-		scroll.ScrollBarImageColor3 = Theme.PanelStroke
-		scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-		scroll.CanvasSize = UDim2.new()
-		scroll.ScrollingDirection = Enum.ScrollingDirection.Y
-		scroll.Parent = panel
-		local layout = Instance.new("UIGridLayout")
-		layout.CellSize = UDim2.fromOffset(CARD_W, CARD_H)
-		layout.CellPadding = UDim2.fromOffset(GAP, GAP)
-		layout.SortOrder = Enum.SortOrder.LayoutOrder
-		layout.Parent = scroll
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, GAP)
-		pad.PaddingTop = UDim.new(0, 4)
-		pad.PaddingBottom = UDim.new(0, GAP)
-		pad.Parent = scroll
-		holder = scroll
-	end
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.BackgroundTransparency = 1
+	scroll.BorderSizePixel = 0
+	scroll.Position = UDim2.fromOffset(0, TOP)
+	scroll.Size = UDim2.new(1, 0, 1, -TOP - 6)
+	scroll.ScrollBarThickness = if scrolls then 8 else 0
+	scroll.ScrollBarImageColor3 = Theme.PanelStroke
+	scroll.AutomaticCanvasSize = Enum.AutomaticSize.X
+	scroll.CanvasSize = UDim2.new()
+	scroll.ScrollingDirection = Enum.ScrollingDirection.X
+	scroll.ElasticBehavior = Enum.ElasticBehavior.Always
+	scroll.Parent = panel
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.HorizontalAlignment = if scrolls then Enum.HorizontalAlignment.Left else Enum.HorizontalAlignment.Center
+	layout.Padding = UDim.new(0, GAP)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = scroll
+	Theme.Pad(scroll, 8, GAP, GAP, GAP)
 
 	local busy = false
 	for i, penId in choices do
 		local pen = PenCatalog.ById[penId]
-		local card = Instance.new("Frame")
-		card.BackgroundColor3 = Color3.new(1, 1, 1)
+		local card = Theme.CardFrame(scroll)
 		card.Size = UDim2.fromOffset(CARD_W, CARD_H)
-		card.Position = UDim2.fromOffset(GAP + (i - 1) * (CARD_W + GAP), 100)
 		card.LayoutOrder = i
-		card.Parent = holder
-		Theme.Round(card, 16)
-		Theme.Stroke(card, 3)
 
-		local preview = Instance.new("Frame")
-		preview.BackgroundColor3 = Color3.fromRGB(214, 236, 250)
-		preview.Size = UDim2.new(1, -16, 0, 160)
-		preview.Position = UDim2.fromOffset(8, 8)
-		preview.ClipsDescendants = true
-		preview.Parent = card
-		Theme.Round(preview, 12)
+		local preview = Theme.PreviewWell(card, UDim2.new(1, -16, 0, 146), UDim2.fromOffset(8, 8))
 		ModelView.Pen(preview, pen)
 
-		Theme.Label(card, pen.Name, UDim2.new(1, -20, 0, 30), UDim2.fromOffset(10, 176))
-		local blurb = Theme.Label(card, pen.Blurb, UDim2.new(1, -20, 0, 44), UDim2.fromOffset(10, 208))
-		blurb.TextTransparency = 0.25
-		blurb.TextWrapped = true
+		local name = Theme.Label(card, pen.Name, UDim2.new(1, -24, 0, 28), UDim2.fromOffset(12, 160))
+		Theme.MaxText(name, 26)
+		Theme.Body(card, pen.Blurb, 15, UDim2.new(1, -24, 0, 50), UDim2.fromOffset(12, 190)).TextYAlignment = Enum.TextYAlignment.Top
 
-		local buy = Theme.Button(card, ("Build  ·  %d coins"):format(pen.Cost), Theme.ButtonGreen, UDim2.new(1, -20, 0, 56), UDim2.new(0, 10, 1, -66))
+		local label = if pen.Cost == 0 then "Build  ·  free" else ("Build  ·  %d coins"):format(pen.Cost)
+		local buy = Theme.Button(card, label, Theme.ButtonGreen, UDim2.new(1, -24, 0, 60), UDim2.new(0, 12, 1, -70))
 		buy.Activated:Connect(function()
 			if busy then
 				return
@@ -105,7 +84,7 @@ function BuildMenu.Open(plot: number, onBuilt: (penId: string) -> ())
 				onBuilt(penId)
 			else
 				Popup.Toast(err or "Couldn't build that.")
-				buy.Text = ("Build  ·  %d coins"):format(pen.Cost)
+				buy.Text = label
 				busy = false
 			end
 		end)

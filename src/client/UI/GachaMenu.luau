@@ -24,9 +24,10 @@ local collectRemote = remotes:WaitForChild("GachaCollect") :: RemoteEvent
 
 local GachaMenu = {}
 
-local WIDTH, HEIGHT = 620, 500
-local REEL_W, REEL_H = 580, 190
-local CARD_W, CARD_H, SPACING = 124, 164, 136
+local WIDTH, HEIGHT = 620, 412
+local REEL_W, REEL_H = 572, 168
+local REEL_Y = 58
+local CARD_W, CARD_H, SPACING = 116, 146, 128
 local STRIP_LENGTH = 42
 local WIN_INDEX = 36 -- the winner's place on the strip
 
@@ -66,16 +67,17 @@ local function makeCard(parent: Instance, animal: AnimalCatalog.Animal, index: n
 	frame.Position = UDim2.new(0, (index - 1) * SPACING + CARD_W / 2, 0.5, 0)
 	frame.BackgroundColor3 = Color3.new(1, 1, 1)
 	frame.Parent = parent
-	Theme.Round(frame, 14)
+	Theme.Round(frame, 18)
+	Theme.Stroke(frame, 3, Theme.PanelStroke)
 	-- A strip of rarity colour along the bottom, so a gold one flashing past gets a gasp.
 	local stripe = Instance.new("Frame")
 	stripe.Name = "Rarity"
 	stripe.BackgroundColor3 = Theme.Rarity[animal.Rarity] or Theme.PanelStroke
 	stripe.AnchorPoint = Vector2.new(0.5, 1)
 	stripe.Position = UDim2.new(0.5, 0, 1, -6)
-	stripe.Size = UDim2.new(1, -16, 0, 8)
+	stripe.Size = UDim2.new(1, -20, 0, 10)
 	stripe.Parent = frame
-	Theme.Round(stripe, 4)
+	Theme.Round(stripe, 999)
 	local holder = Instance.new("Frame")
 	holder.BackgroundTransparency = 1
 	holder.Position = UDim2.fromOffset(6, 6)
@@ -110,23 +112,22 @@ function GachaMenu.Open(plot: number, penId: string?)
 	local luckLevel = player:GetAttribute(Luck.Attribute(pen.Zone))
 	local weights = Luck.Weights(if type(luckLevel) == "number" then luckLevel else 0)
 
-	local popup = Popup.Open("GachaMenu", WIDTH, HEIGHT)
+	local popup = Popup.Open("GachaMenu", WIDTH, HEIGHT, { Title = pen.ZoneName .. " Gacha", TitleColor = Theme.Berry, CloseButton = false })
 	local panel = popup.Panel
 
-	Theme.Label(panel, pen.ZoneName .. " Gacha", UDim2.new(1, -120, 0, 44), UDim2.fromOffset(60, 12))
-	local sub = Theme.Label(panel, "Add an animal to your " .. pen.Name, UDim2.new(1, -40, 0, 24), UDim2.fromOffset(20, 58))
-	sub.TextTransparency = 0.25
+	local sub = Theme.Body(panel, "Add an animal to your " .. pen.Name, 17, UDim2.new(1, -60, 0, 24), UDim2.fromOffset(30, 28))
+	sub.TextXAlignment = Enum.TextXAlignment.Left
 
 	-- The reel window.
 	local window = Instance.new("Frame")
 	window.Name = "Reel"
 	window.AnchorPoint = Vector2.new(0.5, 0)
-	window.Position = UDim2.new(0.5, 0, 0, 96)
+	window.Position = UDim2.new(0.5, 0, 0, REEL_Y)
 	window.Size = UDim2.fromOffset(REEL_W, REEL_H)
-	window.BackgroundColor3 = Color3.fromRGB(238, 224, 198)
+	window.BackgroundColor3 = Theme.PanelDeep
 	window.ClipsDescendants = true
 	window.Parent = panel
-	Theme.Round(window, 16)
+	Theme.Round(window, 22)
 	Theme.Stroke(window, 3)
 
 	-- Sun rays behind the winning card (hidden until the reveal).
@@ -160,23 +161,24 @@ function GachaMenu.Open(plot: number, penId: string?)
 	for _, top in { true, false } do
 		local pointer = Instance.new("Frame")
 		pointer.AnchorPoint = Vector2.new(0.5, 0.5)
-		pointer.Size = UDim2.fromOffset(22, 22)
+		pointer.Size = UDim2.fromOffset(24, 24)
 		pointer.Rotation = 45
-		pointer.BackgroundColor3 = Theme.Coin
-		pointer.Position = UDim2.new(0.5, 0, 0, if top then 96 else 96 + REEL_H)
+		pointer.BackgroundColor3 = Theme.Sun
+		pointer.Position = UDim2.new(0.5, 0, 0, if top then REEL_Y else REEL_Y + REEL_H)
 		pointer.ZIndex = 3
 		pointer.Parent = panel
-		Theme.Round(pointer, 4)
-		Theme.Stroke(pointer, 3)
+		Theme.Round(pointer, 6)
+		Theme.Stroke(pointer, 3, Color3.new(1, 1, 1))
 	end
 
-	local result = Theme.Label(panel, "Spin to find out who's moving in!", UDim2.new(1, -40, 0, 40), UDim2.fromOffset(20, 298))
+	local result = Theme.Label(panel, "Spin to find out who's moving in!", UDim2.new(1, -60, 0, 36), UDim2.fromOffset(30, REEL_Y + REEL_H + 14))
+	Theme.MaxText(result, 30)
 
 	-- The odds, so players always know their chances.
 	local odds = Instance.new("Frame")
 	odds.BackgroundTransparency = 1
 	odds.Size = UDim2.new(1, -40, 0, 30)
-	odds.Position = UDim2.fromOffset(20, 346)
+	odds.Position = UDim2.fromOffset(20, REEL_Y + REEL_H + 58)
 	odds.Parent = panel
 	local oddsLayout = Instance.new("UIListLayout")
 	oddsLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -185,20 +187,13 @@ function GachaMenu.Open(plot: number, penId: string?)
 	oddsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	oddsLayout.Parent = odds
 	for i, rarity in Config.Rarities do
-		local chip = Theme.Label(odds, ("%s %s%%"):format(rarity, tostring(weights[rarity] or 0)), UDim2.fromOffset(108, 30), UDim2.new())
+		local chip = Theme.Chip(odds, ("%s %s%%"):format(rarity, tostring(weights[rarity] or 0)), Theme.Rarity[rarity], 15)
 		chip.LayoutOrder = i
-		chip.BackgroundTransparency = 0
-		chip.BackgroundColor3 = Theme.Rarity[rarity]
-		Theme.Round(chip, 10)
-		local pad = Instance.new("UIPadding")
-		pad.PaddingTop = UDim.new(0, 5)
-		pad.PaddingBottom = UDim.new(0, 5)
-		pad.Parent = chip
 	end
 
 	local spinText = ("Spin!  ·  %d coins"):format(Config.Gacha.SpinCost)
-	local spin = Theme.Button(panel, spinText, Theme.ButtonGreen, UDim2.fromOffset(300, 64), UDim2.fromOffset(40, 404))
-	local close = Theme.Button(panel, "Not now", Theme.ButtonCream, UDim2.fromOffset(220, 64), UDim2.new(1, -260, 0, 404))
+	local spin = Theme.Button(panel, spinText, Theme.ButtonGreen, UDim2.fromOffset(330, 66), UDim2.new(0, 30, 1, -88))
+	local close = Theme.Button(panel, "Not now", Theme.ButtonCream, UDim2.fromOffset(210, 66), UDim2.new(1, -240, 1, -88))
 
 	-- Fill the reel. Before a spin it shows every animal in the zone once.
 	local cards: { Card } = {}
@@ -262,6 +257,8 @@ function GachaMenu.Open(plot: number, penId: string?)
 
 		state = "Won"
 		spin.Text = "Collect!"
+		spin.BackgroundColor3 = Theme.Sun
+		spin.Position = UDim2.new(0.5, -165, 1, -88)
 		close.Visible = false
 	end
 
@@ -276,6 +273,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 			return
 		end
 		close.Visible = false
+		spin.Position = UDim2.new(0.5, -165, 1, -88)
 		result.Text = "..."
 		result.TextColor3 = Theme.Text
 

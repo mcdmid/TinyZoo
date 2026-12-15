@@ -1,9 +1,11 @@
 --!strict
--- Placing decor in an enclosure, Animal Crossing style. A see-through ghost of the piece
--- follows the mouse (or your finger) and snaps to the enclosure's 5x5 grid: green when it
--- fits, red when it doesn't. Click (or tap the same spot twice) to buy and place it. R turns
--- it. Pick up mode lets you click placed pieces to take them back. Q or Done to finish.
--- The server makes the real check (UpgradeService); this is only the preview.
+-- Placing decor in an enclosure. A see-through ghost of the piece follows the mouse (or
+-- your finger) and snaps to the enclosure's 5x5 grid: green when it fits, red when it
+-- doesn't. With a mouse, click to buy and place it. On a phone, tap where it should go,
+-- then tap the big Place button (so a stray tap never spends coins). Round buttons along
+-- the bottom turn it, switch to pick up mode, go back to the pieces, or finish; keyboard
+-- players can also use R, X and Q. The server makes the real check (UpgradeService);
+-- this is only the preview.
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -37,12 +39,13 @@ type State = {
 	Highlight: Highlight,
 	Gui: ScreenGui,
 	Title: TextLabel,
+	Hint: TextLabel,
 	ModeButton: TextButton,
+	PlaceButton: TextButton,
 	Conns: { RBXScriptConnection },
 	Spot: { X: number, Z: number, Ok: boolean, Reason: string? }?,
 	Hover: Model?,
 	TouchPos: Vector2?,
-	LastTap: { X: number, Z: number }?,
 	Busy: boolean,
 	OnMenu: () -> (),
 }
@@ -103,15 +106,30 @@ local function makeGhost(info: DecorKit.Info): Model?
 	return ghost
 end
 
+local function caption(button: TextButton, text: string, key: string)
+	local label = button:FindFirstChild("Caption") :: TextLabel?
+	if label then
+		label.Text = if Theme.ShowKeys() then ("%s (%s)"):format(text, key) else text
+	end
+end
+
 local function setTitle(s: State)
+	local touch = Theme.IsTouch()
 	if s.Info then
 		local info = s.Info :: DecorKit.Info
 		s.Title.Text = if info.Price == 0 then info.Short .. "  ·  free" else ("%s  ·  %d coins"):format(info.Short, info.Price)
-		s.ModeButton.Text = "Pick up (X)"
+		s.Hint.Text = if touch
+			then ("Tap a spot, then Place  ·  up to %d blocks tall"):format(Config.Decor.MaxHeight)
+			else ("Click to place  ·  up to %d blocks tall"):format(Config.Decor.MaxHeight)
+		s.ModeButton.Text = "✋"
+		caption(s.ModeButton, "Pick up", "X")
 	else
-		s.Title.Text = "Pick up mode: click a piece to take it back"
-		s.ModeButton.Text = "Place (X)"
+		s.Title.Text = "Pick up mode"
+		s.Hint.Text = ("%s a piece to take it back"):format(Theme.Verb())
+		s.ModeButton.Text = "✚"
+		caption(s.ModeButton, "Place", "X")
 	end
+	s.PlaceButton.Visible = touch and s.Info ~= nil
 end
 
 local function setPiece(s: State, info: DecorKit.Info?)
@@ -121,7 +139,6 @@ local function setPiece(s: State, info: DecorKit.Info?)
 	end
 	s.Info = info
 	s.Spot = nil
-	s.LastTap = nil
 	if info then
 		s.Ghost = makeGhost(info)
 	end
@@ -163,6 +180,7 @@ local function updatePlace(s: State)
 	if not p or math.abs(p.X) > half + 6 or math.abs(p.Z) > half + 6 then
 		ghost.Parent = nil
 		s.Spot = nil
+		s.PlaceButton.BackgroundColor3 = Theme.PanelDeep
 		return
 	end
 	local w, d = DecorKit.Footprint(info, s.Turn)
@@ -175,6 +193,7 @@ local function updatePlace(s: State)
 	ghost.Parent = Workspace.CurrentCamera
 	s.Highlight.FillColor = if ok then GOOD else BAD
 	s.Highlight.OutlineColor = if ok then GOOD else BAD
+	s.PlaceButton.BackgroundColor3 = if ok then Theme.Leaf else Theme.PanelDeep
 end
 
 local function updateRemove(s: State)
@@ -261,24 +280,63 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 	gui.Name = "DecorPlacer"
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 8
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+
+	-- What you're placing, in a pill at the top (out of the way of your thumbs).
+	local top = Instance.new("Frame")
+	top.Name = "Info"
+	top.AnchorPoint = Vector2.new(0.5, 0)
+	top.Position = UDim2.new(0.5, 0, 0, 12)
+	top.Size = UDim2.fromOffset(460, 74)
+	top.BackgroundColor3 = Theme.Panel
+	top.Parent = gui
+	Theme.Round(top, 30)
+	Theme.Stroke(top, 3)
+	local title = Theme.Label(top, "", UDim2.new(1, -40, 0, 34), UDim2.fromOffset(20, 6))
+	Theme.MaxText(title, 28)
+	local hint = Theme.Body(top, "", 15, UDim2.new(1, -40, 0, 22), UDim2.fromOffset(20, 44))
+
+	-- Round buttons along the bottom middle, between the thumbstick and the jump button.
 	local bar = Instance.new("Frame")
+	bar.Name = "Buttons"
 	bar.AnchorPoint = Vector2.new(0.5, 1)
-	bar.Position = UDim2.new(0.5, 0, 1, -16)
-	bar.Size = UDim2.fromOffset(760, 128)
-	bar.BackgroundColor3 = Theme.Panel
+	bar.Position = UDim2.new(0.5, 0, 1, -30)
+	bar.Size = UDim2.fromOffset(0, 70)
+	bar.AutomaticSize = Enum.AutomaticSize.X
+	bar.BackgroundTransparency = 1
 	bar.Parent = gui
-	Theme.Round(bar, 18)
-	Theme.Stroke(bar, 4)
-	local title = Theme.Label(bar, "", UDim2.new(1, -30, 0, 32), UDim2.fromOffset(15, 10))
-	local hint = Theme.Label(bar, ("Click to place  ·  R to turn  ·  up to %d blocks tall"):format(Config.Decor.MaxHeight), UDim2.new(1, -30, 0, 20), UDim2.fromOffset(15, 42))
-	hint.TextTransparency = 0.3
-	local function button(text: string, color: Color3, i: number): TextButton
-		return Theme.Button(bar, text, color, UDim2.fromOffset(170, 48), UDim2.fromOffset(15 + (i - 1) * 185, 70))
+	local barLayout = Instance.new("UIListLayout")
+	barLayout.FillDirection = Enum.FillDirection.Horizontal
+	barLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	barLayout.Padding = UDim.new(0, 22)
+	barLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	barLayout.Parent = bar
+	local function round(icon: string, name: string, color: Color3, order: number, size: number?): TextButton
+		local b = Theme.IconButton(bar, icon, name, color, size or 62)
+		b.LayoutOrder = order
+		return b
 	end
-	local rotate = button("Turn (R)", Theme.ButtonCream, 1)
-	local mode = button("Pick up (X)", Theme.ButtonCream, 2)
-	local pieces = button("Pieces", Theme.ButtonCream, 3)
-	local done = button("Done (Q)", Theme.ButtonGreen, 4)
+	local rotate = round("↻", "Turn", Theme.ButtonCream, 1)
+	local mode = round("✋", "Pick up", Theme.ButtonCream, 2)
+	local place = round("✓", "Place", Theme.Leaf, 3, 80)
+	local pieces = round("▦", "Pieces", Theme.ButtonCream, 4)
+	local done = round("✕", "Done", Theme.Peach, 5)
+	caption(rotate, "Turn", "R")
+	caption(done, "Done", "Q")
+
+	-- Shrink the controls a little on narrow phones.
+	local camera = Workspace.CurrentCamera
+	local fitBar = Instance.new("UIScale")
+	fitBar.Parent = bar
+	local fitTop = Instance.new("UIScale")
+	fitTop.Parent = top
+	local function refit()
+		local x = camera.ViewportSize.X
+		fitBar.Scale = math.min(1, (x - 300) / 460)
+		fitTop.Scale = math.min(1, (x - 24) / 460)
+	end
+	refit()
+
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	local highlight = Instance.new("Highlight")
@@ -296,12 +354,13 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 		Highlight = highlight,
 		Gui = gui,
 		Title = title,
+		Hint = hint,
 		ModeButton = mode,
+		PlaceButton = place,
 		Conns = {},
 		Spot = nil,
 		Hover = nil,
 		TouchPos = nil,
-		LastTap = nil,
 		Busy = false,
 		OnMenu = onMenu,
 	}
@@ -332,6 +391,24 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 		onMenu()
 	end))
 	table.insert(s.Conns, done.Activated:Connect(DecorPlacer.Stop))
+	table.insert(s.Conns, place.Activated:Connect(function()
+		if s.Spot then
+			act(s)
+		else
+			Popup.Toast("Tap a spot in the enclosure first.")
+		end
+	end))
+	table.insert(s.Conns, camera:GetPropertyChangedSignal("ViewportSize"):Connect(refit))
+	local inputConn = Theme.OnInputChanged(function()
+		if state == s then
+			setTitle(s)
+			caption(rotate, "Turn", "R")
+			caption(done, "Done", "Q")
+		end
+	end)
+	if inputConn then
+		table.insert(s.Conns, inputConn)
+	end
 
 	table.insert(s.Conns, UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or state ~= s then
@@ -341,18 +418,10 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 			s.TouchPos = nil
 			act(s)
 		elseif input.UserInputType == Enum.UserInputType.Touch then
-			-- Phones: the first tap moves the ghost, a second tap on the same spot places it.
+			-- Phones: a tap moves the ghost there; the Place button buys it.
 			s.TouchPos = Vector2.new(input.Position.X, input.Position.Y + game:GetService("GuiService"):GetGuiInset().Y)
 			if s.Info then
 				updatePlace(s)
-				local spot = s.Spot
-				local last = s.LastTap
-				if spot and last and last.X == spot.X and last.Z == spot.Z then
-					act(s)
-					s.LastTap = nil
-				elseif spot then
-					s.LastTap = { X = spot.X, Z = spot.Z }
-				end
 			else
 				updateRemove(s)
 				act(s)

@@ -1,0 +1,217 @@
+--!strict
+-- Cosy, thumb-sized ProximityPrompts. Every prompt in the game is switched to a custom look:
+-- a cream bubble with a round green badge. On a keyboard the badge shows the key (E, F...),
+-- on a gamepad the button, and on a phone the whole bubble is a big button you tap.
+-- Prompts that need holding (like buying the ticket office) fill up while held.
+
+local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Theme = require(script.Parent:WaitForChild("Theme"))
+
+local Prompts = {}
+
+local WIDTH, HEIGHT = 300, 72
+
+local GAMEPAD_NAMES: { [Enum.KeyCode]: string } = {
+	[Enum.KeyCode.ButtonA] = "A",
+	[Enum.KeyCode.ButtonB] = "B",
+	[Enum.KeyCode.ButtonX] = "X",
+	[Enum.KeyCode.ButtonY] = "Y",
+}
+
+local function makeCustom(prompt: Instance)
+	if prompt:IsA("ProximityPrompt") then
+		prompt.Style = Enum.ProximityPromptStyle.Custom
+	end
+end
+
+local function badgeText(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType): string
+	if inputType == Enum.ProximityPromptInputType.Touch then
+		return "Tap"
+	elseif inputType == Enum.ProximityPromptInputType.Gamepad then
+		return GAMEPAD_NAMES[prompt.GamepadKeyCode] or prompt.GamepadKeyCode.Name
+	end
+	local key = UserInputService:GetStringForKeyCode(prompt.KeyboardKeyCode)
+	return if key ~= "" then key else prompt.KeyboardKeyCode.Name
+end
+
+local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType)
+	local player = Players.LocalPlayer
+	local adornee = prompt.Parent
+	if not adornee then
+		return
+	end
+	local touch = inputType == Enum.ProximityPromptInputType.Touch
+
+	local board = Instance.new("BillboardGui")
+	board.Name = "Prompt"
+	board.AlwaysOnTop = true
+	board.ResetOnSpawn = false
+	board.Active = true
+	board.Size = UDim2.fromOffset(WIDTH, HEIGHT)
+	board.SizeOffset = Vector2.new(prompt.UIOffset.X / WIDTH, -prompt.UIOffset.Y / HEIGHT)
+	board.Adornee = adornee
+	board.MaxDistance = prompt.MaxActivationDistance * 3
+
+	local bubble = Instance.new("TextButton")
+	bubble.Name = "Bubble"
+	bubble.Text = ""
+	bubble.AutoButtonColor = false
+	bubble.AnchorPoint = Vector2.new(0.5, 0.5)
+	bubble.Position = UDim2.fromScale(0.5, 0.5)
+	bubble.Size = UDim2.new(0, 0, 0, HEIGHT - 8)
+	bubble.AutomaticSize = Enum.AutomaticSize.X
+	bubble.BackgroundColor3 = Theme.Panel
+	bubble.Parent = board
+	Theme.Round(bubble, 999)
+	Theme.Stroke(bubble, 3)
+	Theme.Pad(bubble, 0, 20, 0, 70)
+
+	-- The round badge on the left, with the key or "Tap".
+	local badge = Instance.new("Frame")
+	badge.Name = "Badge"
+	badge.AnchorPoint = Vector2.new(0, 0.5)
+	badge.Position = UDim2.new(0, -64, 0.5, 0)
+	badge.Size = UDim2.fromOffset(54, 54)
+	badge.BackgroundColor3 = Theme.Leaf
+	badge.ClipsDescendants = true
+	badge.Parent = bubble
+	Theme.Round(badge, 999)
+	Theme.Stroke(badge, 3, Color3.new(1, 1, 1))
+
+	-- Fills up from the bottom while a hold prompt is held.
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.AnchorPoint = Vector2.new(0, 1)
+	fill.Position = UDim2.fromScale(0, 1)
+	fill.Size = UDim2.fromScale(1, 0)
+	fill.BackgroundColor3 = Theme.Sun
+	fill.BorderSizePixel = 0
+	fill.Parent = badge
+
+	local key = Theme.Label(badge, badgeText(prompt, inputType), UDim2.fromScale(0.7, if touch then 0.42 else 0.55), UDim2.fromScale(0.15, if touch then 0.29 else 0.22))
+	key.TextColor3 = Color3.new(1, 1, 1)
+	key.TextStrokeColor3 = Theme.Text
+	key.TextStrokeTransparency = 0.6
+	key.ZIndex = 2
+
+	-- Words on the right: the thing (small) above the action (big).
+	local words = Instance.new("Frame")
+	words.BackgroundTransparency = 1
+	words.AutomaticSize = Enum.AutomaticSize.X
+	words.Size = UDim2.fromScale(0, 1)
+	words.Parent = bubble
+	local layout = Instance.new("UIListLayout")
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = words
+	if prompt.ObjectText ~= "" then
+		local object = Instance.new("TextLabel")
+		object.BackgroundTransparency = 1
+		object.AutomaticSize = Enum.AutomaticSize.X
+		object.Size = UDim2.fromOffset(0, 18)
+		object.FontFace = Theme.BodyFace
+		object.TextSize = 15
+		object.TextColor3 = Theme.TextSoft
+		object.TextXAlignment = Enum.TextXAlignment.Left
+		object.Text = prompt.ObjectText
+		object.LayoutOrder = 1
+		object.Parent = words
+	end
+	local action = Instance.new("TextLabel")
+	action.BackgroundTransparency = 1
+	action.AutomaticSize = Enum.AutomaticSize.X
+	action.Size = UDim2.fromOffset(0, 30)
+	action.Font = Theme.Font
+	action.TextSize = 26
+	action.TextColor3 = Theme.Text
+	action.TextXAlignment = Enum.TextXAlignment.Left
+	action.Text = if prompt.ActionText ~= "" then prompt.ActionText else "Use"
+	action.LayoutOrder = 2
+	action.Parent = words
+
+	-- Pop in.
+	local scale = Instance.new("UIScale")
+	scale.Scale = 0.5
+	scale.Parent = bubble
+	TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+	-- Holding: fill the badge, and squish the bubble a little.
+	local conns: { RBXScriptConnection } = {}
+	local fillTween: Tween? = nil
+	table.insert(conns, prompt.PromptButtonHoldBegan:Connect(function()
+		if prompt.HoldDuration > 0 then
+			fill.Size = UDim2.fromScale(1, 0)
+			fillTween = TweenService:Create(fill, TweenInfo.new(prompt.HoldDuration, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(1, 1) })
+			;(fillTween :: Tween):Play()
+		end
+		TweenService:Create(scale, TweenInfo.new(0.1), { Scale = 0.94 }):Play()
+	end))
+	table.insert(conns, prompt.PromptButtonHoldEnded:Connect(function()
+		if fillTween then
+			fillTween:Cancel()
+			fillTween = nil
+		end
+		TweenService:Create(fill, TweenInfo.new(0.15), { Size = UDim2.fromScale(1, 0) }):Play()
+		TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end))
+	table.insert(conns, prompt.Triggered:Connect(function()
+		scale.Scale = 1.12
+		TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end))
+
+	-- Tapping (or clicking) the bubble uses the prompt, so phones don't need a key.
+	local holding = false
+	table.insert(conns, bubble.InputBegan:Connect(function(input)
+		local t = input.UserInputType
+		if (t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1) and input.UserInputState ~= Enum.UserInputState.Change then
+			holding = true
+			prompt:InputHoldBegin()
+		end
+	end))
+	local function release()
+		if holding then
+			holding = false
+			prompt:InputHoldEnd()
+		end
+	end
+	table.insert(conns, bubble.InputEnded:Connect(function(input)
+		local t = input.UserInputType
+		if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 then
+			release()
+		end
+	end))
+	table.insert(conns, bubble.MouseLeave:Connect(release))
+
+	board.Parent = player:WaitForChild("PlayerGui")
+
+	prompt.PromptHidden:Wait()
+	release()
+	for _, c in conns do
+		c:Disconnect()
+	end
+	TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0.3 }):Play()
+	task.delay(0.16, function()
+		board:Destroy()
+	end)
+end
+
+function Prompts.Start()
+	for _, d in Workspace:GetDescendants() do
+		makeCustom(d)
+	end
+	Workspace.DescendantAdded:Connect(makeCustom)
+
+	ProximityPromptService.PromptShown:Connect(function(prompt, inputType)
+		if prompt.Style ~= Enum.ProximityPromptStyle.Custom then
+			return
+		end
+		show(prompt, inputType)
+	end)
+end
+
+return Prompts

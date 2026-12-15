@@ -1,10 +1,13 @@
 --!strict
--- The zookeeper's speech box along the bottom of the screen. Text types itself out; click
--- the box (or Next) to finish the line or move on. It doesn't block the game, so you can
--- keep walking while she talks. When the last line is done the server is told.
+-- The zookeeper's speech bubble along the bottom of the screen. A tilted name tag sits on
+-- its edge and the words type themselves out. Tap anywhere on the bubble (or the bouncing
+-- arrow, or press Enter) to finish the line or move on. It doesn't block the game, so you
+-- can keep walking while she talks. On phones it leaves the thumbstick and jump button
+-- clear. When the last line is done the server is told.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
@@ -17,7 +20,8 @@ local dialogueDone = remotes:WaitForChild("DialogueDone") :: RemoteEvent
 
 local Dialogue = {}
 
-local WIDTH, HEIGHT = 640, 150
+local MAX_WIDTH, HEIGHT = 680, 160
+local TOUCH_SIDES = 170 -- room kept clear on each side for the thumbstick and jump button
 local CHARS_PER_SECOND = 45
 
 function Dialogue.Start()
@@ -26,6 +30,7 @@ function Dialogue.Start()
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 8
 	gui.Enabled = false
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 	local box = Instance.new("TextButton")
@@ -33,60 +38,72 @@ function Dialogue.Start()
 	box.AutoButtonColor = false
 	box.Text = ""
 	box.AnchorPoint = Vector2.new(0.5, 1)
-	box.Position = UDim2.new(0.5, 0, 1, -24)
-	box.Size = UDim2.fromOffset(WIDTH, HEIGHT)
+	box.Position = UDim2.new(0.5, 0, 1, -18)
+	box.Size = UDim2.fromOffset(MAX_WIDTH, HEIGHT)
 	box.BackgroundColor3 = Theme.Panel
 	box.Parent = gui
-	Theme.Round(box, 20)
+	Theme.Round(box, 40)
 	Theme.Stroke(box, 4)
+	Theme.SoftFill(box, 0.03)
 
-	-- Shrink on small screens.
 	local fit = Instance.new("UIScale")
 	fit.Parent = box
+
+	-- Width follows the screen: as wide as fits, but never under the phone controls.
 	local camera = Workspace.CurrentCamera
 	local function refit()
-		fit.Scale = math.min(1, (camera.ViewportSize.X - 24) / WIDTH)
+		local view = camera.ViewportSize
+		local sides = if Theme.IsTouch() then TOUCH_SIDES else 24
+		local width = math.clamp(view.X - sides * 2, 380, MAX_WIDTH)
+		box.Size = UDim2.fromOffset(width, HEIGHT)
+		fit.Scale = math.min(1, (view.X - 16) / width, (view.Y * 0.42) / HEIGHT)
 	end
 	refit()
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(refit)
+	Theme.OnInputChanged(refit)
 
-	local nameTag = Instance.new("TextLabel")
+	local nameTag = Theme.TitleTag(box, "", Theme.Leaf)
 	nameTag.Name = "Speaker"
-	nameTag.AnchorPoint = Vector2.new(0, 0.5)
-	nameTag.Position = UDim2.fromOffset(24, 0)
-	nameTag.Size = UDim2.fromOffset(170, 36)
-	nameTag.BackgroundColor3 = Theme.ButtonGreen
-	nameTag.Font = Theme.Font
-	nameTag.TextColor3 = Theme.Text
-	nameTag.TextScaled = true
-	nameTag.Parent = box
-	Theme.Round(nameTag, 12)
-	Theme.Stroke(nameTag, 3)
-	local tagPad = Instance.new("UIPadding")
-	tagPad.PaddingTop = UDim.new(0, 5)
-	tagPad.PaddingBottom = UDim.new(0, 5)
-	tagPad.Parent = nameTag
+	nameTag.Position = UDim2.fromOffset(34, 0)
+	nameTag.TextSize = 24
+	nameTag.Size = UDim2.fromOffset(0, 40)
 
 	local text = Instance.new("TextLabel")
 	text.Name = "Line"
 	text.BackgroundTransparency = 1
-	text.Position = UDim2.fromOffset(26, 30)
-	text.Size = UDim2.new(1, -52, 1, -78)
-	text.Font = Theme.Font
+	text.Position = UDim2.fromOffset(34, 30)
+	text.Size = UDim2.new(1, -110, 1, -46)
+	text.FontFace = Theme.BodyFace
 	text.TextColor3 = Theme.Text
-	text.TextSize = 24
+	text.TextScaled = true
 	text.TextWrapped = true
 	text.TextXAlignment = Enum.TextXAlignment.Left
 	text.TextYAlignment = Enum.TextYAlignment.Top
 	text.Parent = box
+	Theme.MaxText(text, 25, 15)
 
-	local nextButton = Theme.Button(box, "Next", Theme.ButtonGreen, UDim2.fromOffset(120, 42), UDim2.new(1, -136, 1, -54))
+	-- A round "next" arrow that bobs once the line has finished typing.
+	local nextButton = Theme.Button(box, "▼", Theme.Sun, UDim2.fromOffset(Theme.TouchSize, Theme.TouchSize), UDim2.new(1, -72, 1, -70))
+	nextButton.Name = "Next"
+	Theme.Pad(nextButton, 10, 8, 14, 8)
+	local bob = 0
+	RunService.RenderStepped:Connect(function(dt)
+		if gui.Enabled then
+			bob += dt
+			nextButton.Position = UDim2.new(1, -72, 1, -70 + math.sin(bob * 6) * 3)
+		end
+	end)
 
 	local id = ""
 	local lines: { string } = {}
 	local index = 0
 	local typing = false
 	local token = 0
+
+	local function setArrow()
+		nextButton.Text = if typing then "…" elseif index < #lines then "▼" else "✓"
+		nextButton.BackgroundColor3 = if index < #lines or typing then Theme.Sun else Theme.Leaf
+	end
 
 	local function show(i: number)
 		index = i
@@ -95,8 +112,8 @@ function Dialogue.Start()
 		local line = lines[i]
 		text.Text = line
 		text.MaxVisibleGraphemes = 0
-		nextButton.Text = if i < #lines then "Next" else "OK!"
 		typing = true
+		setArrow()
 		task.spawn(function()
 			local total = utf8.len(line) or #line
 			local shown = 0
@@ -108,13 +125,15 @@ function Dialogue.Start()
 			if token == mine then
 				text.MaxVisibleGraphemes = -1
 				typing = false
+				setArrow()
 			end
 		end)
 	end
 
 	local function close()
 		token += 1
-		TweenService:Create(fit, TweenInfo.new(0.15), { Scale = fit.Scale * 0.8 }):Play()
+		local shrink = fit.Scale * 0.8
+		TweenService:Create(fit, TweenInfo.new(0.15), { Scale = shrink }):Play()
 		task.delay(0.15, function()
 			gui.Enabled = false
 			refit()
@@ -127,10 +146,11 @@ function Dialogue.Start()
 			return
 		end
 		if typing then
-			-- First click finishes the line.
+			-- First tap finishes the line.
 			token += 1
 			typing = false
 			text.MaxVisibleGraphemes = -1
+			setArrow()
 		elseif index < #lines then
 			show(index + 1)
 		else
@@ -156,7 +176,7 @@ function Dialogue.Start()
 		refit()
 		local full = fit.Scale
 		fit.Scale = full * 0.7
-		TweenService:Create(fit, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = full }):Play()
+		TweenService:Create(fit, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = full }):Play()
 		show(1)
 	end)
 end
