@@ -2,6 +2,9 @@
 -- Starts every client UI module.
 
 local UI = script:WaitForChild("UI")
+local World = script:WaitForChild("World")
+
+require(World:WaitForChild("DayNight")).Start()
 
 require(UI:WaitForChild("Hud")).Start()
 require(UI:WaitForChild("Prompts")).Start()

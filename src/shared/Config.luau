@@ -155,6 +155,15 @@ Config.Amenities = {
 	RefundShare = 1, -- picked-up amenities give all their coins back
 }
 
+-- Day and night (client/World/DayNight.luau). Daytime (6:00-18:00) lasts DayMinutes of real
+-- time and dusk-night-dawn NightMinutes. Everyone in a server sees the same time.
+Config.DayNight = {
+	Enabled = true,
+	DayMinutes = 14,
+	NightMinutes = 6,
+	FixedHour = 14, -- used when Enabled is false
+}
+
 -- Land the player can buy to grow the zoo (src/shared/ZooAreas.luau has the layout).
 -- Each area adds 4 enclosure plots. Prices from the simulator.
 Config.Areas = {
