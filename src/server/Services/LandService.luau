@@ -104,10 +104,10 @@ end
 type Crop = { Rect: ZooAreas.Rect, Kind: string }
 -- Patches of farmland round the zoo: rows of crops on brown soil. Rows run along Z.
 local CROPS: { Crop } = {
-	{ Rect = { MinX = -195, MaxX = -125, MinZ = 25, MaxZ = 95 }, Kind = "Wheat" },
-	{ Rect = { MinX = -110, MaxX = -55, MinZ = 25, MaxZ = 95 }, Kind = "Cabbage" },
-	{ Rect = { MinX = 55, MaxX = 120, MinZ = 25, MaxZ = 95 }, Kind = "Leafy" },
-	{ Rect = { MinX = 135, MaxX = 195, MinZ = 25, MaxZ = 95 }, Kind = "Wheat" },
+	{ Rect = { MinX = -195, MaxX = -125, MinZ = 40, MaxZ = 100 }, Kind = "Wheat" },
+	{ Rect = { MinX = -110, MaxX = -55, MinZ = 40, MaxZ = 100 }, Kind = "Cabbage" },
+	{ Rect = { MinX = 55, MaxX = 120, MinZ = 40, MaxZ = 100 }, Kind = "Leafy" },
+	{ Rect = { MinX = 135, MaxX = 195, MinZ = 40, MaxZ = 100 }, Kind = "Wheat" },
 	{ Rect = { MinX = -200, MaxX = -90, MinZ = -235, MaxZ = -160 }, Kind = "Leafy" },
 	{ Rect = { MinX = -60, MaxX = 60, MinZ = -235, MaxZ = -165 }, Kind = "Wheat" },
 	{ Rect = { MinX = 90, MaxX = 200, MinZ = -235, MaxZ = -160 }, Kind = "Cabbage" },
@@ -143,24 +143,19 @@ end
 
 -- The hedge round the biggest the zoo can grow (every area bought), joining the hedge
 -- either side of the entrance arch. Built from plain blocks, not the TallHedge mesh: that
--- mesh is ~2,300 triangles per block and this hedge is ~220 blocks long, which would be
+-- mesh is ~2,300 triangles per block and this hedge is ~250 blocks long, which would be
 -- half a million triangles on a phone. This way it's one long solid block per straight run
 -- (players can't jump it) plus a lumpy lighter top every 5 studs and a few blossoms, about
 -- 300 simple parts in all.
 local HEDGE_HEIGHT = 9 -- studs: taller than a jump (7.2), close to the entrance hedge
 local HEDGE_RUNS: { { number } } = {
-	-- x1, z1, x2, z2 along the middle of the hedge (2.5 studs outside the zoo's edge)
-	{ -42.5, 27.5, -42.5, 7.5 },
-	{ -42.5, 7.5, -212.5, 7.5 },
-	{ -212.5, 7.5, -212.5, -67.5 },
-	{ -212.5, -67.5, -42.5, -67.5 },
-	{ -42.5, -67.5, -42.5, -137.5 },
-	{ -42.5, -137.5, 42.5, -137.5 },
-	{ 42.5, -137.5, 42.5, -67.5 },
-	{ 42.5, -67.5, 212.5, -67.5 },
-	{ 212.5, -67.5, 212.5, 7.5 },
-	{ 212.5, 7.5, 42.5, 7.5 },
-	{ 42.5, 7.5, 42.5, 27.5 },
+	-- x1, z1, x2, z2 along the middle of the hedge (2.5 studs outside the zoo's edge):
+	-- one rectangle, with the starter map's own hedge and arch filling the front middle.
+	{ -42.5, 27.5, -212.5, 27.5 },
+	{ -212.5, 27.5, -212.5, -137.5 },
+	{ -212.5, -137.5, 212.5, -137.5 },
+	{ 212.5, -137.5, 212.5, 27.5 },
+	{ 212.5, 27.5, 42.5, 27.5 },
 }
 
 buildHedge = function(parent: Instance, rng: Random)

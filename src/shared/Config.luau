@@ -128,8 +128,12 @@ Config.Areas = {
 	North = 60_000,
 	West = 600_000,
 	East = 6_000_000,
+	NorthWest = 12_000_000,
+	NorthEast = 18_000_000,
 	FarWest = 25_000_000,
 	FarEast = 250_000_000,
+	NorthFarWest = 400_000_000,
+	NorthFarEast = 600_000_000,
 } :: { [string]: number }
 
 Config.Dev = {

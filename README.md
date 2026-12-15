@@ -148,10 +148,12 @@ Press **F** at a built enclosure for **Enclosure upgrades**:
 ## Land, build mode and the economy
 
 - **Land** (`src/shared/ZooAreas.luau`, `src/server/Services/LandService.luau`): fields with
-  crops, hay and trees surround the zoo. Five areas next to it are for sale (North Meadow,
-  West Field, East Field, Far West Woods, Far East Woods; prices in `Config.Areas`). Each one
-  has a fence and a For Sale sign; buying it lays grass, cobbled paths and four lawn plots.
-  Plots are numbered 1-24 (1-4 are the starter map's).
+  crops, hay and trees surround the zoo. Fully bought, the zoo is one rectangle inside a hedge:
+  5 x 2 areas of four plots each (40 plots), with grass round the plots for paths, decor and
+  amenities. Nine areas are for sale (North Meadow, West Field, East Field, Orchard, Sunny
+  Slope, Far West Woods, Far East Woods, Bluebell Wood, Hilltop; prices in `Config.Areas`).
+  Each one has a fence and a For Sale sign; buying it lays grass, cobbled paths and four lawn
+  plots. Plots are numbered 1-40 (1-4 are the starter map's); new areas only go at the end.
 - **Plot signs**: every plot has a little round-topped wooden sign on its path side. Its
   prompts are on the sign: build / add an animal (E) and upgrades (F).
 - **Build mode**: the round Build button on the right of the screen opens the decor pieces for

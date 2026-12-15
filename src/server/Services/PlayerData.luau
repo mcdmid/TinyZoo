@@ -17,7 +17,7 @@ export type Animal = {
 	Rarity: string,
 }
 
--- One built enclosure. Plots are keyed "1"-"24" (string keys save safely in a DataStore);
+-- One built enclosure. Plots are keyed "1"-"40" (string keys save safely in a DataStore);
 -- see ZooAreas for which plots are in which land area.
 export type Plot = {
 	Pen: string, -- PenCatalog id

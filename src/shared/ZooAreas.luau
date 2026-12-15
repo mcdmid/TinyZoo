@@ -1,9 +1,16 @@
 --!strict
 -- The zoo's land. The starter area (the map from MapLayout, plots 1-4) is always yours; the
 -- other areas are fields until you buy them (Config.Areas has the prices). Each area adds
--- four 5x5 enclosure plots. Inside the zoo the visitors' paths form a tree: the starter
--- path from the ticket office, a cross avenue at z = -30 that runs west and east into the
--- side areas, and the main path carrying on north.
+-- four 5x5 enclosure plots, and grass round them for paths, decor and amenities.
+-- Fully bought, the zoo is one rectangle (Footprint) of 5 x 2 areas = 40 plots:
+--
+--   NorthFarWest | NorthWest | North   | NorthEast | NorthFarEast    avenue z = -100
+--   FarWest      | West      | Starter | East      | FarEast         avenue z = -30
+--                          (entrance, z = 27.5)
+--
+-- Inside the zoo the visitors' paths form a tree: the starter path from the ticket office,
+-- a cross avenue at z = -30 that runs west and east, the main path carrying on north, and
+-- a second cross avenue at z = -100 through the north row.
 --
 -- Turn says which side of a plot its visitors' path is on (pen designs are made with the
 -- path on +X): 0 = +X, 1 = -Z, 2 = -X, 3 = +Z.
@@ -50,23 +57,26 @@ local function addPlots(list: { { number } }): { number }
 	return numbers
 end
 
--- A side area (west or east of the starter map, along the cross avenue). side = -1 west, 1 east.
--- inner is the x of its edge nearest the zoo's middle.
-local function sideArea(id: string, name: string, requires: string, side: number, inner: number): Area
+-- A side area (west or east of the middle column, along a cross avenue at z = avenue).
+-- side = -1 west, 1 east. inner is the x of its edge nearest the zoo's middle. front is
+-- its south edge (the front row reaches the entrance hedge, so it has a lawn there).
+-- opens: the middle area's edge blocks to swap for path (only the starter map has them).
+local function sideArea(id: string, name: string, requires: string, side: number, inner: number, avenue: number, front: number, opens: boolean): Area
 	local outer = inner + side * 85
 	local near, far = inner + side * 22.5, inner + side * 57.5
 	local minX, maxX = math.min(inner, outer), math.max(inner, outer)
+	local south, north = avenue + 17.5, avenue - 17.5
 	return {
 		Id = id,
 		Name = name,
 		Requires = requires,
-		Bounds = { MinX = minX, MaxX = maxX, MinZ = -65, MaxZ = 5 },
+		Bounds = { MinX = minX, MaxX = maxX, MinZ = avenue - 35, MaxZ = front },
 		-- South of the avenue the path is on the plot's -Z side (turn 1), north of it +Z (turn 3).
-		Plots = addPlots({ { near, -12.5, 1 }, { near, -47.5, 3 }, { far, -12.5, 1 }, { far, -47.5, 3 } }),
-		Paths = { { MinX = math.min(inner, outer - side * 5), MaxX = math.max(inner, outer - side * 5), MinZ = -35, MaxZ = -25 } },
-		Opens = { v(inner - side * 2.5, -32.5), v(inner - side * 2.5, -27.5) },
-		Route = { v(inner - side * 3, -30), v(outer - side * 8, -30) },
-		Entry = v(inner + side * 1.5, -21.5),
+		Plots = addPlots({ { near, south, 1 }, { near, north, 3 }, { far, south, 1 }, { far, north, 3 } }),
+		Paths = { { MinX = math.min(inner, outer - side * 5), MaxX = math.max(inner, outer - side * 5), MinZ = avenue - 5, MaxZ = avenue + 5 } },
+		Opens = if opens then { v(inner - side * 2.5, avenue - 2.5), v(inner - side * 2.5, avenue + 2.5) } else {},
+		Route = { v(inner - side * 3, avenue), v(outer - side * 8, avenue) },
+		Entry = v(inner + side * 1.5, avenue + 8.5),
 		EntryFacing = Vector3.new(-side, 0, 0),
 	}
 end
@@ -93,26 +103,38 @@ local north: Area = {
 	Plots = addPlots({ { -22.5, -82.5, 0 }, { 22.5, -82.5, 2 }, { -22.5, -117.5, 0 }, { 22.5, -117.5, 2 } }),
 	Paths = {
 		{ MinX = -10, MaxX = 10, MinZ = -130, MaxZ = -65 },
-		{ MinX = -35, MaxX = 35, MinZ = -105, MaxZ = -95 },
+		-- The north cross avenue, edge to edge so it carries on into the north row.
+		{ MinX = -40, MaxX = 40, MinZ = -105, MaxZ = -95 },
 	},
 	Opens = { v(-7.5, -62.5), v(-2.5, -62.5), v(2.5, -62.5), v(7.5, -62.5) },
-	Route = { v(0, -52), v(0, -124) },
+	Route = { v(0, -52), v(0, -100), v(0, -124) },
 	Entry = v(-12.5, -66.5),
 	EntryFacing = Vector3.new(0, 0, 1),
 }
 
-local west = sideArea("West", "West Field", "Starter", -1, -40)
-local east = sideArea("East", "East Field", "Starter", 1, 40)
-local farWest = sideArea("FarWest", "Far West Woods", "West", -1, -125)
-local farEast = sideArea("FarEast", "Far East Woods", "East", 1, 125)
+-- Plot numbers come from the order these are made, and saves use them: only add new
+-- areas at the end.
+local FRONT = 25 -- the entrance hedge runs along z = 27.5
+local west = sideArea("West", "West Field", "Starter", -1, -40, -30, FRONT, true)
+local east = sideArea("East", "East Field", "Starter", 1, 40, -30, FRONT, true)
+local farWest = sideArea("FarWest", "Far West Woods", "West", -1, -125, -30, FRONT, false)
+local farEast = sideArea("FarEast", "Far East Woods", "East", 1, 125, -30, FRONT, false)
+local northWest = sideArea("NorthWest", "Orchard", "North", -1, -40, -100, -65, false)
+local northEast = sideArea("NorthEast", "Sunny Slope", "North", 1, 40, -100, -65, false)
+local northFarWest = sideArea("NorthFarWest", "Bluebell Wood", "NorthWest", -1, -125, -100, -65, false)
+local northFarEast = sideArea("NorthFarEast", "Hilltop", "NorthEast", 1, 125, -100, -65, false)
 -- The far areas carry on from the near ones' avenues.
 farWest.Route[1] = west.Route[2]
 farEast.Route[1] = east.Route[2]
 west.Route[1] = starter.Route[2]
 east.Route[1] = starter.Route[2]
+northWest.Route[1] = north.Route[2]
+northEast.Route[1] = north.Route[2]
+northFarWest.Route[1] = northWest.Route[2]
+northFarEast.Route[1] = northEast.Route[2]
 
 -- In buying order.
-ZooAreas.List = { starter, north, west, east, farWest, farEast } :: { Area }
+ZooAreas.List = { starter, north, west, east, northWest, northEast, farWest, farEast, northFarWest, northFarEast } :: { Area }
 
 ZooAreas.ById = {} :: { [string]: Area }
 ZooAreas.PlotArea = {} :: { [number]: string }
@@ -124,7 +146,7 @@ for _, area in ZooAreas.List do
 end
 
 -- The whole zoo when every area is bought.
-ZooAreas.Footprint = { MinX = -210, MaxX = 210, MinZ = -135, MaxZ = 65 } :: Rect
+ZooAreas.Footprint = { MinX = -210, MaxX = 210, MinZ = -135, MaxZ = 65 } :: Rect -- (65 takes in the car park)
 
 -- Visitors walk in from the car park and through the turnstile to here, then round the
 -- tour, then back out past the other turnstile.
