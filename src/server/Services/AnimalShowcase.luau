@@ -15,7 +15,7 @@ local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 
 local AnimalShowcase = {}
 
-local START_X = MapLayout.Size.X / 2 + 25 -- first animal, east of the map
+local START_X = 360 -- first animal, east of the fields round the zoo
 local STEP_X = 11 -- between animals in a row
 local STEP_Z = 16 -- between zone rows
 local GROUND = MapLayout.GroundHeight

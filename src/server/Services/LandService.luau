@@ -1,0 +1,426 @@
+--!strict
+-- The land round the zoo. Fields stretch out on every side (crops, trees, hay), and five areas
+-- next to the zoo are for sale (ZooAreas, prices in Config.Areas). A field for sale has a
+-- wooden fence round it and a For Sale sign at its gate; buying it lays paths, lawn plots
+-- and grass, opens a gap in the zoo's edge, and adds four enclosure plots (PlotService).
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Economy = require(Shared:WaitForChild("Economy"))
+local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
+local MapLayout = require(Shared:WaitForChild("MapLayout"))
+local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
+local MapBuilder = require(script.Parent:WaitForChild("MapBuilder"))
+local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local PlotService = require(script.Parent:WaitForChild("PlotService"))
+local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
+local WoodSign = require(script.Parent:WaitForChild("WoodSign"))
+
+local LandService = {}
+
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local landPrompt = remotes:WaitForChild("LandPrompt") :: RemoteEvent
+local buyLand = remotes:WaitForChild("BuyLand") :: RemoteFunction
+
+local GROUND = MapLayout.GroundHeight
+-- The fields: everything from here to here is countryside, with invisible walls at the edge.
+local WORLD = { MinX = -330, MaxX = 330, MinZ = -300, MaxZ = 170 }
+
+local COLORS = {
+	Grass = Color3.fromHex("7ccb5c"),
+	GrassDark = Color3.fromHex("63b24a"),
+	Soil = Color3.fromHex("a8744a"),
+	SoilDark = Color3.fromHex("8f6040"),
+	Wheat = Color3.fromHex("f1cf5c"),
+	WheatDark = Color3.fromHex("dcb340"),
+	Leafy = Color3.fromHex("66b85a"),
+	Cabbage = Color3.fromHex("98dc72"),
+	Wood = Color3.fromHex("c08549"),
+	WoodDark = Color3.fromHex("8a5a33"),
+	Hay = Color3.fromHex("f1cf5c"),
+	Flower = { Color3.fromHex("ff9ec4"), Color3.fromHex("ffffff"), Color3.fromHex("ffd84d"), Color3.fromHex("8fb8ff") },
+}
+
+local fieldsFolder: Folder
+local areasFolder: Folder
+local areaModels: { [string]: Instance } = {}
+local busy: { [Player]: boolean } = {}
+
+local function block(parent: Instance, name: string, size: Vector3, cframe: CFrame, color: Color3, collide: boolean?): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide = collide == true
+	part.CanTouch = false
+	part.CanQuery = false
+	part.Material = Enum.Material.SmoothPlastic
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Color = color
+	part.Size = size
+	part.CFrame = cframe
+	part.Parent = parent
+	return part
+end
+
+local function piece(parent: Instance, name: string, position: Vector3, turn: number): BasePart?
+	local source = AssetLibrary.Get(name)
+	if not source then
+		return nil
+	end
+	local part = source:Clone()
+	part.Anchored = true
+	part.CFrame = CFrame.new(position) * CFrame.Angles(0, math.rad(90 * turn), 0)
+	part.Parent = parent
+	return part
+end
+
+local function tree(parent: Instance, rng: Random, x: number, z: number)
+	local name = if rng:NextInteger(1, 3) == 1 then "Tree_Round_2" else "Tree_Round_1"
+	local source = AssetLibrary.Get(name)
+	if source then
+		local part = source:Clone()
+		part.Anchored = true
+		part.CanCollide = false
+		part.CFrame = CFrame.new(x, GROUND + part.Size.Y / 2, z) * CFrame.Angles(0, math.rad(90 * rng:NextInteger(0, 3)), 0)
+		part.Parent = parent
+	end
+end
+
+local function overlaps(r: ZooAreas.Rect, x: number, z: number, margin: number): boolean
+	return x > r.MinX - margin and x < r.MaxX + margin and z > r.MinZ - margin and z < r.MaxZ + margin
+end
+
+-- Fields ------------------------------------------------------------------------------------
+
+type Crop = { Rect: ZooAreas.Rect, Kind: string }
+-- Patches of farmland round the zoo: rows of crops on brown soil. Rows run along Z.
+local CROPS: { Crop } = {
+	{ Rect = { MinX = -195, MaxX = -125, MinZ = 25, MaxZ = 95 }, Kind = "Wheat" },
+	{ Rect = { MinX = -110, MaxX = -55, MinZ = 25, MaxZ = 95 }, Kind = "Cabbage" },
+	{ Rect = { MinX = 55, MaxX = 120, MinZ = 25, MaxZ = 95 }, Kind = "Leafy" },
+	{ Rect = { MinX = 135, MaxX = 195, MinZ = 25, MaxZ = 95 }, Kind = "Wheat" },
+	{ Rect = { MinX = -200, MaxX = -90, MinZ = -235, MaxZ = -160 }, Kind = "Leafy" },
+	{ Rect = { MinX = -60, MaxX = 60, MinZ = -235, MaxZ = -165 }, Kind = "Wheat" },
+	{ Rect = { MinX = 90, MaxX = 200, MinZ = -235, MaxZ = -160 }, Kind = "Cabbage" },
+}
+
+local function buildCrop(parent: Instance, crop: Crop, rng: Random)
+	local r = crop.Rect
+	local w, d = r.MaxX - r.MinX, r.MaxZ - r.MinZ
+	local cx, cz = (r.MinX + r.MaxX) / 2, (r.MinZ + r.MaxZ) / 2
+	block(parent, "Soil", Vector3.new(w, 0.4, d), CFrame.new(cx, GROUND + 0.1, cz), COLORS.Soil)
+	local color = if crop.Kind == "Wheat" then COLORS.Wheat elseif crop.Kind == "Cabbage" then COLORS.Cabbage else COLORS.Leafy
+	local height = if crop.Kind == "Wheat" then 2.2 else 1.1
+	local x = r.MinX + 2.5
+	local i = 0
+	while x < r.MaxX - 1 do
+		i += 1
+		local shade = if i % 2 == 0 then color else color:Lerp(Color3.new(0, 0, 0), 0.06)
+		block(parent, "CropRow", Vector3.new(2.6, height, d - 3), CFrame.new(x, GROUND + 0.3 + height / 2, cz), shade)
+		x += 5
+	end
+	if crop.Kind == "Wheat" then
+		-- A few round-ish hay bales left out in the field.
+		for _ = 1, 3 do
+			local bx, bz = rng:NextNumber(r.MinX + 6, r.MaxX - 6), rng:NextNumber(r.MinZ + 6, r.MaxZ - 6)
+			local turn = CFrame.Angles(0, rng:NextNumber(0, math.pi), 0)
+			local base = CFrame.new(bx, GROUND + 1.9, bz) * turn
+			block(parent, "HayBale", Vector3.new(4.2, 3.4, 3.4), base, COLORS.Hay)
+			block(parent, "HayBaleBand", Vector3.new(0.4, 3.5, 3.5), base * CFrame.new(-1, 0, 0), COLORS.WheatDark)
+			block(parent, "HayBaleBand", Vector3.new(0.4, 3.5, 3.5), base * CFrame.new(1, 0, 0), COLORS.WheatDark)
+		end
+	end
+end
+
+local function buildFields()
+	fieldsFolder = Instance.new("Folder")
+	fieldsFolder.Name = "Fields"
+	local w, d = WORLD.MaxX - WORLD.MinX, WORLD.MaxZ - WORLD.MinZ
+	local cx, cz = (WORLD.MinX + WORLD.MaxX) / 2, (WORLD.MinZ + WORLD.MaxZ) / 2
+	-- Meadow grass under everything (a hair below the zoo's tiles), and one big floor to walk on.
+	block(fieldsFolder, "Meadow", Vector3.new(w, 2, d), CFrame.new(cx, GROUND - 1.05, cz), COLORS.Grass)
+	local floor = block(fieldsFolder, "FieldFloor", Vector3.new(w, 1, d), CFrame.new(cx, GROUND - 0.5, cz), COLORS.Grass, true)
+	floor.Transparency = 1
+	-- Invisible walls at the edge of the world.
+	for _, side in { { w, cx, WORLD.MinZ }, { w, cx, WORLD.MaxZ } } do
+		block(fieldsFolder, "WorldEdge", Vector3.new(side[1], 60, 1), CFrame.new(side[2], GROUND + 30, side[3]), COLORS.Grass, true).Transparency = 1
+	end
+	for _, side in { { d, WORLD.MinX, cz }, { d, WORLD.MaxX, cz } } do
+		block(fieldsFolder, "WorldEdge", Vector3.new(1, 60, side[1]), CFrame.new(side[2], GROUND + 30, side[3]), COLORS.Grass, true).Transparency = 1
+	end
+
+	local rng = Random.new(1512)
+	for _, crop in CROPS do
+		buildCrop(fieldsFolder, crop, rng)
+	end
+
+	-- Trees: a thick line round the edge of the world, and others dotted about the meadows.
+	local function clear(x: number, z: number): boolean
+		if overlaps(ZooAreas.Footprint, x, z, 8) then
+			return false
+		end
+		for _, crop in CROPS do
+			if overlaps(crop.Rect, x, z, 5) then
+				return false
+			end
+		end
+		return true
+	end
+	local placed = 0
+	local tries = 0
+	while placed < 60 and tries < 2000 do
+		tries += 1
+		local x, z = rng:NextNumber(WORLD.MinX + 6, WORLD.MaxX - 6), rng:NextNumber(WORLD.MinZ + 6, WORLD.MaxZ - 6)
+		-- Most trees near the edge of the world.
+		local edge = math.min(x - WORLD.MinX, WORLD.MaxX - x, z - WORLD.MinZ, WORLD.MaxZ - z)
+		if clear(x, z) and (edge < 40 or rng:NextNumber() < 0.25) then
+			tree(fieldsFolder, rng, x, z)
+			placed += 1
+		end
+	end
+	-- Flowers in the grass.
+	for _ = 1, 160 do
+		local x, z = rng:NextNumber(WORLD.MinX + 4, WORLD.MaxX - 4), rng:NextNumber(WORLD.MinZ + 4, WORLD.MaxZ - 4)
+		if clear(x, z) then
+			local color = COLORS.Flower[rng:NextInteger(1, #COLORS.Flower)]
+			block(fieldsFolder, "Flower", Vector3.new(0.8, 0.5, 0.8), CFrame.new(x, GROUND + 0.25, z), color)
+			block(fieldsFolder, "FlowerLeaf", Vector3.new(1.2, 0.2, 0.5), CFrame.new(x, GROUND + 0.1, z) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0), COLORS.GrassDark)
+		end
+	end
+	fieldsFolder.Parent = Workspace
+end
+
+-- Areas -------------------------------------------------------------------------------------
+
+local function ownerData(): (Player?, PlayerData.Data?)
+	local owner = PlotService.GetOwner()
+	return owner, if owner then PlayerData.Get(owner) else nil
+end
+
+local function owned(): { [string]: boolean }
+	local _, data = ownerData()
+	return ZooAreas.Owned(if data then data.Areas else nil)
+end
+
+local function cellsOf(r: ZooAreas.Rect): { Vector3 }
+	local list = {}
+	local x = r.MinX + 2.5
+	while x < r.MaxX do
+		local z = r.MinZ + 2.5
+		while z < r.MaxZ do
+			table.insert(list, Vector3.new(x, 0, z))
+			z += 5
+		end
+		x += 5
+	end
+	return list
+end
+
+local COBBLE = { "Tile_Cobble_1", "Tile_Cobble_2", "Tile_Cobble_3" }
+local GRASS = { "Tile_Grass_1", "Tile_Grass_1", "Tile_Grass_2", "Tile_Grass_2", "Tile_Grass_3" }
+
+-- Bought land: grass, cobbled paths and lawn plots. pop makes the tiles ripple in from the gate.
+local function buildOwned(area: ZooAreas.Area, parent: Instance, pop: boolean)
+	local rng = Random.new(#area.Id * 97)
+	local plotTiles: { [number]: { BasePart } } = {}
+	local startAt = Workspace:GetServerTimeNow()
+	local function add(part: BasePart?)
+		if part and pop then
+			local dist = (Vector3.new(part.Position.X, 0, part.Position.Z) - Vector3.new(area.Entry.X, 0, area.Entry.Z)).Magnitude
+			part:SetAttribute("PopAt", startAt + math.min(1.6, dist / 70))
+			part:SetAttribute("PopFromGround", true)
+		end
+	end
+	for _, cell in cellsOf(area.Bounds) do
+		local x, z = cell.X, cell.Z
+		local plotHere: number? = nil
+		for _, n in area.Plots do
+			local c = ZooAreas.Plots[n].Centre
+			if math.abs(x - c.X) < 12.5 and math.abs(z - c.Z) < 12.5 then
+				plotHere = n
+			end
+		end
+		local onPath = false
+		for _, r in area.Paths do
+			if ZooAreas.InRect(r, x, z) then
+				onPath = true
+			end
+		end
+		if plotHere then
+			local tile = piece(parent, "Tile_Lawn", Vector3.new(x, 4.375, z), 0)
+			if tile then
+				local list = plotTiles[plotHere] or {}
+				plotTiles[plotHere] = list
+				table.insert(list, tile)
+				add(tile)
+			end
+		elseif onPath then
+			add(piece(parent, COBBLE[rng:NextInteger(1, #COBBLE)], Vector3.new(x, 4.375, z), rng:NextInteger(0, 3)))
+		else
+			local name = GRASS[rng:NextInteger(1, #GRASS)]
+			add(piece(parent, name, Vector3.new(x, if name == "Tile_Grass_3" then 4.844 else 4.688, z), rng:NextInteger(0, 3)))
+		end
+	end
+	-- Swap the zoo's edge blocks for path where the new path joins.
+	for _, at in area.Opens do
+		MapBuilder.SetEdgeOpen(at, true)
+		add(piece(parent, COBBLE[rng:NextInteger(1, #COBBLE)], Vector3.new(at.X, 4.375, at.Z), 0))
+	end
+	for n, tiles in plotTiles do
+		MapBuilder.RegisterPlotGround(n, tiles)
+	end
+end
+
+local function fence(parent: Instance, r: ZooAreas.Rect)
+	local inset = 1
+	local minX, maxX, minZ, maxZ = r.MinX + inset, r.MaxX - inset, r.MinZ + inset, r.MaxZ - inset
+	local function run(a: Vector3, b: Vector3)
+		local length = (b - a).Magnitude
+		local mid = (a + b) / 2
+		local look = CFrame.lookAt(mid, b)
+		for _, h in { 1.3, 2.6 } do
+			block(parent, "FenceRail", Vector3.new(0.35, 0.45, length), look + Vector3.new(0, h, 0), COLORS.Wood)
+		end
+		local steps = math.max(1, math.floor(length / 5 + 0.5))
+		for i = 0, steps do
+			local p = a:Lerp(b, i / steps)
+			block(parent, "FencePost", Vector3.new(0.7, 3.4, 0.7), CFrame.new(p + Vector3.new(0, 1.7, 0)), COLORS.WoodDark)
+		end
+	end
+	local g = GROUND
+	run(Vector3.new(minX, g, minZ), Vector3.new(maxX, g, minZ))
+	run(Vector3.new(maxX, g, minZ), Vector3.new(maxX, g, maxZ))
+	run(Vector3.new(maxX, g, maxZ), Vector3.new(minX, g, maxZ))
+	run(Vector3.new(minX, g, maxZ), Vector3.new(minX, g, minZ))
+end
+
+local function priceText(area: ZooAreas.Area): string
+	return Economy.Format(Config.Areas[area.Id] or 0) .. " coins"
+end
+
+-- Land for sale: fenced meadow with a few trees and a For Sale sign.
+local function buildForSale(area: ZooAreas.Area, parent: Instance, own: { [string]: boolean })
+	for _, at in area.Opens do
+		MapBuilder.SetEdgeOpen(at, false)
+	end
+	fence(parent, area.Bounds)
+	local rng = Random.new(#area.Id * 31 + 7)
+	for _ = 1, 5 do
+		local b = area.Bounds
+		tree(parent, rng, rng:NextNumber(b.MinX + 8, b.MaxX - 8), rng:NextNumber(b.MinZ + 8, b.MaxZ - 8))
+	end
+	local ready = ZooAreas.CanBuy(own, area.Id)
+	local requires = if area.Requires then ZooAreas.ById[area.Requires] else nil
+	local subtitle = if ready then ("%s  ·  %s"):format(area.Name, priceText(area))
+		else ("%s  ·  buy %s first"):format(area.Name, if requires then requires.Name else "")
+	local sign, board = WoodSign.Build(area.Entry, area.EntryFacing, "For sale!", subtitle, true)
+	sign.Name = "ForSaleSign"
+	sign.Parent = parent
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ObjectText = area.Name
+	prompt.ActionText = "Buy this land"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.HoldDuration = 0
+	prompt.Parent = board
+	prompt.Triggered:Connect(function(player)
+		LandService.OnPrompt(player, area.Id)
+	end)
+end
+
+local function renderArea(area: ZooAreas.Area, own: { [string]: boolean }, pop: boolean)
+	local old = areaModels[area.Id]
+	if old then
+		old:Destroy()
+	end
+	local model = Instance.new("Model")
+	model.Name = "Land_" .. area.Id
+	if own[area.Id] then
+		buildOwned(area, model, pop)
+	else
+		buildForSale(area, model, own)
+	end
+	model.Parent = areasFolder
+	areaModels[area.Id] = model
+end
+
+local function renderAll()
+	local own = owned()
+	for _, area in ZooAreas.List do
+		if area.Id ~= "Starter" then
+			renderArea(area, own, false)
+		end
+	end
+end
+
+function LandService.OnPrompt(player: Player, id: string)
+	local owner, data = ownerData()
+	if player ~= owner or not data then
+		PlotService.Notify(player, if owner then ("This is %s's zoo."):format(owner.DisplayName) else "Loading the zoo...")
+		return
+	end
+	local area = ZooAreas.ById[id]
+	local own = ZooAreas.Owned(data.Areas)
+	if not ZooAreas.CanBuy(own, id) then
+		local requires = if area.Requires then ZooAreas.ById[area.Requires] else nil
+		PlotService.Notify(player, ("Buy the %s first!"):format(if requires then requires.Name else "land next to it"))
+		return
+	end
+	landPrompt:FireClient(player, id, area.Name, Config.Areas[id] or 0, #area.Plots)
+end
+
+local function onBuyLand(player: Player, id: unknown): (boolean, string?)
+	local owner, data = ownerData()
+	if player ~= owner or not data then
+		return false, "Only the zoo's owner can buy land."
+	end
+	if type(id) ~= "string" or not ZooAreas.ById[id] then
+		return false, "Something went wrong."
+	end
+	if busy[player] then
+		return false, "One moment..."
+	end
+	local own = ZooAreas.Owned(data.Areas)
+	if not ZooAreas.CanBuy(own, id) then
+		return false, "You can't buy that land yet."
+	end
+	local price = Config.Areas[id] or 0
+	if not PlayerData.SpendCoins(player, price, "Land") then
+		return false, ("You need %s coins for this land."):format(Economy.Format(price))
+	end
+	busy[player] = true
+	table.insert(data.Areas, id)
+	PlayerData.Refresh(player)
+	EconomyLog.Milestone(player, "Land_" .. id)
+	own[id] = true
+	renderArea(ZooAreas.ById[id], own, true)
+	PlotService.RenderArea(id)
+	-- Neighbouring land that can now be bought updates its sign.
+	for _, area in ZooAreas.List do
+		if area.Requires == id and not own[area.Id] then
+			renderArea(area, own, false)
+		end
+	end
+	busy[player] = nil
+	return true, nil
+end
+
+-- Must start before PlotService so the land is there when the plots are built.
+function LandService.Start()
+	areasFolder = Instance.new("Folder")
+	areasFolder.Name = "Land"
+	areasFolder.Parent = Workspace
+	buildFields()
+	PlotService.SetBeforeRender(renderAll)
+	buyLand.OnServerInvoke = onBuyLand
+	game:GetService("Players").PlayerRemoving:Connect(function(player)
+		busy[player] = nil
+	end)
+end
+
+return LandService

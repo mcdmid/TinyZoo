@@ -9,6 +9,7 @@ local BuildMenu = require(script.Parent:WaitForChild("BuildMenu"))
 local GachaMenu = require(script.Parent:WaitForChild("GachaMenu"))
 local UpgradesMenu = require(script.Parent:WaitForChild("UpgradesMenu"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
+local LandMenu = require(script.Parent:WaitForChild("LandMenu"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -39,6 +40,12 @@ function PlotMenus.Start()
 			elseif mode == "Upgrades" then
 				UpgradesMenu.Open(plot, penId)
 			end
+		end)
+	end);
+
+	(remotes:WaitForChild("LandPrompt") :: RemoteEvent).OnClientEvent:Connect(function(id: string, name: string, price: number, plots: number)
+		guard(function()
+			LandMenu.Open(id, name, price, plots)
 		end)
 	end);
 

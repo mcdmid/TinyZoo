@@ -159,8 +159,9 @@ function EconomyLog.Report(player: Player)
 		Samples = s.Samples,
 		Config = {
 			StartingCoins = Config.StartingCoins,
-			SpinCost = Config.Gacha.SpinCost,
-			LuckCosts = Config.Luck.Costs,
+			ZonePrices = Config.ZonePrices,
+			Areas = Config.Areas,
+			VisitorCap = Config.Visitors.Cap,
 			DecorPrices = Config.Decor.PriceByKind,
 			TicketOffice = Config.TicketOffice.Cost,
 			EntryFee = Config.Visitors.EntryFee,

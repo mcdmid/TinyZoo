@@ -144,6 +144,23 @@ Press **F** at a built enclosure for **Enclosure upgrades**:
   Decor is only for looks; animals walk round it. It saves per enclosure in `Plots[n].Decor`.
   The pieces come from `ReplicatedStorage > Assets > PenKit`, so the pen kit must be imported (below).
 
+## Land, build mode and the economy
+
+- **Land** (`src/shared/ZooAreas.luau`, `src/server/Services/LandService.luau`): fields with
+  crops, hay and trees surround the zoo. Five areas next to it are for sale (North Meadow,
+  West Field, East Field, Far West Woods, Far East Woods; prices in `Config.Areas`). Each one
+  has a fence and a For Sale sign; buying it lays grass, cobbled paths and four lawn plots.
+  Plots are numbered 1-24 (1-4 are the starter map's).
+- **Plot signs**: every plot has a little round-topped wooden sign on its path side. Its
+  prompts are on the sign: build / add an animal (E) and upgrades (F).
+- **Build mode**: the round Build button on the right of the screen (or picking a decor
+  piece) swoops the camera to a 3/4 bird's-eye view of the enclosure (`UI/BuildCamera.luau`).
+  The eye button (or C) turns the view; the mouse wheel or a pinch zooms.
+- **Economy**: prices grow zone by zone (`Config.ZonePrices`, `src/shared/Economy.luau`), and a
+  zone's enclosure unlocks once you've built the zone before it. The visitor cap grows with
+  enclosures and land (`Config.Visitors.Cap`). To see how long each zone takes, run
+  `python tools/economy_sim.py` (keep its numbers in step with Config).
+
 ## Pen kit (build pens by hand, like Minecraft)
 
 `blender/build_penkit.py` makes a kit of block pieces for every zone (260 pieces, list in

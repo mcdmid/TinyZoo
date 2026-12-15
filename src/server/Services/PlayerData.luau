@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local PenCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PenCatalog"))
 local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
 
 export type Animal = {
@@ -16,7 +17,8 @@ export type Animal = {
 	Rarity: string,
 }
 
--- One built enclosure. Plots are keyed "1"-"4" (string keys save safely in a DataStore).
+-- One built enclosure. Plots are keyed "1"-"24" (string keys save safely in a DataStore);
+-- see ZooAreas for which plots are in which land area.
 export type Plot = {
 	Pen: string, -- PenCatalog id
 	Animals: { string }, -- animal ids living in it, max Config.MaxAnimalsPerPen
@@ -31,6 +33,7 @@ export type Data = {
 	MetKeeper: boolean, -- heard the zookeeper's welcome
 	TicketOffice: boolean, -- bought the ticket office, so visitors come
 	Luck: { [string]: number }, -- gacha luck level per zone, e.g. Luck["01_Garden"] = 2
+	Areas: { string }, -- land areas bought (ZooAreas ids); the starter area is always owned
 }
 
 local PlayerData = {}
@@ -48,6 +51,7 @@ local function defaultData(): Data
 		MetKeeper = false,
 		TicketOffice = false,
 		Luck = {},
+		Areas = { "Starter" },
 	}
 end
 
@@ -88,6 +92,8 @@ local function mirror(player: Player)
 	player:SetAttribute("UnlockedZones", table.concat(data.UnlockedZones, ","))
 	player:SetAttribute("AnimalCount", #data.Animals)
 	player:SetAttribute("TutorialDone", PlayerData.TutorialDone(data))
+	player:SetAttribute("NextZone", PenCatalog.NextZone(data.Plots))
+	player:SetAttribute("Areas", table.concat(data.Areas, ","))
 	for zone, level in data.Luck do
 		player:SetAttribute("Luck_" .. zone, level)
 	end

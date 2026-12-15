@@ -30,6 +30,7 @@ export type Pen = {
 }
 
 local EnclosureSet = require(script.Parent:WaitForChild("EnclosureSet"))
+local Economy = require(script.Parent:WaitForChild("Economy"))
 
 local FENCE: Piece = { Name = "GardenFence", Offset = Vector3.new(0, 3.594, 0.156), Turn = 0 }
 local CARROTS: { Piece } = {
@@ -73,7 +74,7 @@ PenCatalog.Pens = {
 	},
 } :: { Pen }
 
--- Placeholder prices until the zone economy is tuned: Garden 10, then +40 per zone.
+-- Prices grow zone by zone (Config.ZonePrices, see Economy.EnclosureCost).
 PenCatalog.Enclosures = {} :: { string }
 for i, e in EnclosureSet do
 	local pieces: { Piece } = { { Name = e.Fence.Name, Offset = e.Fence.Offset, Turn = 0 } }
@@ -94,7 +95,7 @@ for i, e in EnclosureSet do
 		Blurb = ("A %s floor with a fence all the way round. Decorate it your way!"):format(e.ZoneName),
 		Zone = e.Zone,
 		ZoneName = e.ZoneName,
-		Cost = 10 + (i - 1) * 40,
+		Cost = Economy.EnclosureCost(e.Zone),
 		Pieces = pieces,
 		OwnFloor = true,
 		Theme = e.Key,
@@ -111,15 +112,37 @@ for _, pen in PenCatalog.Pens do
 	PenCatalog.ById[pen.Id] = pen
 end
 
--- The build menu's choices. During the tutorial only the Garden enclosure; after it, in Studio
--- with Config.Dev.AllEnclosures, every zone enclosure.
-function PenCatalog.Choices(tutorialDone: boolean): { string }
+-- The build menu's choices. During the tutorial only the Garden enclosure. After it, every
+-- zone up to nextZone: zones unlock one at a time, by building the newest one you have
+-- (nextZone = highest zone built + 1). Newest zone first. In Studio,
+-- Config.Dev.AllEnclosures offers all 20.
+function PenCatalog.Choices(tutorialDone: boolean, nextZone: number?): { string }
 	local RunService = game:GetService("RunService")
 	local Config = require(script.Parent:WaitForChild("Config"))
-	if tutorialDone and RunService:IsStudio() and Config.Dev.AllEnclosures then
-		return PenCatalog.Enclosures
+	if not tutorialDone then
+		return PenCatalog.StarterChoices
 	end
-	return PenCatalog.StarterChoices
+	local upTo = if RunService:IsStudio() and Config.Dev.AllEnclosures then math.huge else (nextZone or 1)
+	local list = {}
+	for i = #PenCatalog.Enclosures, 1, -1 do
+		local id = PenCatalog.Enclosures[i]
+		if Economy.ZoneNumber(PenCatalog.ById[id].Zone) <= upTo then
+			table.insert(list, id)
+		end
+	end
+	return list
+end
+
+-- The next zone a player can unlock: one past the highest zone among their enclosures.
+function PenCatalog.NextZone(plots: { [string]: any }): number
+	local highest = 0
+	for _, plot in plots do
+		local pen = PenCatalog.ById[plot.Pen]
+		if pen then
+			highest = math.max(highest, Economy.ZoneNumber(pen.Zone))
+		end
+	end
+	return math.min(highest + 1, #PenCatalog.Enclosures)
 end
 
 return PenCatalog

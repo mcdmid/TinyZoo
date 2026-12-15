@@ -34,6 +34,12 @@
         },
         "Upgrades": {
           "$className": "RemoteFunction"
+        },
+        "LandPrompt": {
+          "$className": "RemoteEvent"
+        },
+        "BuyLand": {
+          "$className": "RemoteFunction"
         }
       }
     },

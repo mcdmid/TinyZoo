@@ -28,10 +28,22 @@ Config.MaxAnimalsPerPen = 4
 -- extra to make them face the way they move.
 Config.ModelFacingYaw = math.pi
 
+-- Prices that grow zone by zone (see src/shared/Economy.luau and tools/economy_sim.py).
+-- Zone 1 (Garden) costs First, zone 2 costs Second, and every zone after that costs Growth
+-- times the one before. Viewing fees grow by ViewFeeGrowth per zone.
+-- Tuned with the simulator (15 Dec 2026): Garden full in ~5 min, Farm at ~20 min, Pond at
+-- ~40 min, all 20 zones after ~44 hours of play.
+Config.ZonePrices = {
+	Enclosure = { First = 10, Second = 2_500, Growth = 1.75 },
+	Spin = { First = 60, Second = 400, Growth = 1.6 },
+	ViewFeeGrowth = 1.4,
+	-- Gacha luck level n costs this many spins of that zone.
+	LuckInSpins = { 2, 5, 10, 20, 40 },
+}
+
 -- The animal gacha. Each spin picks a rarity with these weights (out of 100), then one
--- animal of that rarity from the enclosure's zone. Enclosure prices are in PenCatalog.
+-- animal of that rarity from the enclosure's zone. Spin prices are in Config.ZonePrices.
 Config.Gacha = {
-	SpinCost = 20,
 	RarityWeights = { Common = 50, Uncommon = 30, Rare = 14, Epic = 5, Legendary = 1 } :: { [string]: number },
 	SpinSeconds = 4.5, -- how long the slot machine reel spins before it lands
 }
@@ -58,7 +70,12 @@ Config.Rating = {
 }
 
 Config.Visitors = {
-	MaxVisitors = 20, -- most visitors walking round at once
+	-- Most visitors walking round at once: Base + PerEnclosure for each enclosure + PerArea for
+	-- each bought land area, up to Max (Cam: the cap grows with enclosures and land).
+	Cap = { Base = 8, PerEnclosure = 3, PerArea = 4, Max = 60 },
+	-- Each visitor walks the starter area plus up to this many other bought areas (at random),
+	-- so a big zoo doesn't make every walk round take ages.
+	ExtraAreasPerVisit = 2,
 	WalkSpeed = 6,
 	HopHeight = 0.3,
 	EntryFee = 5, -- paid at the ticket office
@@ -77,8 +94,8 @@ Config.Zookeeper = {
 -- Enclosure upgrades menu (press F at a built enclosure).
 -- Luck: each level moves gacha weight from Common to the rarer animals, for that zone only.
 -- At level 5 the odds are Common 25, Uncommon 37.5, Rare 24, Epic 10, Legendary 3.5.
+-- Prices are Config.ZonePrices.LuckInSpins (its length is the max level).
 Config.Luck = {
-	Costs = { 40, 100, 200, 400, 800 }, -- price of level 1, 2, 3...; the list length is the max level
 	ShiftPerLevel = { Common = -5, Uncommon = 1.5, Rare = 2, Epic = 1, Legendary = 0.5 } :: { [string]: number },
 }
 
@@ -101,10 +118,28 @@ Config.EconomyLog = {
 	SummarySeconds = 60,
 }
 
+-- Land the player can buy to grow the zoo (src/shared/ZooAreas.luau has the layout).
+-- Each area adds 4 enclosure plots. Prices from the simulator.
+Config.Areas = {
+	North = 60_000,
+	West = 600_000,
+	East = 6_000_000,
+	FarWest = 25_000_000,
+	FarEast = 250_000_000,
+} :: { [string]: number }
+
+-- Build mode: the bird's-eye camera when decorating an enclosure.
+Config.BuildCamera = {
+	Pitch = 52, -- degrees looking down
+	Distance = 46, -- studs from the enclosure's middle
+	MinDistance = 28,
+	MaxDistance = 80,
+}
+
 Config.Dev = {
-	CoinButtons = { 1_000, 100_000 },
-	-- Studio only: the build menu offers all 20 zone enclosures, not just the starter ones.
-	AllEnclosures = true,
+	CoinButtons = { 1_000, 100_000, 10_000_000, 1_000_000_000 },
+	-- Studio only: the build menu offers all 20 zone enclosures, not just the ones unlocked.
+	AllEnclosures = false,
 	-- Lines up every animal beside the zoo (Studio only) so you can walk round and inspect them.
 	AnimalShowcase = false,
 }

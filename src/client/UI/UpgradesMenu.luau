@@ -12,10 +12,12 @@ local Config = require(Shared:WaitForChild("Config"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local DecorKit = require(Shared:WaitForChild("DecorKit"))
 local Luck = require(Shared:WaitForChild("Luck"))
+local Economy = require(Shared:WaitForChild("Economy"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local DecorPlacer = require(script.Parent:WaitForChild("DecorPlacer"))
+local BuildCamera = require(script.Parent:WaitForChild("BuildCamera"))
 
 local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Upgrades") :: RemoteFunction
 
@@ -34,11 +36,17 @@ local function luckLevel(player: Player, zone: string): number
 	return if type(v) == "number" then v else 0
 end
 
-function UpgradesMenu.Open(plot: number, penId: string?)
+-- buildMode: opened from the Build button (or back from placing): the camera is in its
+-- bird's-eye view and the menu starts on Decorate; closing it leaves build mode.
+function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 	local player = Players.LocalPlayer
 	local pen = PenCatalog.ById[penId or ""]
 	if not pen then
 		return
+	end
+	if buildMode then
+		lastTab = "Decorate"
+		BuildCamera.Enter(plot)
 	end
 	local popup = Popup.Open("UpgradesMenu", WIDTH, HEIGHT, { Title = pen.Name, TitleColor = Theme.Sky })
 	local panel = popup.Panel
@@ -121,7 +129,7 @@ function UpgradesMenu.Open(plot: number, penId: string?)
 	Theme.Pad(scroll, 6, 10, 10, 6)
 
 	local function reopen()
-		UpgradesMenu.Open(plot, penId)
+		UpgradesMenu.Open(plot, penId, true)
 	end
 
 	local pieces = if pen.Theme then DecorKit.ForTheme(pen.Theme) else {}
@@ -206,7 +214,7 @@ function UpgradesMenu.Open(plot: number, penId: string?)
 		levelLabel.Text = ("Level %d of %d"):format(level, Luck.MaxLevel)
 		stars.Text = string.rep("★", level) .. string.rep("☆", Luck.MaxLevel - level)
 		local now = Luck.Weights(level)
-		local nextCost = Luck.NextCost(level)
+		local nextCost = Luck.NextCost(pen.Zone, level)
 		local after = if nextCost then Luck.Weights(level + 1) else nil
 		for _, rarity in Config.Rarities do
 			local text = ("%s   %s%%"):format(rarity, tostring(now[rarity]))
@@ -215,18 +223,22 @@ function UpgradesMenu.Open(plot: number, penId: string?)
 			end
 			chips[rarity].Text = text
 		end
-		buyLuck.Text = if nextCost then ("Luck up  ·  %d coins"):format(nextCost) else "Max luck!"
+		buyLuck.Text = if nextCost then ("Luck up  ·  %s coins"):format(Economy.Format(nextCost)) else "Max luck!"
 		buyLuck.BackgroundColor3 = if nextCost then Theme.ButtonGreen else Theme.ButtonCream
 	end
 	refreshLuck()
 	local luckConn = player:GetAttributeChangedSignal(Luck.Attribute(pen.Zone)):Connect(refreshLuck)
 	popup.Gui.Destroying:Connect(function()
 		luckConn:Disconnect()
+		-- Closing the menu leaves build mode, unless a piece is about to be placed.
+		if BuildCamera.IsActive() and not DecorPlacer.IsActive() then
+			BuildCamera.ExitSoon()
+		end
 	end)
 
 	local busy = false
 	buyLuck.Activated:Connect(function()
-		if busy or not Luck.NextCost(luckLevel(player, pen.Zone)) then
+		if busy or not Luck.NextCost(pen.Zone, luckLevel(player, pen.Zone)) then
 			return
 		end
 		busy = true

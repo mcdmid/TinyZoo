@@ -11,6 +11,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local Luck = require(Shared:WaitForChild("Luck"))
+local Economy = require(Shared:WaitForChild("Economy"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
 local AnimalService = require(script.Parent:WaitForChild("AnimalService"))
@@ -104,8 +105,9 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 	if not animal then
 		return false, "No animals for this zone yet."
 	end
-	if not PlayerData.SpendCoins(player, Config.Gacha.SpinCost, "GachaSpin") then
-		return false, ("You need %d coins to spin."):format(Config.Gacha.SpinCost)
+	local cost = Economy.SpinCost(pen.Zone)
+	if not PlayerData.SpendCoins(player, cost, "GachaSpin") then
+		return false, ("You need %s coins to spin."):format(Economy.Format(cost))
 	end
 
 	EconomyLog.Count(player, "Got_" .. animal.Rarity)

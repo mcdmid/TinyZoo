@@ -5,7 +5,9 @@
 -- then tap the big Place button (so a stray tap never spends coins). Round buttons along
 -- the bottom turn it, switch to pick up mode, go back to the pieces, or finish; keyboard
 -- players can also use R, X and Q. The server makes the real check (UpgradeService);
--- this is only the preview.
+-- this is only the preview. Placing is build mode: the camera snaps to a bird's-eye view of
+-- the enclosure (BuildCamera) and the character waits until you're done. The eye button
+-- (or C) turns the view round.
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -21,6 +23,7 @@ local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
+local BuildCamera = require(script.Parent:WaitForChild("BuildCamera"))
 
 local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Upgrades") :: RemoteFunction
 
@@ -28,7 +31,6 @@ local DecorPlacer = {}
 
 local GOOD = Color3.fromRGB(120, 230, 120)
 local BAD = Color3.fromRGB(240, 90, 90)
-local LEAVE_DISTANCE = 70 -- studs from the enclosure: walking this far away ends placing
 
 type State = {
 	Plot: number,
@@ -265,6 +267,8 @@ function DecorPlacer.Stop()
 	s.Highlight:Destroy()
 	s.Gui:Destroy()
 	ProximityPromptService.Enabled = true
+	-- Leave build mode unless the pieces menu opens straight back up.
+	BuildCamera.ExitSoon()
 end
 
 function DecorPlacer.IsActive(): boolean
@@ -320,7 +324,9 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 	local mode = round("✋", "Pick up", Theme.ButtonCream, 2)
 	local place = round("✓", "Place", Theme.Leaf, 3, 80)
 	local pieces = round("▦", "Pieces", Theme.ButtonCream, 4)
-	local done = round("✕", "Done", Theme.Peach, 5)
+	local view = round("👀", "View", Theme.Sky, 5)
+	local done = round("✕", "Done", Theme.Peach, 6)
+	caption(view, "View", "C")
 	caption(rotate, "Turn", "R")
 	caption(done, "Done", "Q")
 
@@ -366,6 +372,7 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 	}
 	state = s
 	ProximityPromptService.Enabled = false
+	BuildCamera.Enter(plot)
 	setPiece(s, if pieceName then DecorKit.Info(pieceName) else nil)
 
 	local lastPiece = pieceName
@@ -391,6 +398,9 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 		onMenu()
 	end))
 	table.insert(s.Conns, done.Activated:Connect(DecorPlacer.Stop))
+	table.insert(s.Conns, view.Activated:Connect(function()
+		BuildCamera.Turn(1)
+	end))
 	table.insert(s.Conns, place.Activated:Connect(function()
 		if s.Spot then
 			act(s)
@@ -404,6 +414,7 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 			setTitle(s)
 			caption(rotate, "Turn", "R")
 			caption(done, "Done", "Q")
+			caption(view, "View", "C")
 		end
 	end)
 	if inputConn then
@@ -432,6 +443,8 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 			toggleMode()
 		elseif input.KeyCode == Enum.KeyCode.Q then
 			DecorPlacer.Stop()
+		elseif input.KeyCode == Enum.KeyCode.C then
+			BuildCamera.Turn(1)
 		end
 	end))
 	table.insert(s.Conns, UserInputService.InputChanged:Connect(function(input)
@@ -444,9 +457,7 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 		if state ~= s then
 			return
 		end
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not root or (root.Position - ZooPlots.Centres[plot]).Magnitude > LEAVE_DISTANCE then
+		if not player.Character then
 			DecorPlacer.Stop()
 			return
 		end

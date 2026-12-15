@@ -18,6 +18,12 @@ local MAP_ORIGIN = CFrame.new(0, 0, 0)
 
 -- The lawn tiles on each plot, so a hand-built pen (which has its own floor) can hide them.
 local plotGround: { [number]: { BasePart } } = {}
+local groundHome: { [BasePart]: Instance } = {} -- where each plot lawn tile lives when shown
+local edgeBlocks: { [string]: BasePart } = {} -- the map's grass edge blocks by cell, for paths into new land
+
+local function cellKey(x: number, z: number): string
+	return ("%d,%d"):format(math.floor(x + 0.5), math.floor(z + 0.5))
+end
 local mapModel: Model? = nil
 
 local function makeFloor(parent: Instance)
@@ -95,6 +101,10 @@ function MapBuilder.Start()
 				local list = plotGround[plot] or {}
 				plotGround[plot] = list
 				table.insert(list, part)
+				groundHome[part] = map
+			end
+			if name == "Block_Grass" then
+				edgeBlocks[cellKey(position.X, position.Z)] = part
 			end
 		end
 	end
@@ -109,7 +119,24 @@ end
 -- Shows or hides a plot's lawn tiles (hidden under a hand-built pen, which has its own floor).
 function MapBuilder.SetPlotGround(plot: number, visible: boolean)
 	for _, tile in plotGround[plot] or {} do
-		tile.Parent = if visible then mapModel else nil
+		tile.Parent = if visible then groundHome[tile] or mapModel else nil
+	end
+end
+
+-- LandService: the lawn tiles it laid on a plot in newly bought land.
+function MapBuilder.RegisterPlotGround(plot: number, tiles: { BasePart })
+	plotGround[plot] = tiles
+	for _, tile in tiles do
+		groundHome[tile] = tile.Parent :: Instance
+	end
+end
+
+-- Hides (open) or shows the starter map's grass edge block at a cell, so a path can run
+-- through into land the player has bought.
+function MapBuilder.SetEdgeOpen(position: Vector3, open: boolean)
+	local block = edgeBlocks[cellKey(position.X, position.Z)]
+	if block then
+		block.Parent = if open then nil else mapModel
 	end
 end
 

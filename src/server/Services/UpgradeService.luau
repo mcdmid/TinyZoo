@@ -12,6 +12,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local DecorKit = require(Shared:WaitForChild("DecorKit"))
 local Luck = require(Shared:WaitForChild("Luck"))
+local Economy = require(Shared:WaitForChild("Economy"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
 local PlotService = require(script.Parent:WaitForChild("PlotService"))
@@ -31,12 +32,12 @@ end
 
 local function buyLuck(player: Player, data: PlayerData.Data, pen: PenCatalog.Pen): (boolean, any)
 	local level = data.Luck[pen.Zone] or 0
-	local cost = Luck.NextCost(level)
+	local cost = Luck.NextCost(pen.Zone, level)
 	if not cost then
 		return false, "Luck is already at its best for this zone!"
 	end
 	if not PlayerData.SpendCoins(player, cost, "Luck") then
-		return false, ("You need %d coins for the next luck level."):format(cost)
+		return false, ("You need %s coins for the next luck level."):format(Economy.Format(cost))
 	end
 	data.Luck[pen.Zone] = level + 1
 	EconomyLog.Milestone(player, ("Luck_%s_%d"):format(pen.Zone, level + 1))

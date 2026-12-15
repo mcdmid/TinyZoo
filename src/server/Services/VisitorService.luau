@@ -3,7 +3,8 @@
 -- office, stroll round the plots (stopping at each enclosure with animals and paying a viewing
 -- fee for every animal in it, more for rarer ones), then head home. The zoo's owner gets the
 -- coins. Visitors only come once the ticket office is built, and the zoo rating is how many
--- arrive each minute (see ZooRating).
+-- arrive each minute (see ZooRating). In a zoo with bought land, each visitor walks the
+-- starter area plus a few of the other areas, picked at random (Config.Visitors.ExtraAreasPerVisit).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,6 +22,10 @@ local ZooRating = require(Services:WaitForChild("ZooRating"))
 local CoinPop = require(Services:WaitForChild("CoinPop"))
 local EconomyLog = require(Services:WaitForChild("EconomyLog"))
 local Landmarks = require(Shared:WaitForChild("Landmarks"))
+local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
+local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
+local Economy = require(Shared:WaitForChild("Economy"))
+local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 
 local VisitorService = {}
 
@@ -31,7 +36,7 @@ type Stop = { Pos: Vector3, Plot: number? }
 local visitors: { Visitor } = {}
 local rng = Random.new()
 local folder: Folder
-local tour: { Stop } = {}
+local tours: { [string]: { Stop } } = {} -- by the areas walked, e.g. "North,Starter"
 
 local function payOwner(amount: number, from: BasePart, reason: string)
 	local owner = PlotService.GetOwner()
@@ -42,19 +47,21 @@ local function payOwner(amount: number, from: BasePart, reason: string)
 	CoinPop.Show(from, amount)
 end
 
--- The tour (VisitorTour then VisitorOut), with a viewing stop added on the path at the point
--- nearest to each plot.
-local function buildTour(): { Stop }
-	local points = {}
-	for _, list in { MapLayout.VisitorTour, MapLayout.VisitorOut } do
-		for _, p in list do
-			table.insert(points, p)
+-- The walk round some areas (ZooAreas.Tour), with a viewing stop added on the path at the
+-- point nearest to each of their plots.
+local function buildTour(areas: { [string]: boolean }): { Stop }
+	local points = ZooAreas.Tour(areas)
+	-- Plots along this walk: those in the areas walked through.
+	local plots = {}
+	for plot, area in ZooPlots.Area do
+		if areas[area] then
+			table.insert(plots, plot)
 		end
 	end
 	-- For each plot, the nearest point on the path to the middle of its path-side edge.
 	type Extra = { T: number, Stop: Stop }
 	local extra: { [number]: { Extra } } = {}
-	for plot in MapLayout.Plots do
+	for _, plot in plots do
 		local edge = Landmarks.PlotEdge(plot)
 		local bestDist, bestSeg, bestT, bestPos = math.huge, 1, 0, points[1]
 		for i = 1, #points - 1 do
@@ -85,6 +92,31 @@ local function buildTour(): { Stop }
 		end
 	end
 	return result
+end
+
+-- A walk for a new visitor: the starter area and up to ExtraAreasPerVisit other bought areas.
+local function pickTour(data: PlayerData.Data): { Stop }
+	local others = {}
+	for _, id in data.Areas do
+		if id ~= "Starter" and ZooAreas.ById[id] then
+			table.insert(others, id)
+		end
+	end
+	local set: { [string]: boolean } = { Starter = true }
+	local ids: { string } = { "Starter" }
+	for _ = 1, math.min(Config.Visitors.ExtraAreasPerVisit, #others) do
+		local id = table.remove(others, rng:NextInteger(1, #others)) :: string
+		set[id] = true
+		table.insert(ids, id)
+	end
+	table.sort(ids)
+	local key = table.concat(ids, ",")
+	local tour = tours[key]
+	if not tour then
+		tour = buildTour(set)
+		tours[key] = tour
+	end
+	return tour
 end
 
 local function setCFrame(v: Visitor, hop: number)
@@ -149,16 +181,19 @@ local function watchPlot(v: Visitor, plot: number)
 	if #animals == 0 then
 		return
 	end
-	local centre = (MapLayout.Plots[plot].Min + MapLayout.Plots[plot].Max) / 2
+	local centre = ZooPlots.Centres[plot]
 	faceAndWait(v, Vector3.new(centre.X, v.Pos.Y, centre.Z), Config.Visitors.LookSeconds)
+	local saved = PlotService.GetPlot(plot)
+	local pen = if saved then PenCatalog.ById[saved.Pen] else nil
+	local zone = if pen then pen.Zone else "01_Garden"
 	local fee = 0
 	for _, animal in AnimalService.GetPenAnimals(plot) do
-		fee += Config.Visitors.ViewFeeByRarity[animal.Rarity] or 0
+		fee += Economy.ViewFee(animal.Rarity, zone)
 	end
 	payOwner(fee, v.Part, "ViewFee")
 end
 
-local function runVisitor(v: Visitor)
+local function runVisitor(v: Visitor, tour: { Stop })
 	-- In: car park to the ticket window, then pay the entrance fee.
 	for _, p in MapLayout.VisitorIn do
 		walkTo(v, p)
@@ -175,7 +210,7 @@ local function runVisitor(v: Visitor)
 	end
 end
 
-local function spawnVisitor(template: BasePart)
+local function spawnVisitor(template: BasePart, tour: { Stop })
 	local part = template:Clone()
 	part.Anchored = true
 	part.CanCollide = false
@@ -191,7 +226,7 @@ local function spawnVisitor(template: BasePart)
 	end
 	EconomyLog.SetVisitorsNow(#visitors)
 	task.spawn(function()
-		local ok, err = pcall(runVisitor, v)
+		local ok, err = pcall(runVisitor, v, tour)
 		if not ok then
 			warn("[VisitorService] " .. tostring(err))
 		end
@@ -213,7 +248,7 @@ function VisitorService.Start()
 	folder.Name = "Visitors"
 	folder.Parent = Workspace
 
-	tour = buildTour()
+	-- The tours are rebuilt when land is bought (a new set of areas makes a new key).
 
 	-- Each tick adds rating/60 visitors' worth to a running total; a visitor arrives each time
 	-- it reaches 1. Nobody comes until the ticket office is built.
@@ -229,7 +264,11 @@ function VisitorService.Start()
 				continue
 			end
 			due = math.min(due + ZooRating.Compute(data) / 60 * TICK, 2)
-			if due < 1 or #visitors >= Config.Visitors.MaxVisitors then
+			local enclosures = 0
+			for _ in data.Plots do
+				enclosures += 1
+			end
+			if due < 1 or #visitors >= Economy.VisitorCap(enclosures, #data.Areas) then
 				continue
 			end
 			-- Only start a new visitor when the car park entrance is clear.
@@ -242,7 +281,7 @@ function VisitorService.Start()
 			end
 			if clear then
 				due -= 1
-				spawnVisitor(template :: BasePart)
+				spawnVisitor(template :: BasePart, pickTour(data))
 			end
 		end
 	end)

@@ -1,0 +1,93 @@
+--!strict
+-- The round Build button on the right edge of the screen (clear of the phone's thumbstick
+-- and jump button). It enters build mode at your nearest enclosure: the camera swoops to a
+-- bird's-eye view and the decor pieces open. Shown once you own an enclosure, hidden while
+-- building or while a menu is open.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Theme = require(script.Parent:WaitForChild("Theme"))
+local Popup = require(script.Parent:WaitForChild("Popup"))
+local BuildCamera = require(script.Parent:WaitForChild("BuildCamera"))
+local UpgradesMenu = require(script.Parent:WaitForChild("UpgradesMenu"))
+
+local BuildButton = {}
+
+-- Built enclosures in the zoo: plot number -> its model.
+local function builtPlots(): { [number]: Model }
+	local list = {}
+	local root = Workspace:FindFirstChild("ZooPlots")
+	if not root then
+		return list
+	end
+	for _, model in root:GetChildren() do
+		local n = tonumber(string.match(model.Name, "^Plot(%d+)$") or "")
+		if n and model:IsA("Model") and type(model:GetAttribute("Pen")) == "string" then
+			list[n] = model
+		end
+	end
+	return list
+end
+
+function BuildButton.Start()
+	local player = Players.LocalPlayer
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "BuildButton"
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.DisplayOrder = 2
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	local button = Theme.IconButton(gui, "🔨", "Build", Theme.Sun, 72)
+	button.AnchorPoint = Vector2.new(1, 0.5)
+	button.Position = UDim2.new(1, -26, 0.42, 0)
+	button.Visible = false
+
+	button.Activated:Connect(function()
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local best: number?, bestPen: string?, bestDist = nil, nil, math.huge
+		for n, model in builtPlots() do
+			local d = if root then (model:GetPivot().Position - root.Position).Magnitude else 0
+			if d < bestDist then
+				best, bestPen, bestDist = n, model:GetAttribute("Pen") :: string, d
+			end
+		end
+		if not best then
+			Popup.Toast("Build an enclosure first: walk up to an empty plot's sign.")
+			return
+		end
+		UpgradesMenu.Open(best, bestPen, true)
+	end)
+
+	-- Show it only for the zoo's owner, once there's something to decorate, and never on
+	-- top of build mode or a menu.
+	local elapsed = 0
+	RunService.Heartbeat:Connect(function(dt)
+		elapsed += dt
+		if elapsed < 0.25 then
+			return
+		end
+		elapsed = 0
+		local root = Workspace:FindFirstChild("ZooPlots")
+		local isOwner = root ~= nil and root:GetAttribute("OwnerId") == player.UserId
+		local menuOpen = false
+		local playerGui = player:FindFirstChildOfClass("PlayerGui")
+		if playerGui then
+			for _, name in { "UpgradesMenu", "GachaMenu", "BuildMenu", "LandMenu", "DecorPlacer" } do
+				if playerGui:FindFirstChild(name) then
+					menuOpen = true
+				end
+			end
+			local dialogue = playerGui:FindFirstChild("Dialogue")
+			if dialogue and dialogue:IsA("ScreenGui") and dialogue.Enabled then
+				menuOpen = true
+			end
+		end
+		button.Visible = isOwner and not BuildCamera.IsActive() and not menuOpen and next(builtPlots()) ~= nil
+	end)
+end
+
+return BuildButton

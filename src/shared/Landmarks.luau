@@ -2,6 +2,7 @@
 -- Places on the starter map that the intro, the guidance trail and the visitors use.
 
 local MapLayout = require(script.Parent:WaitForChild("MapLayout"))
+local ZooAreas = require(script.Parent:WaitForChild("ZooAreas"))
 
 local Landmarks = {}
 
@@ -28,16 +29,14 @@ Landmarks.TicketWindow = MapLayout.VisitorIn[#MapLayout.VisitorIn]
 
 -- The middle of a plot's edge on the visitors' path side, at ground level.
 function Landmarks.PlotEdge(plot: number): Vector3
-	local info = MapLayout.Plots[plot]
-	local x = if info.PathSide == "E" then info.Max.X else info.Min.X
-	return Vector3.new(x, ground, (info.Min.Z + info.Max.Z) / 2)
+	local info = ZooAreas.Plots[plot]
+	return info.Centre + ZooAreas.PathDirection(info.Turn) * (ZooAreas.PlotSize / 2)
 end
 
 -- A spot on the path just outside a plot, for the guidance trail to lead to.
 function Landmarks.PlotFront(plot: number): Vector3
-	local info = MapLayout.Plots[plot]
-	local out = if info.PathSide == "E" then 3 else -3
-	return Landmarks.PlotEdge(plot) + Vector3.new(out, 0, 0)
+	local info = ZooAreas.Plots[plot]
+	return Landmarks.PlotEdge(plot) + ZooAreas.PathDirection(info.Turn) * 3
 end
 
 return Landmarks

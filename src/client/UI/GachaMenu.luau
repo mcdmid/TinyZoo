@@ -14,6 +14,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local Luck = require(Shared:WaitForChild("Luck"))
+local Economy = require(Shared:WaitForChild("Economy"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
@@ -191,7 +192,8 @@ function GachaMenu.Open(plot: number, penId: string?)
 		chip.LayoutOrder = i
 	end
 
-	local spinText = ("Spin!  ·  %d coins"):format(Config.Gacha.SpinCost)
+	local spinCost = Economy.SpinCost(pen.Zone)
+	local spinText = ("Spin!  ·  %s coins"):format(Economy.Format(spinCost))
 	local spin = Theme.Button(panel, spinText, Theme.ButtonGreen, UDim2.fromOffset(330, 66), UDim2.new(0, 30, 1, -88))
 	local close = Theme.Button(panel, "Not now", Theme.ButtonCream, UDim2.fromOffset(210, 66), UDim2.new(1, -240, 1, -88))
 
@@ -327,8 +329,8 @@ function GachaMenu.Open(plot: number, penId: string?)
 	spin.Activated:Connect(function()
 		if state == "Ready" then
 			local coins = player:GetAttribute("Coins")
-			if type(coins) == "number" and coins < Config.Gacha.SpinCost then
-				Popup.Toast(("You need %d coins to spin. Visitors pay you as they look round!"):format(Config.Gacha.SpinCost))
+			if type(coins) == "number" and coins < spinCost then
+				Popup.Toast(("You need %s coins to spin. Visitors pay you as they look round!"):format(Economy.Format(spinCost)))
 				return
 			end
 			task.spawn(startSpin)

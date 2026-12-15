@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
+local Economy = require(Shared:WaitForChild("Economy"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
@@ -22,7 +23,9 @@ local TOP = 62 -- room for the subtitle under the title tag
 
 -- onBuilt runs after the server has built the enclosure.
 function BuildMenu.Open(plot: number, onBuilt: (penId: string) -> ())
-	local choices = PenCatalog.Choices(Players.LocalPlayer:GetAttribute("TutorialDone") == true)
+	local player = Players.LocalPlayer
+	local nextZone = player:GetAttribute("NextZone")
+	local choices = PenCatalog.Choices(player:GetAttribute("TutorialDone") == true, if type(nextZone) == "number" then nextZone else 1)
 	local shown = math.clamp(#choices, 1, MAX_SHOWN)
 	local scrolls = #choices > MAX_SHOWN
 	local width = math.max(460, shown * CARD_W + (shown + 1) * GAP + (if scrolls then CARD_W * 0.35 else 0))
@@ -70,7 +73,7 @@ function BuildMenu.Open(plot: number, onBuilt: (penId: string) -> ())
 		Theme.MaxText(name, 26)
 		Theme.Body(card, pen.Blurb, 15, UDim2.new(1, -24, 0, 50), UDim2.fromOffset(12, 190)).TextYAlignment = Enum.TextYAlignment.Top
 
-		local label = if pen.Cost == 0 then "Build  ·  free" else ("Build  ·  %d coins"):format(pen.Cost)
+		local label = if pen.Cost == 0 then "Build  ·  free" else ("Build  ·  %s coins"):format(Economy.Format(pen.Cost))
 		local buy = Theme.Button(card, label, Theme.ButtonGreen, UDim2.new(1, -24, 0, 60), UDim2.new(0, 12, 1, -70))
 		buy.Activated:Connect(function()
 			if busy then

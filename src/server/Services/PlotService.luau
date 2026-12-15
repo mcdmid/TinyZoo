@@ -1,5 +1,7 @@
 --!strict
--- The four enclosure plots. Empty plots show a "+" marker and a prompt to build; the player
+-- The enclosure plots (4 in the starter area, 4 more in each land area bought; see ZooAreas).
+-- Each plot has a little wooden sign on its path side, and its prompts are on that sign.
+-- Empty plots show a "+" marker and a prompt to build; the player
 -- picks one of PenCatalog.Choices(), pays for it, and it pops in. A built plot with room
 -- offers the animal gacha (GachaService), and every built plot offers the Enclosure upgrades
 -- menu (UpgradeService): gacha luck, and decor pieces the player places themselves.
@@ -16,6 +18,8 @@ local Config = require(Shared:WaitForChild("Config"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local DecorKit = require(Shared:WaitForChild("DecorKit"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
+local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
+local WoodSign = require(script.Parent:WaitForChild("WoodSign"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local AnimalService = require(script.Parent:WaitForChild("AnimalService"))
@@ -42,6 +46,8 @@ local upgradePrompts: { [number]: ProximityPrompt } = {}
 local baseBoxes: { [number]: { AnimalService.Box } } = {} -- solid parts of the enclosure itself
 local floorTiles: { [number]: { [number]: BasePart } } = {} -- per plot, per cell (x * 5 + z), for pools
 local busy: { [Player]: boolean } = {}
+local signs: { [number]: Model } = {}
+local beforeRender: (() -> ())? = nil -- LandService lays the bought land before plots are built
 
 local function key(plot: number): string
 	return tostring(plot)
@@ -64,6 +70,16 @@ function PlotService.Notify(player: Player, text: string)
 	notice:FireClient(player, text)
 end
 
+-- Is the plot's land bought? (The starter area always is.)
+function PlotService.IsOpen(plot: number): boolean
+	local area = ZooPlots.Area[plot]
+	if area == "Starter" then
+		return true
+	end
+	local data = if owner then PlayerData.Get(owner) else nil
+	return data ~= nil and table.find(data.Areas, area) ~= nil
+end
+
 -- Shows the right prompt text for a plot: build, add an animal, or nothing when full.
 function PlotService.UpdatePrompt(plot: number)
 	local prompt = prompts[plot]
@@ -71,14 +87,21 @@ function PlotService.UpdatePrompt(plot: number)
 		return
 	end
 	local saved = PlotService.GetPlot(plot)
+	local sign = signs[plot]
 	if not saved then
 		prompt.ObjectText = "Empty plot"
 		prompt.ActionText = "Build an enclosure"
 		prompt.Enabled = true
+		if sign then
+			WoodSign.SetText(sign, "Empty plot", "Build here!")
+		end
 		return
 	end
 	local pen = PenCatalog.ById[saved.Pen]
 	local count = AnimalService.Count(plot)
+	if sign then
+		WoodSign.SetText(sign, if pen then pen.ZoneName else "Enclosure", ("%d of %d animals"):format(count, Config.MaxAnimalsPerPen))
+	end
 	local upgrades = upgradePrompts[plot]
 	if upgrades then
 		upgrades.ObjectText = if pen then pen.Name else "Enclosure"
@@ -292,8 +315,15 @@ local function renderPlot(plot: number, pop: boolean)
 	if old then
 		old:Destroy()
 	end
+	plotModels[plot] = nil
+	prompts[plot] = nil
+	upgradePrompts[plot] = nil
+	signs[plot] = nil
 	AnimalService.ClearPen(plot)
 	floorTiles[plot] = {}
+	if not PlotService.IsOpen(plot) then
+		return -- still a field (LandService)
+	end
 
 	local centre = ZooPlots.Centres[plot]
 	local model = Instance.new("Model")
@@ -302,15 +332,16 @@ local function renderPlot(plot: number, pop: boolean)
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model.WorldPivot = CFrame.new(centre)
 
-	local anchor = Instance.new("Part")
-	anchor.Name = "PromptAnchor"
-	anchor.Anchored = true
-	anchor.CanCollide = false
-	anchor.CanQuery = false
-	anchor.Transparency = 1
-	anchor.Size = Vector3.new(1, 1, 1)
-	anchor.CFrame = CFrame.new(centre + Vector3.new(0, 3, 0))
-	anchor.Parent = model
+	-- The plot's sign, on the path a block in from the corner, facing the path. Its prompts
+	-- are on the board: walk up to the sign to add an animal or open the upgrades.
+	local turn = ZooPlots.Turns[plot]
+	local out = ZooAreas.PathDirection(turn)
+	local along = ZooAreas.PathDirection(turn + 1)
+	local signAt = centre + out * (ZooPlots.Size / 2 + 1.75) - along * 7.5
+	local sign, anchor = WoodSign.Build(signAt, out, "Empty plot", "Build here!")
+	sign.Name = "PlotSign"
+	sign.Parent = model
+	signs[plot] = sign
 
 	-- Invisible walls along the plot's white edge line, so players can't walk or jump in.
 	local half = ZooPlots.Size / 2
@@ -328,7 +359,7 @@ local function renderPlot(plot: number, pop: boolean)
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.MaxActivationDistance = 18
+	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
 	prompt.HoldDuration = 0
 	prompt.Parent = anchor
@@ -343,7 +374,7 @@ local function renderPlot(plot: number, pop: boolean)
 	upgrades.ActionText = "Upgrades"
 	upgrades.KeyboardKeyCode = Enum.KeyCode.F
 	upgrades.GamepadKeyCode = Enum.KeyCode.ButtonY
-	upgrades.MaxActivationDistance = 18
+	upgrades.MaxActivationDistance = 12
 	upgrades.RequiresLineOfSight = false
 	upgrades.HoldDuration = 0
 	upgrades.Enabled = false
@@ -383,6 +414,7 @@ local function renderPlot(plot: number, pop: boolean)
 			end
 			model:SetAttribute("PopAt", startAt)
 		end
+		model:SetAttribute("Pen", saved.Pen) -- the Build button reads this
 		AnimalService.SetPen(plot, centre, ZooPlots.Size, boxes)
 		baseBoxes[plot] = boxes
 		model.Parent = root
@@ -402,8 +434,27 @@ local function renderPlot(plot: number, pop: boolean)
 end
 
 local function renderAll()
+	root:SetAttribute("OwnerId", if owner then owner.UserId else 0) -- the client's Build button reads this
+	if beforeRender then
+		beforeRender()
+	end
 	for plot in ZooPlots.Centres do
 		renderPlot(plot, false)
+	end
+end
+
+-- LandService: lay out the bought land before plots are (re)built.
+function PlotService.SetBeforeRender(fn: () -> ())
+	beforeRender = fn
+end
+
+-- Builds the plots of a newly bought area (empty, with their signs).
+function PlotService.RenderArea(areaId: string)
+	local area = ZooAreas.ById[areaId]
+	if area then
+		for _, plot in area.Plots do
+			renderPlot(plot, false)
+		end
 	end
 end
 
@@ -425,11 +476,11 @@ local function onBuildPen(player: Player, plot: unknown, penId: unknown): (boole
 	if player ~= owner then
 		return false, "Only the zoo's owner can build here."
 	end
-	if type(plot) ~= "number" or ZooPlots.Centres[plot] == nil or type(penId) ~= "string" then
+	if type(plot) ~= "number" or ZooPlots.Centres[plot] == nil or type(penId) ~= "string" or not PlotService.IsOpen(plot) then
 		return false, "Something went wrong."
 	end
 	local current = PlayerData.Get(player)
-	if not table.find(PenCatalog.Choices(current ~= nil and PlayerData.TutorialDone(current)), penId) then
+	if not table.find(PenCatalog.Choices(current ~= nil and PlayerData.TutorialDone(current), if current then PenCatalog.NextZone(current.Plots) else 1), penId) then
 		return false, "That enclosure isn't available yet."
 	end
 	local data = PlayerData.Get(player)
