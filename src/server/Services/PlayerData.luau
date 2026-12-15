@@ -40,6 +40,7 @@ export type Data = {
 	Amenities: { { K: string, X: number, Z: number, T: number } }, -- toilets, snack stalls... (see Amenities)
 	BoostDay: string, -- UTC date ("2026-12-15") the daily boost was last used
 	Boost: { Plot: number, Until: number }?, -- the running boost (Until is os.time())
+	Settings: { Music: boolean }, -- the player's Settings menu choices
 }
 
 local PlayerData = {}
@@ -63,6 +64,7 @@ local function defaultData(): Data
 		Amenities = {},
 		BoostDay = "",
 		Boost = nil,
+		Settings = { Music = true },
 	}
 end
 
@@ -107,6 +109,7 @@ local function mirror(player: Player)
 	player:SetAttribute("Areas", table.concat(data.Areas, ","))
 	player:SetAttribute("AutoSell", table.concat(data.AutoSell, ","))
 	player:SetAttribute("BoostDay", data.BoostDay)
+	player:SetAttribute("MusicOn", data.Settings.Music ~= false)
 	player:SetAttribute("BoostPlot", if data.Boost then data.Boost.Plot else nil)
 	player:SetAttribute("BoostUntil", if data.Boost then data.Boost.Until else nil)
 	for zone, level in data.Luck do
@@ -219,6 +222,15 @@ function PlayerData.Refresh(player: Player)
 end
 
 function PlayerData.Start()
+	-- Settings menu choices (only known keys, only booleans).
+	local settingsRemote = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("Settings") :: RemoteEvent
+	settingsRemote.OnServerEvent:Connect(function(player: Player, key: unknown, value: unknown)
+		local data = cache[player]
+		if data and key == "Music" and type(value) == "boolean" then
+			data.Settings.Music = value
+			mirror(player)
+		end
+	end)
 	local ok, result = pcall(function()
 		return DataStoreService:GetDataStore(Config.DataStoreName)
 	end)

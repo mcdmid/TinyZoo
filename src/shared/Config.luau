@@ -170,6 +170,20 @@ Config.Boost = {
 	Minutes = 10,
 }
 
+-- Background music (client/World/Music.luau). Cam's royalty-free pack: upload each track in
+-- Creator Hub (Creations > Audio) and put its id here, e.g. "rbxassetid://123456789".
+-- Daytime and night each have a playlist; tracks play in a shuffled loop and crossfade when
+-- day turns to night. Empty lists mean no music. Players can turn music off in Settings.
+Config.Music = {
+	Volume = 0.35,
+	FadeSeconds = 4,
+	GapSeconds = 6, -- quiet between tracks
+	Day = {} :: { string },
+	Night = {} :: { string },
+	-- Credit line for the game description (required by the music licence).
+	Credit = "",
+}
+
 -- Day and night (client/World/DayNight.luau). Daytime (6:00-18:00) lasts DayMinutes of real
 -- time and dusk-night-dawn NightMinutes. Everyone in a server sees the same time.
 Config.DayNight = {

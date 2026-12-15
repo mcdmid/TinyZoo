@@ -97,6 +97,16 @@ local function effect<T>(className: string, name: string): T
 	return (made :: any) :: T
 end
 
+-- The hour of the day right now (0-24), the same on every device.
+function DayNight.Hour(): number
+	return hourAt(Workspace:GetServerTimeNow())
+end
+
+function DayNight.IsNight(): boolean
+	local hour = DayNight.Hour()
+	return hour >= 19.5 or hour < 5.5
+end
+
 function DayNight.Start()
 	-- Soft, even light: gentle shadows, no shiny highlights, a little warmth everywhere.
 	Lighting.EnvironmentDiffuseScale = 0.4

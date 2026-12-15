@@ -41,6 +41,9 @@
         "Amenities": {
           "$className": "RemoteFunction"
         },
+        "Settings": {
+          "$className": "RemoteEvent"
+        },
         "Upgrades": {
           "$className": "RemoteFunction"
         },
