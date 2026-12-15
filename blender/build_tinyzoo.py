@@ -315,6 +315,8 @@ def starter_map(L):
         'garden': (x, y, 5 * N),
         'visitor_in': visitor_in, 'visitor_tour': visitor_tour, 'visitor_out': visitor_out,
         'view_spots': view_spots,
+        # every 5x5 plot and the side its visitors' path is on ('E' = +X, 'W' = -X); plot 1 is the Garden
+        'plots': [(px * N, py * N, 5 * N, 'E' if px < MAP_W // 2 else 'W') for (px, py) in PLOTS],
     }
 
 
@@ -353,6 +355,14 @@ def write_layout(L, info, path):
     lines.append('MapLayout.GardenPen = { Min = Vector3.new(%s, 0, %s), Max = Vector3.new(%s, 0, %s) }' % (
         fmt((gx - cx) * RX.VOXEL_STUDS), fmt(-(gy + gs - cy) * RX.VOXEL_STUDS),
         fmt((gx + gs - cx) * RX.VOXEL_STUDS), fmt(-(gy - cy) * RX.VOXEL_STUDS)))
+    lines.append('-- Every 5x5 plot (plot 1 = Garden). PathSide is the side the visitors\' path runs along:')
+    lines.append('-- "E" = +X, "W" = -X. Pen designs are built with the path on the east (+X) side.')
+    lines.append('MapLayout.Plots = {')
+    for (px, py, ps, side) in info['plots']:
+        lines.append('\t{ Min = Vector3.new(%s, 0, %s), Max = Vector3.new(%s, 0, %s), PathSide = "%s" },' % (
+            fmt((px - cx) * RX.VOXEL_STUDS), fmt(-(py + ps - cy) * RX.VOXEL_STUDS),
+            fmt((px + ps - cx) * RX.VOXEL_STUDS), fmt(-(py - cy) * RX.VOXEL_STUDS), side))
+    lines.append('}')
     def pts(name, seq):
         lines.append('MapLayout.%s = {' % name)
         for (px, py) in seq:

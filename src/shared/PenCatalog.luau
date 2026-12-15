@@ -3,8 +3,13 @@
 -- To add a new enclosure: import its pieces into ReplicatedStorage > Assets > Pens, add an
 -- entry below, and put its Id in StarterChoices (or a later zone's list).
 --
--- Offset is from the centre of the plot at ground level, in studs (+X east, -Z towards the
--- back of the zoo). Turn is quarter turns. Solid pieces are walked around by the animals.
+-- Two ways to describe an enclosure:
+-- * Design: the name of a pen you built by hand with the pen kit and saved with SavePen.lua
+--   (ReplicatedStorage > Assets > PenDesigns > <name>). Used whenever that design exists.
+-- * Pieces: the fallback, a list of model pieces. Offset is from the centre of the plot at
+--   ground level, in studs, for a plot whose visitors' path is on the east (+X) side; plots
+--   facing the other way turn it round. Turn is quarter turns. Solid pieces are walked
+--   around by the animals.
 
 export type Piece = { Name: string, Offset: Vector3, Turn: number, Solid: boolean? }
 export type Pen = {
@@ -14,6 +19,7 @@ export type Pen = {
 	Zone: string, -- AnimalCatalog zone whose gacha this enclosure uses
 	ZoneName: string,
 	Cost: number,
+	Design: string?,
 	Pieces: { Piece },
 }
 
@@ -34,6 +40,7 @@ PenCatalog.Pens = {
 		Zone = "01_Garden",
 		ZoneName = "Garden",
 		Cost = 10,
+		Design = "GardenSimple",
 		Pieces = { FENCE, CARROTS[1], CARROTS[2], CARROTS[3] },
 	},
 	{
@@ -43,6 +50,7 @@ PenCatalog.Pens = {
 		Zone = "01_Garden",
 		ZoneName = "Garden",
 		Cost = 30,
+		Design = "Garden",
 		Pieces = {
 			FENCE,
 			{ Name = "Hutch", Offset = Vector3.new(5.625, 3.281, -5.938), Turn = 0, Solid = true },

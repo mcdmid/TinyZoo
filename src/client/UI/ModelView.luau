@@ -62,28 +62,52 @@ function ModelView.Animal(parent: GuiObject, id: string): ViewportFrame
 	return vp
 end
 
--- A whole enclosure from its PenCatalog pieces, seen from the front corner.
-function ModelView.Pen(parent: GuiObject, pieces: { PenCatalog.Piece }): ViewportFrame
-	local vp, camera = newViewport(parent)
-	for _, piece in pieces do
-		local template = ModelView.Template(piece.Name)
-		if template then
-			local part = template:Clone()
-			part.Anchored = true
-			part.CFrame = CFrame.new(piece.Offset) * CFrame.Angles(0, math.rad(90 * piece.Turn), 0)
-			part.Parent = vp
-		end
+-- A hand-built pen design (Assets > PenDesigns > name), if it has been saved.
+function ModelView.Design(name: string): Model?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local designs = assets and assets:FindFirstChild("PenDesigns")
+	local design = designs and designs:FindFirstChild(name)
+	if design and design:IsA("Model") and design:FindFirstChild("PenBase") then
+		return design
 	end
-	-- A patch of lawn so the enclosure isn't floating.
-	local lawn = Instance.new("Part")
-	lawn.Anchored = true
-	lawn.Size = Vector3.new(25, 0.5, 25)
-	lawn.CFrame = CFrame.new(0, -0.25, 0)
-	lawn.Color = Color3.fromRGB(141, 196, 98)
-	lawn.Material = Enum.Material.SmoothPlastic
-	lawn.Parent = vp
-	local target = Vector3.new(0, 2, 0)
-	camera.CFrame = CFrame.lookAt(target + Vector3.new(30, 34, 46), target)
+	return nil
+end
+
+-- A whole enclosure, seen from the front corner: its hand-built design if there is one,
+-- otherwise its PenCatalog pieces on a patch of lawn.
+function ModelView.Pen(parent: GuiObject, pen: PenCatalog.Pen): ViewportFrame
+	local vp, camera = newViewport(parent)
+	local design = if pen.Design then ModelView.Design(pen.Design) else nil
+	local ground = 0
+	if design then
+		local copy = design:Clone()
+		local base = copy:FindFirstChild("PenBase") :: BasePart
+		copy.PrimaryPart = base
+		-- Floors sit on top of the base and are a block tall, so the walking level is 5 up.
+		copy:PivotTo(CFrame.new(0, -base.Size.Y / 2, 0))
+		copy.Parent = vp
+		ground = 5
+	else
+		for _, piece in pen.Pieces do
+			local template = ModelView.Template(piece.Name)
+			if template then
+				local part = template:Clone()
+				part.Anchored = true
+				part.CFrame = CFrame.new(piece.Offset) * CFrame.Angles(0, math.rad(90 * piece.Turn), 0)
+				part.Parent = vp
+			end
+		end
+		local lawn = Instance.new("Part")
+		lawn.Anchored = true
+		lawn.Size = Vector3.new(25, 0.5, 25)
+		lawn.CFrame = CFrame.new(0, -0.25, 0)
+		lawn.Color = Color3.fromRGB(141, 196, 98)
+		lawn.Material = Enum.Material.SmoothPlastic
+		lawn.Parent = vp
+	end
+	-- From the visitors' side (+X) and a little south, looking down into the pen.
+	local target = Vector3.new(0, ground + 2, 0)
+	camera.CFrame = CFrame.lookAt(target + Vector3.new(46, 34, 30), target)
 	return vp
 end
 

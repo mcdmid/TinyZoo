@@ -50,7 +50,7 @@ function BuildMenu.Open(plot: number, onBuilt: (penId: string) -> ())
 		preview.ClipsDescendants = true
 		preview.Parent = card
 		Theme.Round(preview, 12)
-		ModelView.Pen(preview, pen.Pieces)
+		ModelView.Pen(preview, pen)
 
 		Theme.Label(card, pen.Name, UDim2.new(1, -20, 0, 30), UDim2.fromOffset(10, 176))
 		local blurb = Theme.Label(card, pen.Blurb, UDim2.new(1, -20, 0, 44), UDim2.fromOffset(10, 208))

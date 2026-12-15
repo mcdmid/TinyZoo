@@ -17,6 +17,7 @@ local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local AnimalService = require(script.Parent:WaitForChild("AnimalService"))
+local MapBuilder = require(script.Parent:WaitForChild("MapBuilder"))
 
 local PlotService = {}
 
@@ -25,7 +26,10 @@ local plotPrompt = remotes:WaitForChild("PlotPrompt") :: RemoteEvent
 local buildPen = remotes:WaitForChild("BuildPen") :: RemoteFunction
 local notice = remotes:WaitForChild("Notice") :: RemoteEvent
 
-local POP_STAGGER = 0.09 -- seconds between each piece popping in
+local POP_SPREAD = 0.7 -- seconds for the pop to ripple from the middle of the plot to its corners
+
+-- Pen kit pieces animals can walk over: floors, water and small decor (flowers, shells...).
+local WALK_OVER = { Floor = true, Water = true, Decor = true }
 
 local root: Folder
 local owner: Player? = nil
@@ -102,24 +106,75 @@ local function makeMarker(plot: number, parent: Instance)
 	return sign
 end
 
--- Solid pieces of an enclosure, as boxes on the ground for the animals to walk round.
-local function obstaclesFor(pen: PenCatalog.Pen, centre: Vector3): { AnimalService.Box }
-	local boxes = {}
-	for _, piece in pen.Pieces do
-		local template = if piece.Solid then AssetLibrary.Get(piece.Name) else nil
-		if template then
-			local p = centre + piece.Offset
-			local hx, hz = template.Size.X / 2, template.Size.Z / 2
-			if piece.Turn % 2 == 1 then
-				hx, hz = hz, hx
-			end
-			table.insert(boxes, { MinX = p.X - hx, MaxX = p.X + hx, MinZ = p.Z - hz, MaxZ = p.Z + hz })
-		end
+-- A part's footprint on the ground, as a box for the animals to walk round. Only things an
+-- animal would bump into count (not clouds or treetops overhead).
+local function footprint(part: BasePart, ground: number): AnimalService.Box?
+	local cf, size = part.CFrame, part.Size
+	local half = Vector3.new(
+		math.abs(cf.RightVector.X) * size.X + math.abs(cf.UpVector.X) * size.Y + math.abs(cf.LookVector.X) * size.Z,
+		math.abs(cf.RightVector.Y) * size.X + math.abs(cf.UpVector.Y) * size.Y + math.abs(cf.LookVector.Y) * size.Z,
+		math.abs(cf.RightVector.Z) * size.X + math.abs(cf.UpVector.Z) * size.Y + math.abs(cf.LookVector.Z) * size.Z
+	) / 2
+	local p = cf.Position
+	if p.Y - half.Y < ground + 2 and p.Y + half.Y > ground + 0.2 then
+		return { MinX = p.X - half.X, MaxX = p.X + half.X, MinZ = p.Z - half.Z, MaxZ = p.Z + half.Z }
 	end
-	return boxes
+	return nil
 end
 
--- Rebuilds one plot from the owner's save. With pop, the enclosure bounces in piece by piece.
+-- Puts a hand-built pen kit design on the plot. Returns its parts and the solid boxes.
+local function buildDesign(source: Model, plot: number, model: Model): ({ BasePart }, { AnimalService.Box })
+	local design = MapBuilder.PlaceDesign(source, plot)
+	design.Parent = model
+	local ground = ZooPlots.GroundHeight
+	local parts, boxes = {}, {}
+	for _, inst in design:GetDescendants() do
+		if inst:IsA("BasePart") then
+			table.insert(parts, inst)
+		end
+	end
+	for _, piece in design:GetChildren() do
+		local kind = piece:GetAttribute("Kind")
+		if piece:IsA("Model") and kind ~= nil and not WALK_OVER[kind] then
+			for _, part in piece:GetChildren() do
+				if part:IsA("BasePart") and part.Name ~= "Cell" then
+					local box = footprint(part, ground)
+					if box then
+						table.insert(boxes, box)
+					end
+				end
+			end
+		end
+	end
+	return parts, boxes
+end
+
+-- Puts a PenCatalog piece list on the plot, turned to face the plot's visitors' path.
+local function buildPieces(pen: PenCatalog.Pen, plot: number, model: Model): ({ BasePart }, { AnimalService.Box })
+	local centre = ZooPlots.Centres[plot]
+	local plotTurn = CFrame.Angles(0, math.rad(90 * ZooPlots.Turns[plot]), 0)
+	local parts, boxes = {}, {}
+	for _, piece in pen.Pieces do
+		local template = AssetLibrary.Get(piece.Name)
+		if template then
+			local part = template:Clone()
+			part.Anchored = true
+			part.CFrame = CFrame.new(centre) * plotTurn * CFrame.new(piece.Offset) * CFrame.Angles(0, math.rad(90 * piece.Turn), 0)
+			part.Parent = model
+			table.insert(parts, part)
+			if piece.Solid then
+				local box = footprint(part, centre.Y)
+				if box then
+					table.insert(boxes, box)
+				end
+			end
+		end
+	end
+	return parts, boxes
+end
+
+-- Rebuilds one plot from the owner's save. With pop, the enclosure bounces in, rippling
+-- out from the middle of the plot.
 local function renderPlot(plot: number, pop: boolean)
 	local old = plotModels[plot]
 	if old then
@@ -158,28 +213,31 @@ local function renderPlot(plot: number, pop: boolean)
 	local saved = PlotService.GetPlot(plot)
 	local pen = if saved then PenCatalog.ById[saved.Pen] else nil
 	if saved and pen then
-		local startAt = Workspace:GetServerTimeNow()
-		for i, piece in pen.Pieces do
-			local template = AssetLibrary.Get(piece.Name)
-			if template then
-				local part = template:Clone()
-				part.Anchored = true
-				part.CFrame = CFrame.new(centre + piece.Offset) * CFrame.Angles(0, math.rad(90 * piece.Turn), 0)
-				if pop then
-					part:SetAttribute("PopAt", startAt + (i - 1) * POP_STAGGER)
-					part:SetAttribute("PopFromGround", true)
-				end
-				part.Parent = model
-			end
+		local design = if pen.Design then MapBuilder.FindDesign(pen.Design) else nil
+		local parts, boxes
+		if design then
+			parts, boxes = buildDesign(design, plot, model)
+		else
+			parts, boxes = buildPieces(pen, plot, model)
 		end
+		-- A hand-built pen brings its own floor.
+		MapBuilder.SetPlotGround(plot, design == nil)
 		if pop then
+			local startAt = Workspace:GetServerTimeNow()
+			local reach = ZooPlots.Size / 2 * math.sqrt(2)
+			for _, part in parts do
+				local flat = Vector3.new(part.Position.X - centre.X, 0, part.Position.Z - centre.Z)
+				part:SetAttribute("PopAt", startAt + math.min(1, flat.Magnitude / reach) * POP_SPREAD)
+				part:SetAttribute("PopFromGround", true)
+			end
 			model:SetAttribute("PopAt", startAt)
 		end
-		AnimalService.SetPen(plot, centre, ZooPlots.Size, obstaclesFor(pen, centre))
+		AnimalService.SetPen(plot, centre, ZooPlots.Size, boxes)
 		for _, id in saved.Animals do
 			AnimalService.AddAnimal(plot, id, false)
 		end
 	else
+		MapBuilder.SetPlotGround(plot, true)
 		makeMarker(plot, model)
 	end
 
