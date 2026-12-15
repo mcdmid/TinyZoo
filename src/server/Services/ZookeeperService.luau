@@ -130,9 +130,12 @@ local function buildModel(): Model
 	local function attach(part: BasePart)
 		part.Anchored = false
 		part.Massless = true
-		local weld = Instance.new("WeldConstraint")
+		-- A Weld with a fixed offset (a WeldConstraint would lock in wherever the parts
+		-- happen to be when the model reaches the workspace).
+		local weld = Instance.new("Weld")
 		weld.Part0 = root
 		weld.Part1 = part
+		weld.C0 = root.CFrame:ToObjectSpace(part.CFrame)
 		weld.Parent = part
 		part.Parent = model
 	end
