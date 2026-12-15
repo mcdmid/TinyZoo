@@ -1,6 +1,7 @@
 --!strict
--- The ticket office at the zoo entrance. Until the zoo's owner buys it there's a "+" marker
--- and a sign on its spot; buying it pops the building in and opens the gates, so visitors
+-- The ticket office at the zoo entrance. Its spot stays empty until the zoo's owner has an
+-- enclosure with an animal in it (Cam: you can't buy it before then). Then a "+" marker and
+-- a sign appear on its spot; buying it pops the building in and opens the gates, so visitors
 -- start to arrive (VisitorService checks Data.TicketOffice).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,12 +20,20 @@ local ZookeeperService = require(Services:WaitForChild("ZookeeperService"))
 local TicketOfficeService = {}
 
 local current: Model? = nil
-local shown: boolean? = nil -- what's built now: true = the office, false = the "+" marker
+type State = "Hidden" | "ForSale" | "Bought"
+local shown: State? = nil -- what's built now
 
-local function isBought(): boolean
+local function state(): State
 	local owner = PlotService.GetOwner()
 	local data = if owner then PlayerData.Get(owner) else nil
-	return data ~= nil and data.TicketOffice
+	if not data then
+		return "Hidden"
+	end
+	if data.TicketOffice then
+		return "Bought"
+	end
+	-- Animals only live in enclosures, so having one means both first steps are done.
+	return if #data.Animals > 0 then "ForSale" else "Hidden"
 end
 
 local function parentFolder(): Instance
@@ -51,11 +60,16 @@ local function sign(parent: Instance, text: string)
 	gui.Parent = parent
 end
 
-local function render(bought: boolean, pop: boolean)
+local function render(now: State, pop: boolean)
 	if current then
 		current:Destroy()
+		current = nil
 	end
-	shown = bought
+	shown = now
+	if now == "Hidden" then
+		return
+	end
+	local bought = now == "Bought"
 	local ground = Vector3.new(Landmarks.TicketOffice.X, Landmarks.TicketWindow.Y, Landmarks.TicketOffice.Z)
 	local model = Instance.new("Model")
 	model.Name = "TicketOffice"
@@ -108,6 +122,9 @@ local function render(bought: boolean, pop: boolean)
 		prompt.Triggered:Connect(function(player)
 			TicketOfficeService.Buy(player)
 		end)
+		if pop then
+			model:SetAttribute("PopAt", Workspace:GetServerTimeNow())
+		end
 	end
 
 	model.Parent = parentFolder()
@@ -121,7 +138,7 @@ function TicketOfficeService.Buy(player: Player)
 		return
 	end
 	local data = PlayerData.Get(player)
-	if not data or data.TicketOffice then
+	if not data or data.TicketOffice or #data.Animals == 0 then
 		return
 	end
 	-- It's the step that starts the money coming in, so never let a new player get stuck:
@@ -136,7 +153,7 @@ function TicketOfficeService.Buy(player: Player)
 		return
 	end
 	data.TicketOffice = true
-	render(true, true)
+	render("Bought", true)
 	if chippedIn then
 		PlotService.Notify(player, Story.ChippedIn)
 	end
@@ -148,14 +165,15 @@ function TicketOfficeService.Buy(player: Player)
 end
 
 function TicketOfficeService.Start()
-	render(false, false)
-	-- Keep it matching the zoo owner's save (owner joins/leaves, Studio data reset...).
+	render(state(), false)
+	-- Keep it matching the zoo owner's save (owner joins/leaves, first animal arrives,
+	-- Studio data reset...). The "+" marker pops in when it goes on sale.
 	task.spawn(function()
 		while true do
 			task.wait(0.5)
-			local bought = isBought()
-			if bought ~= shown then
-				render(bought, false)
+			local now = state()
+			if now ~= shown then
+				render(now, shown == "Hidden" and now == "ForSale")
 			end
 		end
 	end)
