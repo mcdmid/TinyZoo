@@ -47,8 +47,9 @@ function WoodSign.Build(at: Vector3, facing: Vector3, title: string, subtitle: s
 	block(model, "BoardTop", Vector3.new(w - 0.9, 0.45, 0.5), CFrame.new(0, y + 1.17, 0), WOOD, root)
 	block(model, "BoardCrown", Vector3.new(w - 2, 0.35, 0.5), CFrame.new(0, y + 1.57, 0), WOOD, root)
 	block(model, "BoardBottom", Vector3.new(w - 0.9, 0.45, 0.5), CFrame.new(0, y - 1.17, 0), WOOD, root)
-	-- A painted face, a touch proud of the wood.
+	-- A painted face on each side, a touch proud of the wood, so it reads from both ways.
 	local face = block(model, "Face", Vector3.new(w - 0.6, 2.3, 0.12), CFrame.new(0, y + 0.05, -0.3), FACE, root)
+	local back = block(model, "BackFace", Vector3.new(w - 0.6, 2.3, 0.12), CFrame.new(0, y + 0.05, 0.3) * CFrame.Angles(0, math.pi, 0), FACE, root)
 	-- A sprig of leaves on top for charm.
 	block(model, "Leaf1", Vector3.new(0.6, 0.6, 0.6), CFrame.new(-w / 2 + 0.9, y + 1.95, 0) * CFrame.Angles(0, 0, math.rad(20)), LEAF, root)
 	block(model, "Leaf2", Vector3.new(0.45, 0.45, 0.45), CFrame.new(-w / 2 + 1.45, y + 1.85, 0.05) * CFrame.Angles(0, 0, math.rad(-15)), LEAF_DARK, root)
@@ -61,6 +62,7 @@ function WoodSign.Build(at: Vector3, facing: Vector3, title: string, subtitle: s
 	gui.LightInfluence = 0.3
 	gui.MaxDistance = 140
 	gui.Parent = face
+	-- (The back face gets a copy of the text below.)
 	local titleLabel = Instance.new("TextLabel")
 	titleLabel.Name = "Title"
 	titleLabel.BackgroundTransparency = 1
@@ -79,6 +81,8 @@ function WoodSign.Build(at: Vector3, facing: Vector3, title: string, subtitle: s
 	subLabel.TextScaled = true
 	subLabel.TextColor3 = TEXT:Lerp(FACE, 0.25)
 	subLabel.Parent = gui
+	local backGui = gui:Clone()
+	backGui.Parent = back
 	WoodSign.SetText(model, title, subtitle)
 
 	-- Prompts sit on an invisible point a bit in front of the board, at chest height.
@@ -88,17 +92,19 @@ function WoodSign.Build(at: Vector3, facing: Vector3, title: string, subtitle: s
 end
 
 function WoodSign.SetText(model: Model, title: string, subtitle: string?)
-	local face = model:FindFirstChild("Face")
-	local gui = face and face:FindFirstChild("Text")
-	if not gui then
-		return
+	for _, name in { "Face", "BackFace" } do
+		local face = model:FindFirstChild(name)
+		local gui = face and face:FindFirstChild("Text")
+		if not gui then
+			continue
+		end
+		local titleLabel = gui:FindFirstChild("Title") :: TextLabel
+		local subLabel = gui:FindFirstChild("Subtitle") :: TextLabel
+		titleLabel.Text = title
+		subLabel.Text = subtitle or ""
+		subLabel.Visible = subtitle ~= nil and subtitle ~= ""
+		titleLabel.Size = if subLabel.Visible then UDim2.fromScale(0.9, 0.5) else UDim2.fromScale(0.9, 0.86)
 	end
-	local titleLabel = gui:FindFirstChild("Title") :: TextLabel
-	local subLabel = gui:FindFirstChild("Subtitle") :: TextLabel
-	titleLabel.Text = title
-	subLabel.Text = subtitle or ""
-	subLabel.Visible = subtitle ~= nil and subtitle ~= ""
-	titleLabel.Size = if subLabel.Visible then UDim2.fromScale(0.9, 0.5) else UDim2.fromScale(0.9, 0.86)
 end
 
 return WoodSign
