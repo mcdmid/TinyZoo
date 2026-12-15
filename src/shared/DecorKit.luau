@@ -1,0 +1,232 @@
+--!strict
+-- Decor pieces players buy and place inside their enclosures (purely for looks), and the
+-- build rules both the client (green/red ghost) and the server (the real check) use.
+--
+-- Pieces are the pen kit models in ReplicatedStorage > Assets > PenKit > <Theme>: dens,
+-- climb blocks, props and little decor. An enclosure is a 5x5 grid of cells (5 studs each),
+-- in the plot's own frame (visitors' path on the +X side). A placed piece is saved as
+-- { P = piece name, X = cell column 0-4, Z = cell row 0-4, L = level in blocks, T = quarter turns }.
+-- Rules: stay inside the 5x5, only stack on full climb blocks, and nothing may poke above
+-- Config.Decor.MaxHeight blocks.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(script.Parent:WaitForChild("Config"))
+
+local DecorKit = {}
+
+local CELL = 5
+local GRID = 5
+
+export type Info = {
+	Name: string,
+	Short: string, -- display name, e.g. "Den"
+	Kind: string,
+	Theme: string,
+	Price: number,
+	W: number, -- footprint in cells along X (before turning)
+	D: number, -- footprint in cells along Z
+	H: number, -- height in blocks, rounded up
+	CellHeight: number, -- studs, height of the piece's Cell box
+	Stackable: boolean, -- other pieces can sit on top (full climb blocks)
+}
+
+export type Item = { P: string, X: number, Z: number, L: number, T: number }
+
+local infos: { [string]: Info } = {}
+local byTheme: { [string]: { Info } } = {}
+local scanned = false
+
+local KIND_ORDER: { [string]: number } = { Den = 1, Climb = 2, Prop = 3, Decor = 4 }
+
+local function words(short: string): string
+	-- "FoodBowl" -> "Food bowl", "Floor2" -> "Floor 2"
+	local out = ""
+	for i = 1, #short do
+		local c = short:sub(i, i)
+		local prev = if i > 1 then short:sub(i - 1, i - 1) else ""
+		if prev:match("%l") and c:match("%u") then
+			out ..= " " .. c:lower()
+		elseif prev:match("%a") and c:match("%d") then
+			out ..= " " .. c
+		else
+			out ..= c
+		end
+	end
+	return out
+end
+
+local function scan()
+	if scanned then
+		return
+	end
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local kit = assets and assets:FindFirstChild("PenKit")
+	if not kit then
+		return -- try again later (assets may not have replicated yet)
+	end
+	scanned = true
+	for _, model in kit:GetDescendants() do
+		if not model:IsA("Model") then
+			continue
+		end
+		local kind = model:GetAttribute("Kind")
+		local theme = model:GetAttribute("Zone")
+		local price = if type(kind) == "string" then Config.Decor.PriceByKind[kind] else nil
+		local cell = model:FindFirstChild("Cell")
+		if not (price and type(theme) == "string" and cell and cell:IsA("BasePart")) then
+			continue
+		end
+		-- Real top of the visible mesh above the cell's floor, to count height in blocks.
+		local bottom = cell.Position.Y - cell.Size.Y / 2
+		local top = bottom
+		for _, part in model:GetChildren() do
+			if part:IsA("BasePart") and part ~= cell then
+				top = math.max(top, part.Position.Y + part.Size.Y / 2)
+			end
+		end
+		local height = top - bottom
+		local short = model.Name:sub(#theme + 2)
+		local info: Info = {
+			Name = model.Name,
+			Short = words(short),
+			Kind = kind :: string,
+			Theme = theme,
+			Price = price,
+			W = math.max(1, math.round(cell.Size.X / CELL)),
+			D = math.max(1, math.round(cell.Size.Z / CELL)),
+			H = math.max(1, math.ceil((height - 0.5) / CELL)),
+			CellHeight = cell.Size.Y,
+			Stackable = kind == "Climb" and height >= CELL - 0.2,
+		}
+		infos[model.Name] = info
+		local list = byTheme[theme] or {}
+		byTheme[theme] = list
+		table.insert(list, info)
+	end
+	for _, list in byTheme do
+		table.sort(list, function(a: Info, b: Info): boolean
+			local ka, kb = KIND_ORDER[a.Kind] or 9, KIND_ORDER[b.Kind] or 9
+			if ka ~= kb then
+				return ka < kb
+			end
+			return a.Name < b.Name
+		end)
+	end
+end
+
+function DecorKit.Info(name: string): Info?
+	scan()
+	return infos[name]
+end
+
+-- Every piece a zone's enclosure can buy, dens first.
+function DecorKit.ForTheme(theme: string): { Info }
+	scan()
+	return byTheme[theme] or {}
+end
+
+-- The pen kit model for a piece.
+function DecorKit.Model(name: string): Model?
+	local info = DecorKit.Info(name)
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local kit = assets and assets:FindFirstChild("PenKit")
+	local folder = info and kit and kit:FindFirstChild(info.Theme)
+	local model = folder and folder:FindFirstChild(name)
+	return if model and model:IsA("Model") then model else nil
+end
+
+-- Footprint in cells after turning.
+function DecorKit.Footprint(info: Info, turn: number): (number, number)
+	if turn % 2 == 1 then
+		return info.D, info.W
+	end
+	return info.W, info.D
+end
+
+-- Where a placed piece's Cell box goes, relative to the plot centre at floor level (plot frame).
+function DecorKit.LocalCFrame(info: Info, x: number, z: number, level: number, turn: number): CFrame
+	local w, d = DecorKit.Footprint(info, turn)
+	local half = GRID * CELL / 2
+	local pos = Vector3.new(-half + (x + w / 2) * CELL, level * CELL + info.CellHeight / 2, -half + (z + d / 2) * CELL)
+	return CFrame.new(pos) * CFrame.Angles(0, math.rad(90 * turn), 0)
+end
+
+-- What's in each column: the top of the climb stack, and whether a non-stackable piece sits there.
+local function columns(items: { Item }): ({ [number]: number }, { [number]: boolean })
+	local top, blocked = {}, {}
+	for _, item in items do
+		local info = DecorKit.Info(item.P)
+		if not info then
+			continue
+		end
+		local w, d = DecorKit.Footprint(info, item.T)
+		for cx = item.X, item.X + w - 1 do
+			for cz = item.Z, item.Z + d - 1 do
+				local k = cx * GRID + cz
+				top[k] = math.max(top[k] or 0, item.L + info.H)
+				if not info.Stackable then
+					blocked[k] = true
+				end
+			end
+		end
+	end
+	return top, blocked
+end
+
+-- Can this piece go at cell (x, z) with this turn? Returns true and the level it lands on,
+-- or false and a friendly reason.
+function DecorKit.Check(items: { Item }, info: Info, x: number, z: number, turn: number): (boolean, number | string)
+	local w, d = DecorKit.Footprint(info, turn)
+	if x < 0 or z < 0 or x + w > GRID or z + d > GRID then
+		return false, "Keep it inside the enclosure."
+	end
+	if #items >= Config.Decor.MaxPieces then
+		return false, ("This enclosure has the most pieces it can hold (%d)."):format(Config.Decor.MaxPieces)
+	end
+	local top, blocked = columns(items)
+	local level: number? = nil
+	for cx = x, x + w - 1 do
+		for cz = z, z + d - 1 do
+			local k = cx * GRID + cz
+			if blocked[k] then
+				return false, "Something's already there."
+			end
+			local t = top[k] or 0
+			if level == nil then
+				level = t
+			elseif level ~= t then
+				return false, "It needs a flat spot."
+			end
+		end
+	end
+	local lvl = level or 0
+	if lvl + info.H > Config.Decor.MaxHeight then
+		return false, ("Too tall! Enclosures have a %d block height limit."):format(Config.Decor.MaxHeight)
+	end
+	return true, lvl
+end
+
+-- Can this placed piece be picked up? Not while something sits on top of it.
+function DecorKit.CanRemove(items: { Item }, target: Item): (boolean, string?)
+	local info = DecorKit.Info(target.P)
+	if not info or not info.Stackable then
+		return true, nil
+	end
+	local w, d = DecorKit.Footprint(info, target.T)
+	for _, item in items do
+		if item ~= target and item.L >= target.L + info.H then
+			local other = DecorKit.Info(item.P)
+			if other then
+				local ow, od = DecorKit.Footprint(other, item.T)
+				local overlap = item.X < target.X + w and target.X < item.X + ow and item.Z < target.Z + d and target.Z < item.Z + od
+				if overlap then
+					return false, "Take off what's on top first."
+				end
+			end
+		end
+	end
+	return true, nil
+end
+
+return DecorKit

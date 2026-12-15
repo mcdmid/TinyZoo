@@ -74,8 +74,26 @@ Config.Zookeeper = {
 }
 
 -- Studio-only test buttons (the dev panel never appears in a live server).
+-- Enclosure upgrades menu (press F at a built enclosure).
+-- Luck: each level moves gacha weight from Common to the rarer animals, for that zone only.
+-- At level 5 the odds are Common 25, Uncommon 37.5, Rare 24, Epic 10, Legendary 3.5.
+Config.Luck = {
+	Costs = { 40, 100, 200, 400, 800 }, -- price of level 1, 2, 3...; the list length is the max level
+	ShiftPerLevel = { Common = -5, Uncommon = 1.5, Rare = 2, Epic = 1, Legendary = 0.5 } :: { [string]: number },
+}
+
+-- Decor pieces players buy and place inside their enclosures. Purely for looks.
+Config.Decor = {
+	MaxHeight = 3, -- blocks: nothing may poke above 3 blocks over the enclosure floor
+	MaxPieces = 30, -- per enclosure
+	PriceByKind = { Decor = 5, Prop = 10, Climb = 10, Den = 30 } :: { [string]: number },
+	RefundShare = 1, -- share of the price given back when a piece is picked up again
+}
+
 Config.Dev = {
 	CoinButtons = { 1_000, 100_000 },
+	-- Studio only: the build menu offers all 20 zone enclosures, not just the starter ones.
+	AllEnclosures = true,
 	-- Lines up every animal beside the zoo (Studio only) so you can walk round and inspect them.
 	AnimalShowcase = true,
 }

@@ -1,7 +1,8 @@
 --!strict
 -- The four enclosure plots. Empty plots show a "+" marker and a prompt to build; the player
--- picks one of PenCatalog.StarterChoices, pays for it, and it pops in. A built plot with room
--- offers the animal gacha (GachaService).
+-- picks one of PenCatalog.Choices(), pays for it, and it pops in. A built plot with room
+-- offers the animal gacha (GachaService), and every built plot offers the Enclosure upgrades
+-- menu (UpgradeService): gacha luck, and decor pieces the player places themselves.
 --
 -- For now the server's zoo belongs to one player (the first to join): the plots are built
 -- from their save, and only they can build or spin. Others can walk round and watch.
@@ -13,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
+local DecorKit = require(Shared:WaitForChild("DecorKit"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
@@ -35,6 +37,8 @@ local root: Folder
 local owner: Player? = nil
 local plotModels: { [number]: Model } = {}
 local prompts: { [number]: ProximityPrompt } = {}
+local upgradePrompts: { [number]: ProximityPrompt } = {}
+local baseBoxes: { [number]: { AnimalService.Box } } = {} -- solid parts of the enclosure itself
 local busy: { [Player]: boolean } = {}
 
 local function key(plot: number): string
@@ -73,6 +77,11 @@ function PlotService.UpdatePrompt(plot: number)
 	end
 	local pen = PenCatalog.ById[saved.Pen]
 	local count = AnimalService.Count(plot)
+	local upgrades = upgradePrompts[plot]
+	if upgrades then
+		upgrades.ObjectText = if pen then pen.Name else "Enclosure"
+		upgrades.Enabled = true
+	end
 	prompt.ObjectText = ("%s (%d/%d)"):format(if pen then pen.Name else "Enclosure", count, Config.MaxAnimalsPerPen)
 	prompt.ActionText = "Add an animal"
 	prompt.Enabled = count < Config.MaxAnimalsPerPen
@@ -173,6 +182,77 @@ local function buildPieces(pen: PenCatalog.Pen, plot: number, model: Model): ({ 
 	return parts, boxes
 end
 
+-- The plot's frame: centre at floor level, turned so +X faces the visitors' path.
+function PlotService.Frame(plot: number): CFrame
+	return CFrame.new(ZooPlots.Centres[plot]) * CFrame.Angles(0, math.rad(90 * ZooPlots.Turns[plot]), 0)
+end
+
+-- (Re)builds the player's decor pieces in a plot's enclosure and tells the animals what to
+-- walk round. popItem makes that one piece bounce in.
+function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
+	local model = plotModels[plot]
+	local saved = PlotService.GetPlot(plot)
+	if not model then
+		return
+	end
+	local old = model:FindFirstChild("Decor")
+	if old then
+		old:Destroy()
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "Decor"
+	local frame = PlotService.Frame(plot)
+	local boxes = table.clone(baseBoxes[plot] or {})
+	local now = Workspace:GetServerTimeNow()
+	for _, item in (if saved then saved.Decor else nil) or {} do
+		local info = DecorKit.Info(item.P)
+		local template = DecorKit.Model(item.P)
+		if not (info and template) then
+			warn("[PlotService] Decor piece missing: " .. item.P)
+			continue
+		end
+		local piece = template:Clone()
+		local cell = piece:FindFirstChild("Cell") :: BasePart
+		piece.PrimaryPart = cell
+		cell.CanCollide = false
+		cell.CanTouch = false
+		for _, part in piece:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.Anchored = true
+			end
+		end
+		piece:PivotTo(frame * DecorKit.LocalCFrame(info, item.X, item.Z, item.L, item.T))
+		piece:SetAttribute("Decor", true)
+		piece:SetAttribute("P", item.P)
+		piece:SetAttribute("X", item.X)
+		piece:SetAttribute("Z", item.Z)
+		piece:SetAttribute("L", item.L)
+		piece:SetAttribute("T", item.T)
+		if popItem and popItem == item then
+			piece:SetAttribute("PopAt", now)
+			for _, part in piece:GetDescendants() do
+				if part:IsA("BasePart") and part ~= cell then
+					part:SetAttribute("PopAt", now)
+					part:SetAttribute("PopFromGround", true)
+				end
+			end
+		end
+		if not WALK_OVER[info.Kind] then
+			for _, part in piece:GetChildren() do
+				if part:IsA("BasePart") and part ~= cell then
+					local box = footprint(part, ZooPlots.Centres[plot].Y)
+					if box then
+						table.insert(boxes, box)
+					end
+				end
+			end
+		end
+		piece.Parent = folder
+	end
+	folder.Parent = model
+	AnimalService.SetObstacles(plot, boxes)
+end
+
 -- Rebuilds one plot from the owner's save. With pop, the enclosure bounces in, rippling
 -- out from the middle of the plot.
 local function renderPlot(plot: number, pop: boolean)
@@ -210,6 +290,30 @@ local function renderPlot(plot: number, pop: boolean)
 		PlotService.OnPrompt(player, plot)
 	end)
 
+	-- A second prompt on built enclosures: the Enclosure upgrades menu.
+	local upgrades = Instance.new("ProximityPrompt")
+	upgrades.Name = "UpgradesPrompt"
+	upgrades.ActionText = "Upgrades"
+	upgrades.KeyboardKeyCode = Enum.KeyCode.F
+	upgrades.GamepadKeyCode = Enum.KeyCode.ButtonY
+	upgrades.MaxActivationDistance = 18
+	upgrades.RequiresLineOfSight = false
+	upgrades.HoldDuration = 0
+	upgrades.Enabled = false
+	upgrades.UIOffset = Vector2.new(0, 90)
+	upgrades.Parent = anchor
+	upgradePrompts[plot] = upgrades
+	upgrades.Triggered:Connect(function(player)
+		if player ~= owner then
+			PlotService.Notify(player, if owner then ("This is %s's zoo."):format(owner.DisplayName) else "Loading the zoo...")
+			return
+		end
+		local saved = PlotService.GetPlot(plot)
+		if saved then
+			plotPrompt:FireClient(player, plot, "Upgrades", saved.Pen)
+		end
+	end)
+
 	local saved = PlotService.GetPlot(plot)
 	local pen = if saved then PenCatalog.ById[saved.Pen] else nil
 	if saved and pen then
@@ -220,8 +324,8 @@ local function renderPlot(plot: number, pop: boolean)
 		else
 			parts, boxes = buildPieces(pen, plot, model)
 		end
-		-- A hand-built pen brings its own floor.
-		MapBuilder.SetPlotGround(plot, design == nil)
+		-- A hand-built pen or a zone enclosure brings its own floor.
+		MapBuilder.SetPlotGround(plot, design == nil and not pen.OwnFloor)
 		if pop then
 			local startAt = Workspace:GetServerTimeNow()
 			local reach = ZooPlots.Size / 2 * math.sqrt(2)
@@ -233,6 +337,10 @@ local function renderPlot(plot: number, pop: boolean)
 			model:SetAttribute("PopAt", startAt)
 		end
 		AnimalService.SetPen(plot, centre, ZooPlots.Size, boxes)
+		baseBoxes[plot] = boxes
+		model.Parent = root
+		plotModels[plot] = model
+		PlotService.RenderDecor(plot, nil)
 		for _, id in saved.Animals do
 			AnimalService.AddAnimal(plot, id, false)
 		end
@@ -273,7 +381,7 @@ local function onBuildPen(player: Player, plot: unknown, penId: unknown): (boole
 	if type(plot) ~= "number" or ZooPlots.Centres[plot] == nil or type(penId) ~= "string" then
 		return false, "Something went wrong."
 	end
-	if not table.find(PenCatalog.StarterChoices, penId) then
+	if not table.find(PenCatalog.Choices(), penId) then
 		return false, "That enclosure isn't available yet."
 	end
 	local data = PlayerData.Get(player)

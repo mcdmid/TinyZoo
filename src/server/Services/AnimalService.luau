@@ -186,6 +186,28 @@ function AnimalService.SetPen(plot: number, centre: Vector3, size: number, obsta
 	}
 end
 
+-- Changes what the animals in a plot walk round (after decor is placed or picked up). Any
+-- animal now standing inside something hops to a free spot.
+function AnimalService.SetObstacles(plot: number, obstacles: { Box })
+	local pen = pens[plot]
+	if not pen then
+		return
+	end
+	pen.Obstacles = obstacles
+	for _, a in pen.Animals do
+		if blocked(pen, a.Pos, a.Radius) then
+			local spot = randomSpot(pen, a, nil, a.Radius)
+			if spot then
+				a.Pos, a.Target = spot, spot
+				a.Wait = rng:NextNumber(0.5, 1.5)
+				place(pen, a, 0)
+			end
+		elseif not pathClear(pen, a.Pos, a.Target, a.Radius) then
+			a.Target = a.Pos
+		end
+	end
+end
+
 -- Removes a plot's enclosure area and every animal in it.
 function AnimalService.ClearPen(plot: number)
 	local pen = pens[plot]

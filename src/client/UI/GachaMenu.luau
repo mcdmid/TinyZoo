@@ -13,6 +13,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
+local Luck = require(Shared:WaitForChild("Luck"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
@@ -40,14 +41,14 @@ local function sound(id: string, volume: number)
 end
 
 -- Weighted pick for the decoy cards, using the real odds.
-local function randomAnimal(pool: { AnimalCatalog.Animal }): AnimalCatalog.Animal
+local function randomAnimal(pool: { AnimalCatalog.Animal }, weights: { [string]: number }): AnimalCatalog.Animal
 	local total = 0
 	for _, a in pool do
-		total += Config.Gacha.RarityWeights[a.Rarity] or 0
+		total += weights[a.Rarity] or 0
 	end
 	local pick = math.random() * total
 	for _, a in pool do
-		pick -= Config.Gacha.RarityWeights[a.Rarity] or 0
+		pick -= weights[a.Rarity] or 0
 		if pick <= 0 then
 			return a
 		end
@@ -104,6 +105,10 @@ function GachaMenu.Open(plot: number, penId: string?)
 		Popup.Toast("No animals for this zone yet.")
 		return
 	end
+
+	-- This zone's odds at the player's luck level (Enclosure upgrades menu).
+	local luckLevel = player:GetAttribute(Luck.Attribute(pen.Zone))
+	local weights = Luck.Weights(if type(luckLevel) == "number" then luckLevel else 0)
 
 	local popup = Popup.Open("GachaMenu", WIDTH, HEIGHT)
 	local panel = popup.Panel
@@ -180,7 +185,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 	oddsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	oddsLayout.Parent = odds
 	for i, rarity in Config.Rarities do
-		local chip = Theme.Label(odds, ("%s %d%%"):format(rarity, Config.Gacha.RarityWeights[rarity] or 0), UDim2.fromOffset(108, 30), UDim2.new())
+		local chip = Theme.Label(odds, ("%s %s%%"):format(rarity, tostring(weights[rarity] or 0)), UDim2.fromOffset(108, 30), UDim2.new())
 		chip.LayoutOrder = i
 		chip.BackgroundTransparency = 0
 		chip.BackgroundColor3 = Theme.Rarity[rarity]
@@ -277,7 +282,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 		-- A fresh strip of random decoys with the winner at WIN_INDEX.
 		local list = {}
 		for i = 1, STRIP_LENGTH do
-			list[i] = randomAnimal(pool)
+			list[i] = randomAnimal(pool, weights)
 		end
 		for _, a in pool do
 			if a.Id == won.Id then

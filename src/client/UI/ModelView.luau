@@ -97,17 +97,37 @@ function ModelView.Pen(parent: GuiObject, pen: PenCatalog.Pen): ViewportFrame
 				part.Parent = vp
 			end
 		end
-		local lawn = Instance.new("Part")
-		lawn.Anchored = true
-		lawn.Size = Vector3.new(25, 0.5, 25)
-		lawn.CFrame = CFrame.new(0, -0.25, 0)
-		lawn.Color = Color3.fromRGB(141, 196, 98)
-		lawn.Material = Enum.Material.SmoothPlastic
-		lawn.Parent = vp
+		if not pen.OwnFloor then
+			local lawn = Instance.new("Part")
+			lawn.Anchored = true
+			lawn.Size = Vector3.new(25, 0.5, 25)
+			lawn.CFrame = CFrame.new(0, -0.25, 0)
+			lawn.Color = Color3.fromRGB(141, 196, 98)
+			lawn.Material = Enum.Material.SmoothPlastic
+			lawn.Parent = vp
+		end
 	end
 	-- From the visitors' side (+X) and a little south, looking down into the pen.
 	local target = Vector3.new(0, ground + 2, 0)
 	camera.CFrame = CFrame.lookAt(target + Vector3.new(46, 34, 30), target)
+	return vp
+end
+
+-- One pen kit piece (a Model from Assets > PenKit), fitted to the frame from the front corner.
+function ModelView.Piece(parent: GuiObject, source: Model): ViewportFrame
+	local vp, camera = newViewport(parent)
+	local copy = source:Clone()
+	local cell = copy:FindFirstChild("Cell")
+	if cell then
+		cell:Destroy() -- just the visible mesh, so the fit is tight
+	end
+	copy:PivotTo(CFrame.new())
+	copy.Parent = vp
+	local cf, size = copy:GetBoundingBox()
+	local radius = size.Magnitude / 2
+	local dist = radius / math.tan(math.rad(camera.FieldOfView / 2)) * 1.05
+	local dir = Vector3.new(0.8, 0.55, 0.6).Unit
+	camera.CFrame = CFrame.lookAt(cf.Position + dir * dist, cf.Position)
 	return vp
 end
 

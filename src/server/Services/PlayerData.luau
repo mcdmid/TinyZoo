@@ -19,6 +19,7 @@ export type Animal = {
 export type Plot = {
 	Pen: string, -- PenCatalog id
 	Animals: { string }, -- animal ids living in it, max Config.MaxAnimalsPerPen
+	Decor: { { P: string, X: number, Z: number, L: number, T: number } }?, -- placed decor (see DecorKit)
 }
 
 export type Data = {
@@ -28,6 +29,7 @@ export type Data = {
 	Plots: { [string]: Plot },
 	MetKeeper: boolean, -- heard the zookeeper's welcome
 	TicketOffice: boolean, -- bought the ticket office, so visitors come
+	Luck: { [string]: number }, -- gacha luck level per zone, e.g. Luck["01_Garden"] = 2
 }
 
 local PlayerData = {}
@@ -44,6 +46,7 @@ local function defaultData(): Data
 		Plots = {},
 		MetKeeper = false,
 		TicketOffice = false,
+		Luck = {},
 	}
 end
 
@@ -83,6 +86,9 @@ local function mirror(player: Player)
 	player:SetAttribute("Coins", data.Coins)
 	player:SetAttribute("UnlockedZones", table.concat(data.UnlockedZones, ","))
 	player:SetAttribute("AnimalCount", #data.Animals)
+	for zone, level in data.Luck do
+		player:SetAttribute("Luck_" .. zone, level)
+	end
 end
 
 local function key(player: Player): string
@@ -170,6 +176,11 @@ function PlayerData.Reset(player: Player)
 		return
 	end
 	cache[player] = defaultData()
+	for name in player:GetAttributes() do
+		if name:sub(1, 5) == "Luck_" then
+			player:SetAttribute(name, nil)
+		end
+	end
 	mirror(player)
 end
 

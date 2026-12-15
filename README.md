@@ -94,7 +94,7 @@ To rebuild after changing an animal: `python blender/build_animals.py --preview`
 ## First play: plots, enclosures and the animal gacha
 
 - A new zoo starts with 100 coins (`Config.StartingCoins`) and four empty plots (`src/shared/ZooPlots.luau`).
-- Walk up to a plot and press **E** (or tap the prompt) to open **Build an enclosure**. Each empty plot offers the enclosures in `PenCatalog.StarterChoices`; prices are in `src/shared/PenCatalog.luau`.
+- Walk up to a plot and press **E** (or tap the prompt) to open **Build an enclosure**. Each empty plot offers `PenCatalog.Choices()`: the Garden enclosure in a real game, all 20 zone enclosures when testing in Studio (`Config.Dev.AllEnclosures`). Prices are in `src/shared/PenCatalog.luau`.
 - The enclosure pops in piece by piece, then the gacha opens: a reel of silhouetted animals from the enclosure's zone spins, slows down and lands on the animal you win. Spin price, odds and spin time are in `Config.Gacha`.
 - A built enclosure with room (max 4 animals) shows an **Add an animal** prompt that opens the gacha again.
 - To add a new enclosure: build and save it with the pen kit (below), then add an entry to `PenCatalog.Pens` with `Design = "<saved name>"` and add its id to `StarterChoices`.
@@ -114,6 +114,32 @@ After editing, run `blender/master/export_master.py` inside Blender (Scripting t
 It rewrites `art/export/animals/Animals_*.fbx`, `AnimalPalette.png`, `Animals_setup.lua` and the sizes in
 `src/shared/AnimalCatalog.luau`; then re-import the changed zones in Studio. Don't re-run `build_animals.py`
 for the models after hand edits, or it will overwrite them.
+
+## Zone enclosures and the Enclosure upgrades menu
+
+Players buy an enclosure for a plot: a 5x5 zone-themed floor with a fence all the way round (no gate).
+Visitors on the path next to it view the animals and pay. `blender/build_enclosures.py` makes all 20
+(`--preview` also renders `art/export/enclosures/preview_enclosures.png`) and writes
+`src/shared/EnclosureSet.luau`, which `PenCatalog` turns into the `<Zone>_Enclosure` choices.
+
+Import (once, and again after a rebuild):
+
+1. **Home** tab > **Import 3D**. Pick `art/export/enclosures/Enclosures_All.fbx`. Untick **Merge Meshes**. **Import**.
+2. Click the imported model in the Explorer.
+3. Paste `art/export/enclosures/Enclosures_setup.lua` into the Command Bar, press **Ctrl+Enter**, then **Ctrl+S**.
+   Output: `Enclosures ready in ReplicatedStorage > Assets: 41 pieces. Missing: none`.
+
+Press **F** at a built enclosure for **Enclosure upgrades**:
+
+- **Gacha luck**: one luck level per zone (max 5), bought with coins. Each level moves odds from Common
+  to the rarer animals. Prices and the shift per level are in `Config.Luck`; the gacha shows the boosted odds.
+- **Decorate**: every pen kit piece for that zone (sleeping nook, climb blocks, props, little decor).
+  Pick one and a green/red ghost follows the mouse, snapped to the 5x5 grid. Click to buy and place,
+  **R** to turn, **X** for pick up mode (refund), **Q** or **Done** to finish. Phones: tap to move the ghost,
+  tap the same spot again to place. Rules (`src/shared/DecorKit.luau`): inside the 5x5, only stack on full
+  climb blocks, nothing taller than 3 blocks (`Config.Decor.MaxHeight`). Prices per kind are in `Config.Decor`.
+  Decor is only for looks; animals walk round it. It saves per enclosure in `Plots[n].Decor`.
+  The pieces come from `ReplicatedStorage > Assets > PenKit`, so the pen kit must be imported (below).
 
 ## Pen kit (build pens by hand, like Minecraft)
 

@@ -1,11 +1,13 @@
 --!strict
 -- Opens the right menu when the player uses a plot's prompt: the build menu on an empty
--- plot, then (once the enclosure has popped in) the animal gacha.
+-- plot, then (once the enclosure has popped in) the animal gacha; F on a built enclosure
+-- opens the Enclosure upgrades menu.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BuildMenu = require(script.Parent:WaitForChild("BuildMenu"))
 local GachaMenu = require(script.Parent:WaitForChild("GachaMenu"))
+local UpgradesMenu = require(script.Parent:WaitForChild("UpgradesMenu"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -38,6 +40,8 @@ function PlotMenus.Start()
 				end)
 			elseif mode == "Gacha" then
 				GachaMenu.Open(plot, penId)
+			elseif mode == "Upgrades" then
+				UpgradesMenu.Open(plot, penId)
 			end
 		end)
 	end);

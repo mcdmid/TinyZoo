@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
+local Luck = require(Shared:WaitForChild("Luck"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local AnimalService = require(script.Parent:WaitForChild("AnimalService"))
 local PlotService = require(script.Parent:WaitForChild("PlotService"))
@@ -36,21 +37,22 @@ end
 local pending: { [number]: { string } } = {}
 local spinning: { [Player]: boolean } = {}
 
-local function roll(zone: string): AnimalCatalog.Animal?
+local function roll(zone: string, luck: number): AnimalCatalog.Animal?
 	local pool = byZone[zone]
 	if not pool then
 		return nil
 	end
+	local weights = Luck.Weights(luck)
 	-- Only rarities this zone actually has.
 	local total = 0
-	for rarity, weight in Config.Gacha.RarityWeights do
+	for rarity, weight in weights do
 		if pool[rarity] then
 			total += weight
 		end
 	end
 	local pick = rng:NextNumber(0, total)
 	for _, rarity in Config.Rarities do
-		local weight = Config.Gacha.RarityWeights[rarity] or 0
+		local weight = weights[rarity] or 0
 		local list = pool[rarity]
 		if list then
 			pick -= weight
@@ -96,7 +98,8 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 	if #saved.Animals >= Config.MaxAnimalsPerPen then
 		return false, "This enclosure is full."
 	end
-	local animal = roll(pen.Zone)
+	local data = PlayerData.Get(player)
+	local animal = roll(pen.Zone, if data then data.Luck[pen.Zone] or 0 else 0)
 	if not animal then
 		return false, "No animals for this zone yet."
 	end
@@ -105,7 +108,6 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 	end
 
 	-- Save it now so it's never lost, then wait for the reel before it appears.
-	local data = PlayerData.Get(player)
 	if data then
 		table.insert(data.Animals, { Id = animal.Id, Rarity = animal.Rarity })
 		PlayerData.Refresh(player)

@@ -31,6 +31,9 @@
         },
         "DialogueDone": {
           "$className": "RemoteEvent"
+        },
+        "Upgrades": {
+          "$className": "RemoteFunction"
         }
       }
     },

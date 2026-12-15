@@ -1,0 +1,127 @@
+--!strict
+-- The Enclosure upgrades menu (press F at a built enclosure):
+-- * BuyLuck: raise this zone's gacha luck one level (see Luck and Config.Luck).
+-- * Place: buy one decor piece and put it in the enclosure (see DecorKit for the build rules).
+-- * Remove: pick a placed piece up again (refunds Config.Decor.RefundShare of its price).
+-- Decor is purely for looks. The server checks everything; the client's ghost is a preview.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
+local DecorKit = require(Shared:WaitForChild("DecorKit"))
+local Luck = require(Shared:WaitForChild("Luck"))
+local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local PlotService = require(script.Parent:WaitForChild("PlotService"))
+
+local UpgradeService = {}
+
+local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Upgrades") :: RemoteFunction
+
+local busy: { [Player]: boolean } = {}
+
+local function whole(v: unknown, lo: number, hi: number): number?
+	if type(v) == "number" and v == math.floor(v) and v >= lo and v <= hi then
+		return v
+	end
+	return nil
+end
+
+local function buyLuck(player: Player, data: PlayerData.Data, pen: PenCatalog.Pen): (boolean, any)
+	local level = data.Luck[pen.Zone] or 0
+	local cost = Luck.NextCost(level)
+	if not cost then
+		return false, "Luck is already at its best for this zone!"
+	end
+	if not PlayerData.SpendCoins(player, cost) then
+		return false, ("You need %d coins for the next luck level."):format(cost)
+	end
+	data.Luck[pen.Zone] = level + 1
+	PlayerData.Refresh(player)
+	return true, level + 1
+end
+
+local function place(player: Player, plot: number, saved: PlayerData.Plot, pen: PenCatalog.Pen, args: { any }): (boolean, any)
+	local name, x, z, turn = args[1], whole(args[2], 0, 4), whole(args[3], 0, 4), whole(args[4], 0, 3)
+	local info = if type(name) == "string" then DecorKit.Info(name) else nil
+	if not (info and x and z and turn) or info.Theme ~= pen.Theme then
+		return false, "That piece doesn't go in this enclosure."
+	end
+	local items = saved.Decor or {}
+	local ok, result = DecorKit.Check(items, info, x, z, turn)
+	if not ok then
+		return false, result
+	end
+	if not PlayerData.SpendCoins(player, info.Price) then
+		return false, ("You need %d coins for that."):format(info.Price)
+	end
+	local item: DecorKit.Item = { P = info.Name, X = x, Z = z, L = result :: number, T = turn }
+	table.insert(items, item)
+	saved.Decor = items
+	PlotService.RenderDecor(plot, item)
+	return true, nil
+end
+
+local function remove(player: Player, plot: number, saved: PlayerData.Plot, args: { any }): (boolean, any)
+	local x, z, level = whole(args[1], 0, 4), whole(args[2], 0, 4), whole(args[3], 0, Config.Decor.MaxHeight)
+	local items = saved.Decor or {}
+	for i, item in items do
+		if item.X == x and item.Z == z and item.L == level then
+			local ok, err = DecorKit.CanRemove(items, item)
+			if not ok then
+				return false, err
+			end
+			table.remove(items, i)
+			local info = DecorKit.Info(item.P)
+			if info then
+				PlayerData.AddCoins(player, math.floor(info.Price * Config.Decor.RefundShare))
+			end
+			PlotService.RenderDecor(plot, nil)
+			return true, nil
+		end
+	end
+	return false, "Nothing to pick up there."
+end
+
+local function onInvoke(player: Player, action: unknown, plot: unknown, ...: any): (boolean, any)
+	if player ~= PlotService.GetOwner() then
+		return false, "Only the zoo's owner can change this enclosure."
+	end
+	local plotNum = whole(plot, 1, 99)
+	local saved = if plotNum then PlotService.GetPlot(plotNum) else nil
+	local pen = if saved then PenCatalog.ById[saved.Pen] else nil
+	local data = PlayerData.Get(player)
+	if not (plotNum and saved and pen and data) then
+		return false, "Build an enclosure first."
+	end
+	if busy[player] then
+		return false, "One moment..."
+	end
+	busy[player] = true
+	local ok, result
+	if action == "BuyLuck" then
+		ok, result = buyLuck(player, data, pen)
+	elseif action == "Place" or action == "Remove" then
+		if not pen.Theme then
+			ok, result = false, "This enclosure can't be decorated."
+		elseif action == "Place" then
+			ok, result = place(player, plotNum, saved, pen, { ... })
+		else
+			ok, result = remove(player, plotNum, saved, { ... })
+		end
+	else
+		ok, result = false, "Something went wrong."
+	end
+	busy[player] = nil
+	return ok, result
+end
+
+function UpgradeService.Start()
+	remote.OnServerInvoke = onInvoke
+	game:GetService("Players").PlayerRemoving:Connect(function(player)
+		busy[player] = nil
+	end)
+end
+
+return UpgradeService
