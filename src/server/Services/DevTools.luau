@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local AnimalShowcase = require(script.Parent:WaitForChild("AnimalShowcase"))
+local PlotService = require(script.Parent:WaitForChild("PlotService"))
 local MapLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MapLayout"))
 
 local DevTools = {}
@@ -27,6 +28,7 @@ function DevTools.Start()
 			PlayerData.AddCoins(player, arg)
 		elseif action == "ResetData" then
 			PlayerData.Reset(player)
+			PlotService.Refresh(player)
 		elseif action == "Teleport" and (arg == "Showcase" or arg == "Zoo") then
 			local character = player.Character
 			if character then

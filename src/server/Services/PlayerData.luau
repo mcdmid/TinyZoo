@@ -15,10 +15,17 @@ export type Animal = {
 	Rarity: string,
 }
 
+-- One built enclosure. Plots are keyed "1"-"4" (string keys save safely in a DataStore).
+export type Plot = {
+	Pen: string, -- PenCatalog id
+	Animals: { string }, -- animal ids living in it, max Config.MaxAnimalsPerPen
+}
+
 export type Data = {
 	Coins: number,
 	UnlockedZones: { string },
 	Animals: { Animal },
+	Plots: { [string]: Plot },
 }
 
 local PlayerData = {}
@@ -32,6 +39,7 @@ local function defaultData(): Data
 		Coins = Config.StartingCoins,
 		UnlockedZones = { "Garden" },
 		Animals = {},
+		Plots = {},
 	}
 end
 

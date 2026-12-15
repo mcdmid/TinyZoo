@@ -6,7 +6,7 @@ A cosy voxel zoo tycoon for Roblox. Code is written in Luau and synced into Stud
 
 | Folder | Goes to in Studio | What's in it |
 | --- | --- | --- |
-| `src/shared` | ReplicatedStorage > Shared | `Config` (all the tuning numbers) |
+| `src/shared` | ReplicatedStorage > Shared | `Config` (all the tuning numbers), `PenCatalog` (enclosures), `ZooPlots` (plot positions) |
 | `src/server` | ServerScriptService > Server | Server services (`Services/*`) |
 | `src/client` | StarterPlayerScripts > Client | UI (`UI/*`) |
 | `assets/*` | ReplicatedStorage > Assets | Model files (`.rbxm`): WorldKit, Pens, Creatures, Characters. Synced separately, see below |
@@ -90,6 +90,16 @@ To bring a zone into Studio (start with `Animals_01_Garden.fbx`):
 Repeat for any other zone. Each run only replaces that zone's animals.
 
 To rebuild after changing an animal: `python blender/build_animals.py --preview`.
+
+## First play: plots, enclosures and the animal gacha
+
+- A new zoo starts with 100 coins (`Config.StartingCoins`) and four empty plots (`src/shared/ZooPlots.luau`).
+- Walk up to a plot and press **E** (or tap the prompt) to open **Build an enclosure**. Each empty plot offers the enclosures in `PenCatalog.StarterChoices`; prices are in `src/shared/PenCatalog.luau`.
+- The enclosure pops in piece by piece, then the gacha opens: a reel of silhouetted animals from the enclosure's zone spins, slows down and lands on the animal you win. Spin price, odds and spin time are in `Config.Gacha`.
+- A built enclosure with room (max 4 animals) shows an **Add an animal** prompt that opens the gacha again.
+- To add a new enclosure design: import its pieces into ReplicatedStorage > Assets > Pens, then add an entry to `PenCatalog.Pens` listing each piece's name, offset from the plot centre and turn, and add its id to `StarterChoices`.
+- Each server's zoo belongs to the first player who joins (for now). Their saved plots are built; other players can look round but not build.
+- The Dev dropdown's **Reset my data** empties the plots again, so you can replay the first-play flow.
 
 ## Fresh save slot
 

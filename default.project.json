@@ -10,6 +10,21 @@
         "$className": "Folder",
         "DevAction": {
           "$className": "RemoteEvent"
+        },
+        "PlotPrompt": {
+          "$className": "RemoteEvent"
+        },
+        "BuildPen": {
+          "$className": "RemoteFunction"
+        },
+        "GachaSpin": {
+          "$className": "RemoteFunction"
+        },
+        "GachaCollect": {
+          "$className": "RemoteEvent"
+        },
+        "Notice": {
+          "$className": "RemoteEvent"
         }
       }
     },

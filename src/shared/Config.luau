@@ -28,8 +28,13 @@ Config.MaxAnimalsPerPen = 4
 -- extra to make them face the way they move.
 Config.ModelFacingYaw = math.pi
 
--- Prototype: the Garden pen on plot 1 and the visitors who come to see it.
-Config.GardenPenAnimals = { "Puffbun", "Bristle", "Pottle", "PipTheRobin" } -- max 4 per pen
+-- The animal gacha. Each spin picks a rarity with these weights (out of 100), then one
+-- animal of that rarity from the enclosure's zone. Enclosure prices are in PenCatalog.
+Config.Gacha = {
+	SpinCost = 20,
+	RarityWeights = { Common = 50, Uncommon = 30, Rare = 14, Epic = 5, Legendary = 1 } :: { [string]: number },
+	SpinSeconds = 4.5, -- how long the slot machine reel spins before it lands
+}
 
 Config.Animals = {
 	WalkSpeed = 2.5, -- studs per second
@@ -46,7 +51,7 @@ Config.Visitors = {
 	EntryFee = 5, -- paid at the ticket booth
 	LookSeconds = 3, -- time spent watching the animals at each view spot
 	-- Tip paid at each view spot, by the rarity of the best animal in sight.
-	TipByRarity = { Common = 1, Uncommon = 2, Rare = 4, Epic = 8, Legendary = 15 },
+	TipByRarity = { Common = 1, Uncommon = 2, Rare = 4, Epic = 8, Legendary = 15 } :: { [string]: number },
 }
 
 -- Studio-only test buttons (the dev panel never appears in a live server).

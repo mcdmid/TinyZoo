@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MapLayout = require(Shared:WaitForChild("MapLayout"))
+local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 
 local MapBuilder = {}
@@ -51,14 +52,27 @@ function MapBuilder.Start()
 	local map = Instance.new("Model")
 	map.Name = "StarterMap"
 
-	local built = 0
+	local built, skipped = 0, 0
 	for _, item in MapLayout.Items do
-		local source = AssetLibrary.Get(item.Name)
+		local name, position, turn = item.Name, item.Position, item.Turn
+		local plot = ZooPlots.At(position)
+		if plot then
+			if ZooPlots.BakedPenPieces[name] then
+				-- Plots start empty: PlotService builds the player's enclosures.
+				skipped += 1
+				continue
+			elseif string.sub(name, 1, 11) == "Tile_Grass_" then
+				-- Plot 1 was grass under the old baked pen; make it plain lawn like the others.
+				name, turn = "Tile_Lawn", 0
+				position = Vector3.new(position.X, ZooPlots.GroundHeight - 0.625, position.Z)
+			end
+		end
+		local source = AssetLibrary.Get(name)
 		if source then
 			built += 1
 			local part = source:Clone()
 			part.Anchored = true
-			part.CFrame = MAP_ORIGIN * CFrame.new(item.Position) * CFrame.Angles(0, math.rad(90 * item.Turn), 0)
+			part.CFrame = MAP_ORIGIN * CFrame.new(position) * CFrame.Angles(0, math.rad(90 * turn), 0)
 			part.Parent = map
 		end
 	end
@@ -66,7 +80,7 @@ function MapBuilder.Start()
 	makeFloor(map)
 	makeSpawn(map)
 	map.Parent = Workspace
-	print(("[MapBuilder] Built %d of %d map pieces."):format(built, #MapLayout.Items))
+	print(("[MapBuilder] Built %d of %d map pieces."):format(built, #MapLayout.Items - skipped))
 end
 
 -- Stud position of the map's origin, for other services.

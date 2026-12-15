@@ -1,0 +1,338 @@
+--!strict
+-- The animal gacha: a slot-machine reel of silhouetted animals from the enclosure's zone.
+-- Press Spin, the reel whizzes past, slows down and lands on the animal you've won, which
+-- then lights up in full colour. Collect sends it bouncing into the enclosure.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
+local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
+local Theme = require(script.Parent:WaitForChild("Theme"))
+local Popup = require(script.Parent:WaitForChild("Popup"))
+local ModelView = require(script.Parent:WaitForChild("ModelView"))
+
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local spinRemote = remotes:WaitForChild("GachaSpin") :: RemoteFunction
+local collectRemote = remotes:WaitForChild("GachaCollect") :: RemoteEvent
+
+local GachaMenu = {}
+
+local WIDTH, HEIGHT = 620, 500
+local REEL_W, REEL_H = 580, 190
+local CARD_W, CARD_H, SPACING = 124, 164, 136
+local STRIP_LENGTH = 42
+local WIN_INDEX = 36 -- the winner's place on the strip
+
+local function sound(id: string, volume: number)
+	local s = Instance.new("Sound")
+	s.SoundId = id
+	s.Volume = volume
+	SoundService:PlayLocalSound(s)
+	task.delay(2, function()
+		s:Destroy()
+	end)
+end
+
+-- Weighted pick for the decoy cards, using the real odds.
+local function randomAnimal(pool: { AnimalCatalog.Animal }): AnimalCatalog.Animal
+	local total = 0
+	for _, a in pool do
+		total += Config.Gacha.RarityWeights[a.Rarity] or 0
+	end
+	local pick = math.random() * total
+	for _, a in pool do
+		pick -= Config.Gacha.RarityWeights[a.Rarity] or 0
+		if pick <= 0 then
+			return a
+		end
+	end
+	return pool[#pool]
+end
+
+type Card = { Frame: Frame, View: ViewportFrame, Scale: UIScale }
+
+local function makeCard(parent: Instance, animal: AnimalCatalog.Animal, index: number): Card
+	local frame = Instance.new("Frame")
+	frame.Name = "Card" .. index
+	frame.AnchorPoint = Vector2.new(0.5, 0.5)
+	frame.Size = UDim2.fromOffset(CARD_W, CARD_H)
+	frame.Position = UDim2.new(0, (index - 1) * SPACING + CARD_W / 2, 0.5, 0)
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	frame.Parent = parent
+	Theme.Round(frame, 14)
+	-- A strip of rarity colour along the bottom, so a gold one flashing past gets a gasp.
+	local stripe = Instance.new("Frame")
+	stripe.Name = "Rarity"
+	stripe.BackgroundColor3 = Theme.Rarity[animal.Rarity] or Theme.PanelStroke
+	stripe.AnchorPoint = Vector2.new(0.5, 1)
+	stripe.Position = UDim2.new(0.5, 0, 1, -6)
+	stripe.Size = UDim2.new(1, -16, 0, 8)
+	stripe.Parent = frame
+	Theme.Round(stripe, 4)
+	local holder = Instance.new("Frame")
+	holder.BackgroundTransparency = 1
+	holder.Position = UDim2.fromOffset(6, 6)
+	holder.Size = UDim2.new(1, -12, 1, -24)
+	holder.Parent = frame
+	local view = ModelView.Animal(holder, animal.Id)
+	view.ImageColor3 = Theme.Silhouette
+	local scale = Instance.new("UIScale")
+	scale.Parent = frame
+	return { Frame = frame, View = view, Scale = scale }
+end
+
+local function easeOutQuart(t: number): number
+	return 1 - (1 - t) ^ 4
+end
+
+function GachaMenu.Open(plot: number, penId: string?)
+	local player = Players.LocalPlayer
+	local pen = PenCatalog.ById[penId or ""] or PenCatalog.Pens[1]
+	local pool: { AnimalCatalog.Animal } = {}
+	for _, a in AnimalCatalog do
+		if a.Zone == pen.Zone then
+			table.insert(pool, a)
+		end
+	end
+	if #pool == 0 then
+		Popup.Toast("No animals for this zone yet.")
+		return
+	end
+
+	local popup = Popup.Open("GachaMenu", WIDTH, HEIGHT)
+	local panel = popup.Panel
+
+	Theme.Label(panel, pen.ZoneName .. " Gacha", UDim2.new(1, -120, 0, 44), UDim2.fromOffset(60, 12))
+	local sub = Theme.Label(panel, "Add an animal to your " .. pen.Name, UDim2.new(1, -40, 0, 24), UDim2.fromOffset(20, 58))
+	sub.TextTransparency = 0.25
+
+	-- The reel window.
+	local window = Instance.new("Frame")
+	window.Name = "Reel"
+	window.AnchorPoint = Vector2.new(0.5, 0)
+	window.Position = UDim2.new(0.5, 0, 0, 96)
+	window.Size = UDim2.fromOffset(REEL_W, REEL_H)
+	window.BackgroundColor3 = Color3.fromRGB(238, 224, 198)
+	window.ClipsDescendants = true
+	window.Parent = panel
+	Theme.Round(window, 16)
+	Theme.Stroke(window, 3)
+
+	-- Sun rays behind the winning card (hidden until the reveal).
+	local rays = Instance.new("Frame")
+	rays.Name = "Rays"
+	rays.AnchorPoint = Vector2.new(0.5, 0.5)
+	rays.Position = UDim2.fromScale(0.5, 0.5)
+	rays.Size = UDim2.fromOffset(1, 1)
+	rays.BackgroundTransparency = 1
+	rays.Visible = false
+	rays.Parent = window
+	for i = 1, 6 do
+		local bar = Instance.new("Frame")
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Size = UDim2.fromOffset(34, 420)
+		bar.Rotation = i * 30
+		bar.BackgroundColor3 = Color3.new(1, 1, 1)
+		bar.BackgroundTransparency = 0.55
+		bar.BorderSizePixel = 0
+		bar.Parent = rays
+	end
+
+	local strip = Instance.new("Frame")
+	strip.Name = "Strip"
+	strip.BackgroundTransparency = 1
+	strip.Size = UDim2.new(0, STRIP_LENGTH * SPACING, 1, 0)
+	strip.ZIndex = 2
+	strip.Parent = window
+
+	-- Gold pointers above and below the middle of the reel.
+	for _, top in { true, false } do
+		local pointer = Instance.new("Frame")
+		pointer.AnchorPoint = Vector2.new(0.5, 0.5)
+		pointer.Size = UDim2.fromOffset(22, 22)
+		pointer.Rotation = 45
+		pointer.BackgroundColor3 = Theme.Coin
+		pointer.Position = UDim2.new(0.5, 0, 0, if top then 96 else 96 + REEL_H)
+		pointer.ZIndex = 3
+		pointer.Parent = panel
+		Theme.Round(pointer, 4)
+		Theme.Stroke(pointer, 3)
+	end
+
+	local result = Theme.Label(panel, "Spin to find out who's moving in!", UDim2.new(1, -40, 0, 40), UDim2.fromOffset(20, 298))
+
+	-- The odds, so players always know their chances.
+	local odds = Instance.new("Frame")
+	odds.BackgroundTransparency = 1
+	odds.Size = UDim2.new(1, -40, 0, 30)
+	odds.Position = UDim2.fromOffset(20, 346)
+	odds.Parent = panel
+	local oddsLayout = Instance.new("UIListLayout")
+	oddsLayout.FillDirection = Enum.FillDirection.Horizontal
+	oddsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	oddsLayout.Padding = UDim.new(0, 6)
+	oddsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	oddsLayout.Parent = odds
+	for i, rarity in Config.Rarities do
+		local chip = Theme.Label(odds, ("%s %d%%"):format(rarity, Config.Gacha.RarityWeights[rarity] or 0), UDim2.fromOffset(108, 30), UDim2.new())
+		chip.LayoutOrder = i
+		chip.BackgroundTransparency = 0
+		chip.BackgroundColor3 = Theme.Rarity[rarity]
+		Theme.Round(chip, 10)
+		local pad = Instance.new("UIPadding")
+		pad.PaddingTop = UDim.new(0, 5)
+		pad.PaddingBottom = UDim.new(0, 5)
+		pad.Parent = chip
+	end
+
+	local spinText = ("Spin!  ·  %d coins"):format(Config.Gacha.SpinCost)
+	local spin = Theme.Button(panel, spinText, Theme.ButtonGreen, UDim2.fromOffset(300, 64), UDim2.fromOffset(40, 404))
+	local close = Theme.Button(panel, "Not now", Theme.ButtonCream, UDim2.fromOffset(220, 64), UDim2.new(1, -260, 0, 404))
+
+	-- Fill the reel. Before a spin it shows every animal in the zone once.
+	local cards: { Card } = {}
+	local function fill(list: { AnimalCatalog.Animal })
+		strip:ClearAllChildren()
+		table.clear(cards)
+		strip.Size = UDim2.new(0, #list * SPACING, 1, 0)
+		for i, a in list do
+			cards[i] = makeCard(strip, a, i)
+		end
+	end
+	local function centreOn(index: number): number
+		return REEL_W / 2 - ((index - 1) * SPACING + CARD_W / 2)
+	end
+	fill(pool)
+	strip.Position = UDim2.fromOffset(centreOn(math.ceil(#pool / 2)), 0)
+
+	local state = "Ready" -- Ready, Spinning, Won
+	local function finish()
+		if state == "Won" then
+			collectRemote:FireServer(plot)
+		end
+		popup:Close()
+	end
+	close.Activated:Connect(function()
+		if state ~= "Spinning" then
+			finish()
+		end
+	end)
+
+	local function reveal(card: Card, won: { Id: string, Name: string, Rarity: string })
+		local colour = Theme.Rarity[won.Rarity] or Theme.Accent
+		sound("rbxasset://sounds/electronicpingshort.wav", 0.6)
+		for _, other in cards do
+			if other ~= card then
+				TweenService:Create(other.Frame, TweenInfo.new(0.3), { BackgroundTransparency = 0.5 }):Play()
+				TweenService:Create(other.View, TweenInfo.new(0.3), { ImageTransparency = 0.6 }):Play()
+			end
+		end
+		rays.Visible = true
+		for _, bar in rays:GetChildren() do
+			(bar :: Frame).BackgroundColor3 = colour
+		end
+		local spinRays = RunService.RenderStepped:Connect(function(dt)
+			rays.Rotation += dt * 40
+		end)
+		popup.Gui.Destroying:Connect(function()
+			spinRays:Disconnect()
+		end)
+		card.Frame.ZIndex = 2
+		TweenService:Create(card.Scale, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.12 }):Play()
+		TweenService:Create(card.View, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { ImageColor3 = Color3.new(1, 1, 1) }):Play()
+		TweenService:Create(card.Frame, TweenInfo.new(0.4), { BackgroundColor3 = colour:Lerp(Color3.new(1, 1, 1), 0.55) }):Play()
+
+		result.Text = ("%s!  %s"):format(string.upper(won.Rarity), won.Name)
+		result.TextColor3 = colour:Lerp(Theme.Text, 0.35)
+		local grow = Instance.new("UIScale")
+		grow.Scale = 0.4
+		grow.Parent = result
+		TweenService:Create(grow, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+		state = "Won"
+		spin.Text = "Collect!"
+		close.Visible = false
+	end
+
+	local function startSpin()
+		state = "Spinning"
+		spin.Text = "Spinning..."
+		local ok, won = spinRemote:InvokeServer(plot)
+		if not ok then
+			Popup.Toast(won or "Couldn't spin.")
+			state = "Ready"
+			spin.Text = spinText
+			return
+		end
+		close.Visible = false
+		result.Text = "..."
+		result.TextColor3 = Theme.Text
+
+		-- A fresh strip of random decoys with the winner at WIN_INDEX.
+		local list = {}
+		for i = 1, STRIP_LENGTH do
+			list[i] = randomAnimal(pool)
+		end
+		for _, a in pool do
+			if a.Id == won.Id then
+				list[WIN_INDEX] = a
+			end
+		end
+		fill(list)
+
+		local startX = centreOn(3)
+		-- Land a little off-centre, then nudge into place like a real reel.
+		local landX = centreOn(WIN_INDEX) + (math.random() - 0.5) * CARD_W * 0.5
+		local finalX = centreOn(WIN_INDEX)
+		local duration = Config.Gacha.SpinSeconds
+		local started = os.clock()
+		local lastIndex = 0
+		strip.Position = UDim2.fromOffset(startX, 0)
+		while true do
+			local t = math.min(1, (os.clock() - started) / duration)
+			local x = startX + (landX - startX) * easeOutQuart(t)
+			strip.Position = UDim2.fromOffset(x, 0)
+			-- Click each time a new card passes the pointer, and give it a little bump.
+			local index = math.floor((REEL_W / 2 - x) / SPACING) + 1
+			if index ~= lastIndex then
+				lastIndex = index
+				sound("rbxasset://sounds/clickfast.wav", 0.35)
+				local card = cards[index]
+				if card then
+					card.Scale.Scale = 1.08
+					TweenService:Create(card.Scale, TweenInfo.new(0.15), { Scale = 1 }):Play()
+				end
+			end
+			if t >= 1 then
+				break
+			end
+			RunService.RenderStepped:Wait()
+		end
+		TweenService:Create(strip, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Position = UDim2.fromOffset(finalX, 0),
+		}):Play()
+		task.wait(0.4)
+		reveal(cards[WIN_INDEX], won)
+	end
+
+	spin.Activated:Connect(function()
+		if state == "Ready" then
+			local coins = player:GetAttribute("Coins")
+			if type(coins) == "number" and coins < Config.Gacha.SpinCost then
+				Popup.Toast(("You need %d coins to spin. Visitors pay you as they look round!"):format(Config.Gacha.SpinCost))
+				return
+			end
+			task.spawn(startSpin)
+		elseif state == "Won" then
+			finish()
+		end
+	end)
+end
+
+return GachaMenu
