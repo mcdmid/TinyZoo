@@ -8,10 +8,16 @@
 -- { P = piece name, X = cell column 0-4, Z = cell row 0-4, L = level in blocks, T = quarter turns }.
 -- Rules: stay inside the 5x5, only stack on full climb blocks, and nothing may poke above
 -- Config.Decor.MaxHeight blocks.
+--
+-- Pool blocks (Kind "Pool", e.g. "Pond_Pool") are floor pieces: they replace the floor tile of
+-- their cell with a sunken pool (mud bottom, water on top). They go on an empty cell, and only
+-- little decor (lily pads, flowers) can go on top of them. Their meshes are in
+-- Assets > Enclosures (see EnclosureSet.Pool); the game adds mud walls where no pool is next door.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(script.Parent:WaitForChild("Config"))
+local EnclosureSet = require(script.Parent:WaitForChild("EnclosureSet"))
 
 local DecorKit = {}
 
@@ -29,6 +35,7 @@ export type Info = {
 	H: number, -- height in blocks, rounded up
 	CellHeight: number, -- studs, height of the piece's Cell box
 	Stackable: boolean, -- other pieces can sit on top (full climb blocks)
+	Floor: boolean, -- a pool block that replaces the floor tile
 }
 
 export type Item = { P: string, X: number, Z: number, L: number, T: number }
@@ -37,7 +44,8 @@ local infos: { [string]: Info } = {}
 local byTheme: { [string]: { Info } } = {}
 local scanned = false
 
-local KIND_ORDER: { [string]: number } = { Den = 1, Climb = 2, Prop = 3, Decor = 4 }
+local KIND_ORDER: { [string]: number } = { Pool = 0, Den = 1, Climb = 2, Prop = 3, Decor = 4 }
+local poolByName: { [string]: EnclosureSet.Pool } = {}
 
 local function words(short: string): string
 	-- "FoodBowl" -> "Food bowl", "Floor2" -> "Floor 2"
@@ -66,6 +74,29 @@ local function scan()
 		return -- try again later (assets may not have replicated yet)
 	end
 	scanned = true
+	-- Pool blocks, for zones whose enclosure floor is cut into tiles.
+	for _, e in EnclosureSet do
+		if e.Pool then
+			local name = e.Key .. "_Pool"
+			poolByName[name] = e.Pool
+			local info: Info = {
+				Name = name,
+				Short = "Pool",
+				Kind = "Pool",
+				Theme = e.Key,
+				Price = Config.Decor.PriceByKind.Pool or 15,
+				W = 1,
+				D = 1,
+				H = 0,
+				CellHeight = 0.2,
+				Stackable = false,
+				Floor = true,
+			}
+			infos[name] = info
+			byTheme[e.Key] = byTheme[e.Key] or {}
+			table.insert(byTheme[e.Key], info)
+		end
+	end
 	for _, model in kit:GetDescendants() do
 		if not model:IsA("Model") then
 			continue
@@ -98,6 +129,7 @@ local function scan()
 			H = math.max(1, math.ceil((height - 0.5) / CELL)),
 			CellHeight = cell.Size.Y,
 			Stackable = kind == "Climb" and height >= CELL - 0.2,
+			Floor = false,
 		}
 		infos[model.Name] = info
 		local list = byTheme[theme] or {}
@@ -126,9 +158,55 @@ function DecorKit.ForTheme(theme: string): { Info }
 	return byTheme[theme] or {}
 end
 
--- The pen kit model for a piece.
+-- The pool's meshes (offsets from the cell centre at floor level), for PlotService's walls.
+function DecorKit.Pool(name: string): EnclosureSet.Pool?
+	scan()
+	return poolByName[name]
+end
+
+local function enclosurePart(name: string): BasePart?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local folder = assets and assets:FindFirstChild("Enclosures")
+	local part = folder and folder:FindFirstChild(name, true)
+	return if part and part:IsA("BasePart") then part else nil
+end
+
+-- A pool block as a Model: a thin invisible Cell at floor level plus its mud bed and water.
+local function poolModel(name: string, pool: EnclosureSet.Pool): Model?
+	local model = Instance.new("Model")
+	model.Name = name
+	local cell = Instance.new("Part")
+	cell.Name = "Cell"
+	cell.Size = Vector3.new(CELL, 0.2, CELL)
+	cell.Transparency = 1
+	cell.Anchored = true
+	cell.CanCollide = false
+	cell.CanTouch = false
+	cell.CFrame = CFrame.new()
+	cell.Parent = model
+	model.PrimaryPart = cell
+	for _, piece in { pool.Bed, pool.Water } do
+		local template = enclosurePart(piece.Name)
+		if not template then
+			model:Destroy()
+			return nil
+		end
+		local part = template:Clone()
+		part.Anchored = true
+		part.CFrame = CFrame.new(piece.Offset)
+		part.Parent = model
+	end
+	model:SetAttribute("Kind", "Pool")
+	return model
+end
+
+-- The pen kit model for a piece (pool blocks are put together from the enclosure meshes).
 function DecorKit.Model(name: string): Model?
 	local info = DecorKit.Info(name)
+	local pool = DecorKit.Pool(name)
+	if pool then
+		return poolModel(name, pool)
+	end
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local kit = assets and assets:FindFirstChild("PenKit")
 	local folder = info and kit and kit:FindFirstChild(info.Theme)
@@ -148,13 +226,14 @@ end
 function DecorKit.LocalCFrame(info: Info, x: number, z: number, level: number, turn: number): CFrame
 	local w, d = DecorKit.Footprint(info, turn)
 	local half = GRID * CELL / 2
-	local pos = Vector3.new(-half + (x + w / 2) * CELL, level * CELL + info.CellHeight / 2, -half + (z + d / 2) * CELL)
+	local y = if info.Floor then 0 else level * CELL + info.CellHeight / 2
+	local pos = Vector3.new(-half + (x + w / 2) * CELL, y, -half + (z + d / 2) * CELL)
 	return CFrame.new(pos) * CFrame.Angles(0, math.rad(90 * turn), 0)
 end
 
 -- What's in each column: the top of the climb stack, and whether a non-stackable piece sits there.
-local function columns(items: { Item }): ({ [number]: number }, { [number]: boolean })
-	local top, blocked = {}, {}
+local function columns(items: { Item }): ({ [number]: number }, { [number]: boolean }, { [number]: boolean }, { [number]: boolean })
+	local top, blocked, pool, used = {}, {}, {}, {}
 	for _, item in items do
 		local info = DecorKit.Info(item.P)
 		if not info then
@@ -164,6 +243,11 @@ local function columns(items: { Item }): ({ [number]: number }, { [number]: bool
 		for cx = item.X, item.X + w - 1 do
 			for cz = item.Z, item.Z + d - 1 do
 				local k = cx * GRID + cz
+				used[k] = true
+				if info.Floor then
+					pool[k] = true
+					continue
+				end
 				top[k] = math.max(top[k] or 0, item.L + info.H)
 				if not info.Stackable then
 					blocked[k] = true
@@ -171,7 +255,13 @@ local function columns(items: { Item }): ({ [number]: number }, { [number]: bool
 			end
 		end
 	end
-	return top, blocked
+	return top, blocked, pool, used
+end
+
+-- Cells (key x * 5 + z) that have a pool block.
+function DecorKit.PoolCells(items: { Item }): { [number]: boolean }
+	local _, _, pool = columns(items)
+	return pool
 end
 
 -- Can this piece go at cell (x, z) with this turn? Returns true and the level it lands on,
@@ -184,11 +274,21 @@ function DecorKit.Check(items: { Item }, info: Info, x: number, z: number, turn:
 	if #items >= Config.Decor.MaxPieces then
 		return false, ("This enclosure has the most pieces it can hold (%d)."):format(Config.Decor.MaxPieces)
 	end
-	local top, blocked = columns(items)
+	local top, blocked, pool, used = columns(items)
+	if info.Floor then
+		local k = x * GRID + z
+		if used[k] then
+			return false, "Pools go on an empty spot."
+		end
+		return true, 0
+	end
 	local level: number? = nil
 	for cx = x, x + w - 1 do
 		for cz = z, z + d - 1 do
 			local k = cx * GRID + cz
+			if pool[k] and info.Kind ~= "Decor" then
+				return false, "Only little decor can go in the water."
+			end
 			if blocked[k] then
 				return false, "Something's already there."
 			end
@@ -210,12 +310,12 @@ end
 -- Can this placed piece be picked up? Not while something sits on top of it.
 function DecorKit.CanRemove(items: { Item }, target: Item): (boolean, string?)
 	local info = DecorKit.Info(target.P)
-	if not info or not info.Stackable then
+	if not info or not (info.Stackable or info.Floor) then
 		return true, nil
 	end
 	local w, d = DecorKit.Footprint(info, target.T)
 	for _, item in items do
-		if item ~= target and item.L >= target.L + info.H then
+		if item ~= target and (info.Floor or item.L >= target.L + info.H) then
 			local other = DecorKit.Info(item.P)
 			if other then
 				local ow, od = DecorKit.Footprint(other, item.T)

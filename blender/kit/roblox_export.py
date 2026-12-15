@@ -219,7 +219,7 @@ def write_setup_lua(set_name, pieces, path):
         '-- Tiny Zoo asset setup for the "%s" set.' % set_name,
         '-- 1. Import %s_All.fbx with Import 3D (Merge Meshes unticked).' % set_name,
         '-- 2. Select the imported model in the Explorer.',
-        '-- 3. Paste this whole file into the Command Bar and press Enter.',
+        '-- 3. Paste this whole file into the Command Bar and press Ctrl+Enter.',
         '-- It tidies the pieces and moves them to ReplicatedStorage > Assets > %s, then press Ctrl+S.' % set_name,
         'local SPECS = {',
     ]

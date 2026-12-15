@@ -4,7 +4,11 @@
 -- the plot centre at ground level, in studs. Models: ReplicatedStorage > Assets > Enclosures.
 
 export type Part = { Name: string, Offset: Vector3 }
-export type Enclosure = { Key: string, Zone: string, ZoneName: string, Name: string, Floor: Part, Fence: Part, Glass: Part? }
+export type Tile = { Name: string, Offset: Vector3, X: number, Z: number }
+-- Pool: a placeable water floor block. Offsets are from the cell centre at floor level; the Wall is
+-- built on the +Z side and turned to each side that has no pool next to it.
+export type Pool = { Bed: Part, Water: Part, Wall: Part }
+export type Enclosure = { Key: string, Zone: string, ZoneName: string, Name: string, Floor: Part?, Tiles: { Tile }?, Fence: Part, Glass: Part?, Pool: Pool? }
 
 return {
 	{ Key = "Garden", Zone = "01_Garden", ZoneName = "Garden", Name = "Garden Meadow",
@@ -16,8 +20,39 @@ return {
 		Fence = { Name = "Farm_EnclosureFence", Offset = Vector3.new(0, 1.875, 0) },
 	},
 	{ Key = "Pond", Zone = "03_Pond", ZoneName = "Pond", Name = "Lily Pond",
-		Floor = { Name = "Pond_EnclosureFloor", Offset = Vector3.new(0, -0.625, 0) },
 		Fence = { Name = "Pond_EnclosureFence", Offset = Vector3.new(0, 2.656, 0) },
+		Tiles = {
+			{ Name = "Pond_EnclosureTile_0_4", Offset = Vector3.new(-10, -0.625, 10), X = 0, Z = 4 },
+			{ Name = "Pond_EnclosureTile_0_3", Offset = Vector3.new(-10, -0.625, 5), X = 0, Z = 3 },
+			{ Name = "Pond_EnclosureTile_0_2", Offset = Vector3.new(-10, -0.625, 0), X = 0, Z = 2 },
+			{ Name = "Pond_EnclosureTile_0_1", Offset = Vector3.new(-10, -0.625, -5), X = 0, Z = 1 },
+			{ Name = "Pond_EnclosureTile_0_0", Offset = Vector3.new(-10, -0.625, -10), X = 0, Z = 0 },
+			{ Name = "Pond_EnclosureTile_1_4", Offset = Vector3.new(-5, -0.625, 10), X = 1, Z = 4 },
+			{ Name = "Pond_EnclosureTile_1_3", Offset = Vector3.new(-5, -0.625, 5), X = 1, Z = 3 },
+			{ Name = "Pond_EnclosureTile_1_2", Offset = Vector3.new(-5, -0.625, 0), X = 1, Z = 2 },
+			{ Name = "Pond_EnclosureTile_1_1", Offset = Vector3.new(-5, -0.625, -5), X = 1, Z = 1 },
+			{ Name = "Pond_EnclosureTile_1_0", Offset = Vector3.new(-5, -0.625, -10), X = 1, Z = 0 },
+			{ Name = "Pond_EnclosureTile_2_4", Offset = Vector3.new(0, -0.625, 10), X = 2, Z = 4 },
+			{ Name = "Pond_EnclosureTile_2_3", Offset = Vector3.new(0, -0.625, 5), X = 2, Z = 3 },
+			{ Name = "Pond_EnclosureTile_2_2", Offset = Vector3.new(0, -0.625, 0), X = 2, Z = 2 },
+			{ Name = "Pond_EnclosureTile_2_1", Offset = Vector3.new(0, -0.625, -5), X = 2, Z = 1 },
+			{ Name = "Pond_EnclosureTile_2_0", Offset = Vector3.new(0, -0.625, -10), X = 2, Z = 0 },
+			{ Name = "Pond_EnclosureTile_3_4", Offset = Vector3.new(5, -0.625, 10), X = 3, Z = 4 },
+			{ Name = "Pond_EnclosureTile_3_3", Offset = Vector3.new(5, -0.625, 5), X = 3, Z = 3 },
+			{ Name = "Pond_EnclosureTile_3_2", Offset = Vector3.new(5, -0.625, 0), X = 3, Z = 2 },
+			{ Name = "Pond_EnclosureTile_3_1", Offset = Vector3.new(5, -0.625, -5), X = 3, Z = 1 },
+			{ Name = "Pond_EnclosureTile_3_0", Offset = Vector3.new(5, -0.625, -10), X = 3, Z = 0 },
+			{ Name = "Pond_EnclosureTile_4_4", Offset = Vector3.new(10, -0.625, 10), X = 4, Z = 4 },
+			{ Name = "Pond_EnclosureTile_4_3", Offset = Vector3.new(10, -0.625, 5), X = 4, Z = 3 },
+			{ Name = "Pond_EnclosureTile_4_2", Offset = Vector3.new(10, -0.625, 0), X = 4, Z = 2 },
+			{ Name = "Pond_EnclosureTile_4_1", Offset = Vector3.new(10, -0.625, -5), X = 4, Z = 1 },
+			{ Name = "Pond_EnclosureTile_4_0", Offset = Vector3.new(10, -0.625, -10), X = 4, Z = 0 },
+		},
+		Pool = {
+			Bed = { Name = "Pond_PoolBed", Offset = Vector3.new(0, -4.531, 0) },
+			Water = { Name = "Pond_PoolWater", Offset = Vector3.new(0, -0.469, 0) },
+			Wall = { Name = "Pond_PoolWall", Offset = Vector3.new(0, -2.188, 2.344) },
+		},
 	},
 	{ Key = "Woodland", Zone = "04_Woodland", ZoneName = "Woodland", Name = "Woodland Hollow",
 		Floor = { Name = "Woodland_EnclosureFloor", Offset = Vector3.new(0, -0.625, 0) },

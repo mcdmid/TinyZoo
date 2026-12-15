@@ -127,7 +127,7 @@ Import (once, and again after a rebuild):
 1. **Home** tab > **Import 3D**. Pick `art/export/enclosures/Enclosures_All.fbx`. Untick **Merge Meshes**. **Import**.
 2. Click the imported model in the Explorer.
 3. Paste `art/export/enclosures/Enclosures_setup.lua` into the Command Bar, press **Ctrl+Enter**, then **Ctrl+S**.
-   Output: `Enclosures ready in ReplicatedStorage > Assets: 41 pieces. Missing: none`.
+   Output: `Enclosures ready in ReplicatedStorage > Assets: 68 pieces. Missing: none`.
 
 Press **F** at a built enclosure for **Enclosure upgrades**:
 
@@ -138,6 +138,9 @@ Press **F** at a built enclosure for **Enclosure upgrades**:
   **R** to turn, **X** for pick up mode (refund), **Q** or **Done** to finish. Phones: tap to move the ghost,
   tap the same spot again to place. Rules (`src/shared/DecorKit.luau`): inside the 5x5, only stack on full
   climb blocks, nothing taller than 3 blocks (`Config.Decor.MaxHeight`). Prices per kind are in `Config.Decor`.
+  **Pool** (Lily Pond): a water floor block, 10% mud at the bottom and 90% water. It replaces that cell's floor
+  tile (the Pond floor is cut into 25 tiles for this), gets mud walls on sides with no pool next door, and only
+  little decor such as lily pads can go on it. Add `POOL_ZONES` entries in `build_enclosures.py` to give other zones one.
   Decor is only for looks; animals walk round it. It saves per enclosure in `Plots[n].Decor`.
   The pieces come from `ReplicatedStorage > Assets > PenKit`, so the pen kit must be imported (below).
 

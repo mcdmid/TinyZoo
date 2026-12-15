@@ -86,7 +86,7 @@ Config.Luck = {
 Config.Decor = {
 	MaxHeight = 3, -- blocks: nothing may poke above 3 blocks over the enclosure floor
 	MaxPieces = 30, -- per enclosure
-	PriceByKind = { Decor = 5, Prop = 10, Climb = 10, Den = 30 } :: { [string]: number },
+	PriceByKind = { Decor = 5, Prop = 10, Climb = 10, Den = 30, Pool = 15 } :: { [string]: number },
 	RefundShare = 1, -- share of the price given back when a piece is picked up again
 }
 

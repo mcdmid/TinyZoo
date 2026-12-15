@@ -51,6 +51,51 @@ def floor(z, zi):
     return v
 
 
+# Zones whose floor is cut into 25 tiles, so a placeable pool block can replace any one of them.
+POOL_ZONES = {'Pond'}
+MUD = [hexc('#6b4a2e'), hexc('#7a5636'), hexc('#5e4128'), hexc('#8a6a48')]
+
+
+def floor_tiles(z, zi):
+    """The same floor as floor(), cut into one slab per cell. Returns [(cell_x, cell_z, Vox)] where
+    cell x/z count along Roblox +X / +Z from the plot's -X/-Z corner."""
+    whole = floor(z, zi)
+    out = []
+    for bx in range(5):
+        for by in range(5):
+            v = Vox()
+            v.d = {p: c for p, c in whole.d.items() if bx * N <= p[0] < (bx + 1) * N and by * N <= p[1] < (by + 1) * N}
+            out.append((bx, 4 - by, v))  # Blender +Y is Roblox -Z
+    return out
+
+
+def pool_parts(z):
+    """A placeable pool block, one cell: 10% mud at the bottom, 90% water. Three meshes:
+    Bed (mud floor, 2 voxels), Water (the surface, 1 voxel below the grass) and Wall (one mud side,
+    placed by the game on every side that doesn't touch another pool)."""
+    wc, wl = z['water']
+    bed, water, wall = Vox(), Vox(), Vox()
+    for x in range(N):
+        for y in range(N):
+            for zz in (-16, -15):
+                bed.d[(x, y, zz)] = MUD[int(lib._h(x, y, zz, 41) * 4) % 4]
+            if lib._h(x, y, 3, 77) > 0.94:
+                bed.d[(x, y, -14)] = hexc('#a8a296')  # a few pebbles
+            ripple = (x + 2 * y) % 9 == 0 or (3 * x + y) % 13 == 0
+            water.d[(x, y, -2)] = wl if ripple else wc
+    for x in range(N):
+        for zz in range(-14, 0):
+            wall.d[(x, 0, zz)] = MUD[int(lib._h(x, zz, 5, 19) * 4) % 4] if zz < -2 else hexc('#5f8f3a')  # grassy lip
+    return bed, water, wall
+
+
+def cell_offset(piece):
+    """Mesh centre relative to the cell centre at floor level, in Roblox studs (X, Y, Z)."""
+    V = RX.VOXEL_STUDS
+    cx, cy, cz = piece.centre
+    return ((cx - N / 2) * V, cz * V, -(cy - N / 2) * V)
+
+
 def fence(z):
     w = Vox()
     z['fence'](w, 0, 0)
@@ -79,7 +124,11 @@ def write_catalog(rows, path):
         '-- the plot centre at ground level, in studs. Models: ReplicatedStorage > Assets > Enclosures.',
         '',
         'export type Part = { Name: string, Offset: Vector3 }',
-        'export type Enclosure = { Key: string, Zone: string, ZoneName: string, Name: string, Floor: Part, Fence: Part, Glass: Part? }',
+        'export type Tile = { Name: string, Offset: Vector3, X: number, Z: number }',
+        '-- Pool: a placeable water floor block. Offsets are from the cell centre at floor level; the Wall is',
+        '-- built on the +Z side and turned to each side that has no pool next to it.',
+        'export type Pool = { Bed: Part, Water: Part, Wall: Part }',
+        'export type Enclosure = { Key: string, Zone: string, ZoneName: string, Name: string, Floor: Part?, Tiles: { Tile }?, Fence: Part, Glass: Part?, Pool: Pool? }',
         '',
         'return {',
     ]
@@ -90,6 +139,16 @@ def write_catalog(rows, path):
                 continue
             name, off = r[part]
             lines.append('\t\t%s = { Name = "%s", Offset = Vector3.new(%s) },' % (part, name, ', '.join(fmt(a) for a in off)))
+        if 'Tiles' in r:
+            lines.append('\t\tTiles = {')
+            for name, off, cx, cz in r['Tiles']:
+                lines.append('\t\t\t{ Name = "%s", Offset = Vector3.new(%s), X = %d, Z = %d },' % (name, ', '.join(fmt(a) for a in off), cx, cz))
+            lines.append('\t\t},')
+        if 'Pool' in r:
+            lines.append('\t\tPool = {')
+            for part, (name, off) in r['Pool']:
+                lines.append('\t\t\t%s = { Name = "%s", Offset = Vector3.new(%s) },' % (part, name, ', '.join(fmt(a) for a in off)))
+            lines.append('\t\t},')
         lines.append('\t},')
     lines += ['} :: { Enclosure }', '']
     with open(path, 'w') as f:
@@ -103,15 +162,30 @@ def main():
     pieces, rows = [], []
     for zi, z in enumerate(K.ZONES):
         k = z['key']
-        fl = RX.Piece('%s_EnclosureFloor' % k, floor(z, zi), collide='box', slab=True, folder='Enclosures')
         fv = fence(z)
         glass = Vox()
         glass.d = {p: c for p, c in fv.d.items() if c in K.Z.GLASS}
         fv.d = {p: c for p, c in fv.d.items() if c not in K.Z.GLASS}
         fe = RX.Piece('%s_EnclosureFence' % k, fv, collide='precise', folder='Enclosures')
-        pieces += [fl, fe]
         row = {'key': k, 'zone': '%02d_%s' % (zi + 1, k), 'zone_name': ZONE_NAMES[zi], 'name': NAMES[zi],
-               'Floor': (fl.name, offset(fl)), 'Fence': (fe.name, offset(fe))}
+               'Fence': (fe.name, offset(fe))}
+        if k in POOL_ZONES:
+            row['Tiles'] = []
+            for cx, cz, v in floor_tiles(z, zi):
+                t = RX.Piece('%s_EnclosureTile_%d_%d' % (k, cx, cz), v, collide='box', slab=True, folder='Enclosures')
+                pieces.append(t)
+                row['Tiles'].append((t.name, offset(t), cx, cz))
+            bed, water, wall = pool_parts(z)
+            pb = RX.Piece('%s_PoolBed' % k, bed, collide='none', folder='Enclosures')
+            pw = RX.Piece('%s_PoolWater' % k, water, collide='none', folder='Enclosures', transparency=0.35)
+            pl = RX.Piece('%s_PoolWall' % k, wall, collide='none', folder='Enclosures')
+            pieces += [pb, pw, pl]
+            row['Pool'] = [('Bed', (pb.name, cell_offset(pb))), ('Water', (pw.name, cell_offset(pw))), ('Wall', (pl.name, cell_offset(pl)))]
+        else:
+            fl = RX.Piece('%s_EnclosureFloor' % k, floor(z, zi), collide='box', slab=True, folder='Enclosures')
+            pieces.append(fl)
+            row['Floor'] = (fl.name, offset(fl))
+        pieces.append(fe)
         if glass.d:  # see-through panes (Coral Reef) are their own mesh so Studio can make them clear
             gl = RX.Piece('%s_EnclosureGlass' % k, glass, collide='precise', folder='Enclosures', transparency=0.55)
             pieces.append(gl)
@@ -126,7 +200,7 @@ def main():
     mat = RX.make_material('TinyZooEnclosures', pal_path)
     objects, total = {}, 0
     for i, p in enumerate(pieces):
-        ob, tris = RX.build_object(p, palette, mat, location=((i // 2 % 5) * 40.0, (i // 10) * 40.0, 0))
+        ob, tris = RX.build_object(p, palette, mat, location=((i % 10) * 40.0, (i // 10) * 40.0, 0))
         objects[p.name] = ob
         total += tris
         assert tris <= 20000, '%s has %d triangles' % (p.name, tris)
@@ -162,6 +236,8 @@ def render_preview(pieces, objects):
     for key in [z['key'] for z in K.ZONES]:
         shown = []
         for p in groups[key]:
+            if '_Pool' in p.name:
+                continue
             ob = bpy.data.objects.new(p.name + '_i', objects[p.name].data)
             cx, cy, cz = p.centre
             ob.location = (cx * V, cy * V, cz * V)
@@ -195,6 +271,60 @@ def render_preview(pieces, objects):
         t = '%d. %s' % (i + 1, NAMES[i])
         dr.text((x + (tw - dr.textlength(t, font=font)) / 2, y + th + 2), t, fill=(90, 60, 40), font=font)
     sheet.save(os.path.join(OUT, 'preview_enclosures.png'))
+    render_pool_preview(pieces, objects)
+
+
+def render_pool_preview(pieces, objects):
+    """Lily Pond with a 2x2 pool and a single pool cell, laid out the way the game does it."""
+    s = bpy.context.scene
+    V = RX.VOXEL_STUDS
+    by_name = {p.name: p for p in pieces}
+    pools = {(1, 1), (2, 1), (1, 2), (2, 2), (3, 3)}  # Roblox cells (X, Z)
+    shown = []
+
+    def put(name, loc, rot=0.0):
+        ob = bpy.data.objects.new(name + '_pv', objects[name].data)
+        ob.location = loc
+        ob.rotation_euler = (0, 0, rot)
+        s.collection.objects.link(ob)
+        if by_name[name].transparency:
+            m = bpy.data.materials.new('PreviewWater')
+            m.use_nodes = True
+            bsdf = m.node_tree.nodes['Principled BSDF']
+            bsdf.inputs['Alpha'].default_value = 0.6
+            bsdf.inputs['Base Color'].default_value = hexc('#5fb8e8')
+            ob.material_slots[0].link = 'OBJECT'
+            ob.material_slots[0].material = m
+        shown.append(ob)
+
+    for p in pieces:
+        if not p.name.startswith('Pond_Enclosure'):
+            continue
+        if p.name.startswith('Pond_EnclosureTile'):
+            _, _, cx, cz = p.name.rsplit('_', 3)
+            if (int(cx), int(cz)) in pools:
+                continue
+        cx, cy, cz = p.centre
+        put(p.name, (cx * V, cy * V, cz * V))
+    for (cx, cz) in pools:
+        bx, by = cx * N, (4 - cz) * N  # cell's Blender voxel corner
+        for part in ('Bed', 'Water'):
+            pc = by_name['Pond_Pool' + part].centre
+            put('Pond_Pool' + part, ((bx + pc[0]) * V, (by + pc[1]) * V, pc[2] * V))
+        wc = by_name['Pond_PoolWall'].centre  # built on the Blender -Y side (Roblox +Z)
+        for dx, dz, rot in ((0, 1, 0.0), (1, 0, math.pi / 2), (0, -1, math.pi), (-1, 0, -math.pi / 2)):
+            if (cx + dx, cz + dz) in pools:
+                continue
+            # rotate the wall's offset from the cell centre about Z, then move to the cell centre
+            ox, oy = wc[0] - N / 2, wc[1] - N / 2
+            rx, ry = ox * math.cos(rot) - oy * math.sin(rot), ox * math.sin(rot) + oy * math.cos(rot)
+            put('Pond_PoolWall', ((bx + N / 2 + rx) * V, (by + N / 2 + ry) * V, wc[2] * V), rot)
+    s.render.resolution_x, s.render.resolution_y = 1000, 820
+    lib.camera((S / 2 * V, S / 2 * V, -2), dist=200, elev=48, azim=-35, ortho=34)
+    s.render.filepath = os.path.join(OUT, 'preview_pond_pool.png')
+    bpy.ops.render.render(write_still=True)
+    for ob in shown:
+        ob.hide_render = True
 
 
 if __name__ == '__main__':

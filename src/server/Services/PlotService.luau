@@ -31,7 +31,7 @@ local notice = remotes:WaitForChild("Notice") :: RemoteEvent
 local POP_SPREAD = 0.7 -- seconds for the pop to ripple from the middle of the plot to its corners
 
 -- Pen kit pieces animals can walk over: floors, water and small decor (flowers, shells...).
-local WALK_OVER = { Floor = true, Water = true, Decor = true }
+local WALK_OVER = { Floor = true, Water = true, Decor = true, Pool = true }
 
 local root: Folder
 local owner: Player? = nil
@@ -39,6 +39,7 @@ local plotModels: { [number]: Model } = {}
 local prompts: { [number]: ProximityPrompt } = {}
 local upgradePrompts: { [number]: ProximityPrompt } = {}
 local baseBoxes: { [number]: { AnimalService.Box } } = {} -- solid parts of the enclosure itself
+local floorTiles: { [number]: { [number]: BasePart } } = {} -- per plot, per cell (x * 5 + z), for pools
 local busy: { [Player]: boolean } = {}
 
 local function key(plot: number): string
@@ -171,6 +172,11 @@ local function buildPieces(pen: PenCatalog.Pen, plot: number, model: Model): ({ 
 			part.CFrame = CFrame.new(centre) * plotTurn * CFrame.new(piece.Offset) * CFrame.Angles(0, math.rad(90 * piece.Turn), 0)
 			part.Parent = model
 			table.insert(parts, part)
+			if piece.Cell then
+				local tiles = floorTiles[plot] or {}
+				floorTiles[plot] = tiles
+				tiles[piece.Cell.X * 5 + piece.Cell.Z] = part
+			end
 			if piece.Solid then
 				local box = footprint(part, centre.Y)
 				if box then
@@ -204,7 +210,15 @@ function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
 	local frame = PlotService.Frame(plot)
 	local boxes = table.clone(baseBoxes[plot] or {})
 	local now = Workspace:GetServerTimeNow()
-	for _, item in (if saved then saved.Decor else nil) or {} do
+	local items = (if saved then saved.Decor else nil) or {}
+	-- Pool blocks replace their cell's floor tile.
+	local pools = DecorKit.PoolCells(items)
+	for k, tile in floorTiles[plot] or {} do
+		tile.Transparency = if pools[k] then 1 else 0
+		tile.CanCollide = not pools[k]
+		tile.CanQuery = not pools[k]
+	end
+	for _, item in items do
 		local info = DecorKit.Info(item.P)
 		local template = DecorKit.Model(item.P)
 		if not (info and template) then
@@ -221,7 +235,24 @@ function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
 				part.Anchored = true
 			end
 		end
-		piece:PivotTo(frame * DecorKit.LocalCFrame(info, item.X, item.Z, item.L, item.T))
+		local placed = frame * DecorKit.LocalCFrame(info, item.X, item.Z, item.L, item.T)
+		piece:PivotTo(placed)
+		local pool = DecorKit.Pool(item.P)
+		if pool then
+			cell.CanQuery = true -- so pick up mode can click it
+			-- Mud walls on every side without another pool (turn 0 = +Z, 1 = +X, 2 = -Z, 3 = -X).
+			local wallTemplate = AssetLibrary.Get(pool.Wall.Name)
+			for turn, step in { { 0, 1 }, { 1, 0 }, { 0, -1 }, { -1, 0 } } do
+				local nx, nz = item.X + step[1], item.Z + step[2]
+				local inside = nx >= 0 and nx < 5 and nz >= 0 and nz < 5
+				if wallTemplate and not (inside and pools[nx * 5 + nz]) then
+					local wall = wallTemplate:Clone()
+					wall.Anchored = true
+					wall.CFrame = placed * CFrame.Angles(0, math.rad(90 * (turn - 1)), 0) * CFrame.new(pool.Wall.Offset)
+					wall.Parent = piece
+				end
+			end
+		end
 		piece:SetAttribute("Decor", true)
 		piece:SetAttribute("P", item.P)
 		piece:SetAttribute("X", item.X)
@@ -261,6 +292,7 @@ local function renderPlot(plot: number, pop: boolean)
 		old:Destroy()
 	end
 	AnimalService.ClearPen(plot)
+	floorTiles[plot] = {}
 
 	local centre = ZooPlots.Centres[plot]
 	local model = Instance.new("Model")

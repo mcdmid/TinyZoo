@@ -15,7 +15,7 @@
 --   facing the other way turn it round. Turn is quarter turns. Solid pieces are walked
 --   around by the animals.
 
-export type Piece = { Name: string, Offset: Vector3, Turn: number, Solid: boolean? }
+export type Piece = { Name: string, Offset: Vector3, Turn: number, Solid: boolean?, Cell: { X: number, Z: number }? }
 export type Pen = {
 	Id: string,
 	Name: string,
@@ -76,10 +76,14 @@ PenCatalog.Pens = {
 -- Placeholder prices until the zone economy is tuned: Garden 10, then +40 per zone.
 PenCatalog.Enclosures = {} :: { string }
 for i, e in EnclosureSet do
-	local pieces: { Piece } = {
-		{ Name = e.Floor.Name, Offset = e.Floor.Offset, Turn = 0 },
-		{ Name = e.Fence.Name, Offset = e.Fence.Offset, Turn = 0 },
-	}
+	local pieces: { Piece } = { { Name = e.Fence.Name, Offset = e.Fence.Offset, Turn = 0 } }
+	if e.Floor then
+		table.insert(pieces, { Name = e.Floor.Name, Offset = e.Floor.Offset, Turn = 0 })
+	end
+	-- Floors cut into one tile per cell (so pool blocks can replace a tile).
+	for _, tile in e.Tiles or {} do
+		table.insert(pieces, { Name = tile.Name, Offset = tile.Offset, Turn = 0, Cell = { X = tile.X, Z = tile.Z } })
+	end
 	if e.Glass then
 		table.insert(pieces, { Name = e.Glass.Name, Offset = e.Glass.Offset, Turn = 0 })
 	end
