@@ -46,6 +46,10 @@ Config.ZonePrices = {
 Config.Gacha = {
 	RarityWeights = { Common = 50, Uncommon = 30, Rare = 14, Epic = 5, Legendary = 1 } :: { [string]: number },
 	SpinSeconds = 4.5, -- how long the slot machine reel spins before it lands
+	-- A full enclosure can still spin. The new animal is then sold, or kept by setting one
+	-- of the four free. Selling pays this many of that zone's spins, by rarity.
+	SellInSpins = { Common = 0.25, Uncommon = 0.5, Rare = 1.5, Epic = 4, Legendary = 10 } :: { [string]: number },
+	AutoSellChoices = { "Common", "Uncommon", "Rare" }, -- rarities the player can tick to always sell
 }
 
 Config.Animals = {

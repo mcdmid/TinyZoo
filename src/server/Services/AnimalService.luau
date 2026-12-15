@@ -234,6 +234,22 @@ function AnimalService.Count(plot: number): number
 	return if pen then #pen.Animals else 0
 end
 
+-- Takes one animal of this species out of a plot's enclosure (set free into the wild).
+function AnimalService.RemoveAnimal(plot: number, id: string): boolean
+	local pen = pens[plot]
+	if not pen then
+		return false
+	end
+	for i, a in pen.Animals do
+		if a.Id == id then
+			a.Part:Destroy()
+			table.remove(pen.Animals, i)
+			return true
+		end
+	end
+	return false
+end
+
 -- Puts one animal into a plot's enclosure. With pop, players see it bounce in.
 function AnimalService.AddAnimal(plot: number, id: string, pop: boolean?): boolean
 	local pen = pens[plot]

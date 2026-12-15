@@ -2,6 +2,9 @@
 -- The animal gacha: a slot-machine reel of silhouetted animals from the enclosure's zone.
 -- Press Spin, the reel whizzes past, slows down and lands on the animal you've won, which
 -- then lights up in full colour. Collect sends it bouncing into the enclosure.
+-- If the enclosure is already full, the reel then shows the four animals living there:
+-- tap one to set it free and keep the new one, or sell the new one for coins. Ticked
+-- "Always sell" rarities skip the choice and sell straight away.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +25,7 @@ local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local spinRemote = remotes:WaitForChild("GachaSpin") :: RemoteFunction
 local collectRemote = remotes:WaitForChild("GachaCollect") :: RemoteEvent
+local chooseRemote = remotes:WaitForChild("GachaChoose") :: RemoteFunction
 
 local GachaMenu = {}
 
@@ -213,20 +217,149 @@ function GachaMenu.Open(plot: number, penId: string?)
 	fill(pool)
 	strip.Position = UDim2.fromOffset(centreOn(math.ceil(#pool / 2)), 0)
 
-	local state = "Ready" -- Ready, Spinning, Won
+	local state = "Ready" -- Ready, Spinning, Won, Choosing
 	local function finish()
 		if state == "Won" then
 			collectRemote:FireServer(plot)
+		elseif state == "Choosing" then
+			-- Closed without choosing: the new animal is sold.
+			task.spawn(function()
+				chooseRemote:InvokeServer(plot, "Sell")
+			end)
 		end
 		popup:Close()
 	end
+	popup.Gui.Destroying:Connect(function()
+		if state == "Choosing" then
+			state = "Closed"
+			task.spawn(function()
+				chooseRemote:InvokeServer(plot, "Sell")
+			end)
+		end
+	end)
+
+	local byId: { [string]: AnimalCatalog.Animal } = {}
+	for _, a in pool do
+		byId[a.Id] = a
+	end
+
+	-- "Always sell" toggles, so a full enclosure doesn't ask every time.
+	local function autoSellRow()
+		for _, child in odds:GetChildren() do
+			if child ~= oddsLayout then
+				child:Destroy()
+			end
+		end
+		odds.Size = UDim2.new(1, -40, 0, 44)
+		local label = Theme.Body(odds, "Always sell:", 17, UDim2.fromOffset(110, 44), UDim2.new())
+		label.LayoutOrder = 0
+		local current = string.split(tostring(player:GetAttribute("AutoSell") or ""), ",")
+		for i, rarity in Config.Gacha.AutoSellChoices do
+			local on = table.find(current, rarity) ~= nil
+			local toggle = Theme.Button(odds, "", Theme.ButtonCream, UDim2.fromOffset(136, 44), UDim2.new())
+			toggle.LayoutOrder = i
+			local function paint()
+				toggle.Text = (if on then "✓ " else "") .. rarity
+				toggle.BackgroundColor3 = if on then Theme.Rarity[rarity] or Theme.ButtonGreen else Theme.ButtonCream
+			end
+			paint()
+			toggle.Activated:Connect(function()
+				on = not on
+				paint()
+				task.spawn(function()
+					chooseRemote:InvokeServer(nil, "AutoSell", rarity, on)
+				end)
+			end)
+		end
+	end
+
+	-- The enclosure is full: show who lives there and let the player choose.
+	local function showChoice(won: { [string]: any })
+		state = "Choosing"
+		task.wait(1.4)
+		if state ~= "Choosing" then
+			return
+		end
+		rays.Visible = false
+		local residents: { AnimalCatalog.Animal } = {}
+		for _, id in won.Residents or {} do
+			local a = byId[id]
+			if a then
+				table.insert(residents, a)
+			end
+		end
+		fill(residents)
+		strip.Position = UDim2.fromOffset(centreOn((#residents + 1) / 2), 0)
+		result.Text = ("Full up! Tap one to set free for your %s, or sell it."):format(won.Name)
+		result.TextColor3 = Theme.Text
+		autoSellRow()
+
+		local chosen: string? = nil
+		spin.Text = "Tap an animal to set free"
+		spin.BackgroundColor3 = Theme.ButtonCream
+		spin.Position = UDim2.new(0, 30, 1, -88)
+		close.Text = ("Sell  ·  %s coins"):format(Economy.Format(won.SellValue or 0))
+		close.BackgroundColor3 = Theme.Sun
+		close.Visible = true
+		for i, card in cards do
+			card.View.ImageColor3 = Color3.new(1, 1, 1)
+			local tap = Instance.new("TextButton")
+			tap.BackgroundTransparency = 1
+			tap.Text = ""
+			tap.Size = UDim2.fromScale(1, 1)
+			tap.ZIndex = 5
+			tap.Parent = card.Frame
+			tap.Activated:Connect(function()
+				if state ~= "Choosing" then
+					return
+				end
+				chosen = residents[i].Id
+				for j, other in cards do
+					local stroke = other.Frame:FindFirstChildOfClass("UIStroke")
+					if stroke then
+						stroke.Color = if j == i then Theme.Berry else Theme.PanelStroke
+						stroke.Thickness = if j == i then 5 else 3
+					end
+					other.Scale.Scale = if j == i then 1.08 else 1
+				end
+				spin.Text = ("Set %s free"):format(residents[i].Name)
+				spin.BackgroundColor3 = Theme.ButtonGreen
+			end)
+		end
+
+		spin.Activated:Connect(function()
+			if state ~= "Choosing" or not chosen then
+				return
+			end
+			state = "Busy"
+			local ok, err = chooseRemote:InvokeServer(plot, "Keep", chosen)
+			if not ok then
+				Popup.Toast(err or "Couldn't swap.")
+				state = "Choosing"
+				return
+			end
+			Popup.Toast(("Your %s has moved in!"):format(won.Name))
+			popup:Close()
+		end)
+		close.Activated:Connect(function()
+			if state ~= "Choosing" then
+				return
+			end
+			state = "Busy"
+			local ok, coins = chooseRemote:InvokeServer(plot, "Sell")
+			if ok then
+				Popup.Toast(("Sold for %s coins."):format(Economy.Format(coins or 0)))
+			end
+			popup:Close()
+		end)
+	end
 	close.Activated:Connect(function()
-		if state ~= "Spinning" then
+		if state == "Ready" or state == "Won" then
 			finish()
 		end
 	end)
 
-	local function reveal(card: Card, won: { Id: string, Name: string, Rarity: string })
+	local function reveal(card: Card, won: { [string]: any })
 		local colour = Theme.Rarity[won.Rarity] or Theme.Accent
 		sound("rbxasset://sounds/electronicpingshort.wav", 0.6)
 		for _, other in cards do
@@ -257,8 +390,12 @@ function GachaMenu.Open(plot: number, penId: string?)
 		grow.Parent = result
 		TweenService:Create(grow, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 
+		if won.Full then
+			showChoice(won)
+			return
+		end
 		state = "Won"
-		spin.Text = "Collect!"
+		spin.Text = if won.Sold then ("Sold  ·  +%s coins"):format(Economy.Format(won.Sold :: number)) else "Collect!"
 		spin.BackgroundColor3 = Theme.Sun
 		spin.Position = UDim2.new(0.5, -165, 1, -88)
 		close.Visible = false

@@ -108,7 +108,10 @@ function PlotService.UpdatePrompt(plot: number)
 	end
 	prompt.ObjectText = ("%s (%d/%d)"):format(if pen then pen.Name else "Enclosure", count, Config.MaxAnimalsPerPen)
 	prompt.ActionText = "Add an animal"
-	prompt.Enabled = count < Config.MaxAnimalsPerPen
+	prompt.Enabled = true -- a full enclosure can still spin: the new animal is sold or swapped in
+	if count >= Config.MaxAnimalsPerPen then
+		prompt.ActionText = "Spin again"
+	end
 end
 
 local function makeMarker(plot: number, parent: Instance)
@@ -451,7 +454,7 @@ function PlotService.OnPrompt(player: Player, plot: number)
 	local saved = PlotService.GetPlot(plot)
 	if not saved then
 		plotPrompt:FireClient(player, plot, "Build")
-	elseif AnimalService.Count(plot) < Config.MaxAnimalsPerPen then
+	else
 		plotPrompt:FireClient(player, plot, "Gacha", saved.Pen)
 	end
 end

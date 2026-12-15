@@ -23,6 +23,9 @@
         "GachaCollect": {
           "$className": "RemoteEvent"
         },
+        "GachaChoose": {
+          "$className": "RemoteFunction"
+        },
         "Notice": {
           "$className": "RemoteEvent"
         },

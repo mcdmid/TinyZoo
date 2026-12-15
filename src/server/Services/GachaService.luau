@@ -3,6 +3,11 @@
 -- random animal of that rarity from the enclosure's zone. The animal is saved straight away;
 -- it walks into the enclosure when the player presses Collect (or after a short wait, in
 -- case they close the game mid-spin).
+--
+-- A full enclosure (Config.MaxAnimalsPerPen) can still spin. The new animal waits in
+-- Plots[n].Waiting until the player sells it or keeps it by setting one of the four free
+-- (GachaChoose). Rarities ticked in Data.AutoSell are sold straight away. If the player
+-- leaves before choosing, the waiting animal is sold the next time it matters.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -22,6 +27,7 @@ local GachaService = {}
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local spinRemote = remotes:WaitForChild("GachaSpin") :: RemoteFunction
 local collectRemote = remotes:WaitForChild("GachaCollect") :: RemoteEvent
+local chooseRemote = remotes:WaitForChild("GachaChoose") :: RemoteFunction
 
 local AUTO_COLLECT_SECONDS = 20
 
@@ -82,6 +88,24 @@ local function collect(plot: number)
 	PlotService.UpdatePrompt(plot)
 end
 
+local rarityOf: { [string]: string } = {}
+for _, animal in AnimalCatalog do
+	rarityOf[animal.Id] = animal.Rarity
+end
+
+-- Sells a plot's waiting animal (if any) and returns the coins paid.
+local function sellWaiting(player: Player, saved: PlayerData.Plot, zone: string): number
+	local id = saved.Waiting
+	if not id then
+		return 0
+	end
+	saved.Waiting = nil
+	local value = Economy.SellValue(rarityOf[id] or "Common", zone)
+	PlayerData.AddCoins(player, value, "SellAnimal")
+	EconomyLog.Count(player, "Sold_" .. (rarityOf[id] or "Common"))
+	return value
+end
+
 local function onSpin(player: Player, plot: unknown): (boolean, any)
 	if type(plot) ~= "number" then
 		return false, "Something went wrong."
@@ -97,10 +121,10 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 	if spinning[player] then
 		return false, "Already spinning!"
 	end
-	if #saved.Animals >= Config.MaxAnimalsPerPen then
-		return false, "This enclosure is full."
-	end
 	local data = PlayerData.Get(player)
+	local full = #saved.Animals >= Config.MaxAnimalsPerPen
+	-- Left over from a spin they walked away from: sell it so it's never stuck.
+	sellWaiting(player, saved, pen.Zone)
 	local animal = roll(pen.Zone, if data then data.Luck[pen.Zone] or 0 else 0)
 	if not animal then
 		return false, "No animals for this zone yet."
@@ -112,9 +136,25 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 
 	EconomyLog.Count(player, "Got_" .. animal.Rarity)
 	EconomyLog.Milestone(player, "FirstAnimal_" .. animal.Rarity)
+	local won: { [string]: any } = { Id = animal.Id, Name = animal.Name, Rarity = animal.Rarity }
+	if full then
+		local value = Economy.SellValue(animal.Rarity, pen.Zone)
+		if data and table.find(data.AutoSell, animal.Rarity) then
+			PlayerData.AddCoins(player, value, "SellAnimal")
+			EconomyLog.Count(player, "AutoSold_" .. animal.Rarity)
+			won.Sold = value
+		else
+			saved.Waiting = animal.Id
+			won.Full = true
+			won.Residents = table.clone(saved.Animals)
+			won.SellValue = value
+		end
+		return true, won
+	end
 	-- Save it now so it's never lost, then wait for the reel before it appears.
 	if data then
-		table.insert(data.Animals, { Id = animal.Id, Rarity = animal.Rarity })
+		local entry: PlayerData.Animal = { Id = animal.Id, Rarity = animal.Rarity }
+		table.insert(data.Animals, entry)
 		PlayerData.Refresh(player)
 	end
 	table.insert(saved.Animals, animal.Id)
@@ -126,11 +166,64 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 		spinning[player] = nil
 		collect(plot)
 	end)
-	return true, { Id = animal.Id, Name = animal.Name, Rarity = animal.Rarity }
+	return true, won
+end
+
+-- What to do with a full enclosure's new animal: ("Sell") or ("Keep", idToSetFree).
+-- Also ("AutoSell", rarity, on) to tick or untick a rarity for auto-selling.
+local function onChoose(player: Player, plot: unknown, action: unknown, arg: unknown, on: unknown): (boolean, any)
+	if player ~= PlotService.GetOwner() then
+		return false, "Only the zoo's owner can do that."
+	end
+	local data = PlayerData.Get(player)
+	if action == "AutoSell" then
+		if not data or type(arg) ~= "string" or not table.find(Config.Gacha.AutoSellChoices, arg) then
+			return false, "Something went wrong."
+		end
+		local at = table.find(data.AutoSell, arg)
+		if on == true and not at then
+			table.insert(data.AutoSell, arg)
+		elseif on ~= true and at then
+			table.remove(data.AutoSell, at)
+		end
+		PlayerData.Refresh(player)
+		return true, nil
+	end
+	if type(plot) ~= "number" then
+		return false, "Something went wrong."
+	end
+	local saved = PlotService.GetPlot(plot)
+	local pen = if saved then PenCatalog.ById[saved.Pen] else nil
+	if not saved or not pen or not saved.Waiting then
+		return false, "Nothing to choose."
+	end
+	if action == "Sell" then
+		return true, sellWaiting(player, saved, pen.Zone)
+	elseif action == "Keep" and type(arg) == "string" then
+		local at = table.find(saved.Animals, arg)
+		if not at then
+			return false, "That animal isn't in this enclosure."
+		end
+		local newId = saved.Waiting :: string
+		saved.Waiting = nil
+		saved.Animals[at] = newId
+		AnimalService.RemoveAnimal(plot, arg)
+		AnimalService.AddAnimal(plot, newId, true)
+		if data then
+			local entry: PlayerData.Animal = { Id = newId, Rarity = rarityOf[newId] or "Common" }
+			table.insert(data.Animals, entry)
+			PlayerData.Refresh(player)
+		end
+		EconomyLog.Count(player, "Released_" .. (rarityOf[arg] or "Common"))
+		PlotService.UpdatePrompt(plot)
+		return true, nil
+	end
+	return false, "Something went wrong."
 end
 
 function GachaService.Start()
 	spinRemote.OnServerInvoke = onSpin
+	chooseRemote.OnServerInvoke = onChoose
 	collectRemote.OnServerEvent:Connect(function(player: Player, plot: unknown)
 		if type(plot) == "number" and player == PlotService.GetOwner() then
 			spinning[player] = nil

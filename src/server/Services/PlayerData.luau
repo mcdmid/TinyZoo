@@ -23,6 +23,7 @@ export type Plot = {
 	Pen: string, -- PenCatalog id
 	Animals: { string }, -- animal ids living in it, max Config.MaxAnimalsPerPen
 	Decor: { { P: string, X: number, Z: number, L: number, T: number } }?, -- placed decor (see DecorKit)
+	Waiting: string?, -- a full enclosure's newly won animal, waiting to be sold or swapped in
 }
 
 export type Data = {
@@ -34,6 +35,7 @@ export type Data = {
 	TicketOffice: boolean, -- bought the ticket office, so visitors come
 	Luck: { [string]: number }, -- gacha luck level per zone, e.g. Luck["01_Garden"] = 2
 	Areas: { string }, -- land areas bought (ZooAreas ids); the starter area is always owned
+	AutoSell: { string }, -- rarities sold straight away when they're won for a full enclosure
 }
 
 local PlayerData = {}
@@ -52,6 +54,7 @@ local function defaultData(): Data
 		TicketOffice = false,
 		Luck = {},
 		Areas = { "Starter" },
+		AutoSell = {},
 	}
 end
 
@@ -94,6 +97,7 @@ local function mirror(player: Player)
 	player:SetAttribute("TutorialDone", PlayerData.TutorialDone(data))
 	player:SetAttribute("NextZone", PenCatalog.NextZone(data.Plots))
 	player:SetAttribute("Areas", table.concat(data.Areas, ","))
+	player:SetAttribute("AutoSell", table.concat(data.AutoSell, ","))
 	for zone, level in data.Luck do
 		player:SetAttribute("Luck_" .. zone, level)
 	end

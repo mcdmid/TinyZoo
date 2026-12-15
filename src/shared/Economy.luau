@@ -44,6 +44,12 @@ function Economy.LuckCost(zone: string, level: number): number?
 end
 
 -- What a visitor pays to watch one animal.
+-- Coins for selling an animal the player didn't keep (a full enclosure's extra animal).
+function Economy.SellValue(rarity: string, zone: string): number
+	local spins = Config.Gacha.SellInSpins[rarity] or 0.25
+	return math.max(1, Economy.Nice(spins * Economy.SpinCost(zone)))
+end
+
 function Economy.ViewFee(rarity: string, zone: string): number
 	local base = Config.Visitors.ViewFeeByRarity[rarity] or 0
 	return math.max(1, math.floor(base * Config.ZonePrices.ViewFeeGrowth ^ (Economy.ZoneNumber(zone) - 1) + 0.5))

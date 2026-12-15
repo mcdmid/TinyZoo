@@ -97,6 +97,7 @@ To rebuild after changing an animal: `python blender/build_animals.py --preview`
 - Walk up to a plot and press **E** (or tap the prompt) to open **Build an enclosure**. Each empty plot offers `PenCatalog.Choices()`: the Garden enclosure in a real game, all 20 zone enclosures when testing in Studio (`Config.Dev.AllEnclosures`). Prices are in `src/shared/PenCatalog.luau`.
 - The enclosure pops in piece by piece, then the gacha opens: a reel of silhouetted animals from the enclosure's zone spins, slows down and lands on the animal you win. Spin price, odds and spin time are in `Config.Gacha`.
 - A built enclosure with room (max 4 animals) shows an **Add an animal** prompt that opens the gacha again.
+- A full enclosure shows **Spin again**. After the spin the reel shows the four animals living there: tap one to set it free and keep the new animal, or sell the new one (`Config.Gacha.SellInSpins`). The **Always sell** toggles (Common, Uncommon, Rare) sell those straight away next time. Closing without choosing sells it.
 - To add a new enclosure: build and save it with the pen kit (below), then add an entry to `PenCatalog.Pens` with `Design = "<saved name>"` and add its id to `StarterChoices`.
 - Enclosures are built facing the visitors' path, so plots on the right-hand side get them turned round.
 - Each server's zoo belongs to the first player who joins (for now). Their saved plots are built; other players can look round but not build.
