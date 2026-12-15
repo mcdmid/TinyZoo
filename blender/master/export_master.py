@@ -14,7 +14,8 @@ and updates the sizes in src/shared/AnimalCatalog.luau.
 What it reads from the master file: in every "Zone_..." collection, each animal is an Empty named with the
 animal's game id, and all MESH objects parented under it are joined into one model (modifiers, rotation and
 scale applied; where the animal stands in the file is ignored). A plain mesh with no parent also counts as
-one animal. Colours come from the face colour attribute "Col" (faces without it export white).
+one animal. Colours come from the face colour attribute "Col", or any other colour
+attribute if a block has no "Col" (blocks with no colour attribute export white).
 Don't rename the animal Empties: the name is how the game finds the model.
 The master file itself is not changed.
 """
@@ -74,8 +75,12 @@ class Palette:
 
 
 def face_colours(me):
-    """sRGB8 colour of every polygon, from the 'Col' attribute (white if missing)."""
-    attr = me.color_attributes.get('Col')
+    """sRGB8 colour of every polygon, from the 'Col' attribute (white if missing).
+
+    Blocks Cam paints in Vertex Paint mode get a new attribute (usually
+    "Color"), so fall back to the active or first colour attribute."""
+    ca = me.color_attributes
+    attr = ca.get('Col') or ca.active_color or (ca[0] if len(ca) else None)
     out = []
     for poly in me.polygons:
         if attr is None:
