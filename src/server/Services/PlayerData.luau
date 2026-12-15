@@ -38,6 +38,8 @@ export type Data = {
 	AutoSell: { string }, -- rarities sold straight away when they're won for a full enclosure
 	UsedBuild: boolean, -- has opened build mode (or placed decor) at least once
 	Amenities: { { K: string, X: number, Z: number, T: number } }, -- toilets, snack stalls... (see Amenities)
+	BoostDay: string, -- UTC date ("2026-12-15") the daily boost was last used
+	Boost: { Plot: number, Until: number }?, -- the running boost (Until is os.time())
 }
 
 local PlayerData = {}
@@ -59,6 +61,8 @@ local function defaultData(): Data
 		AutoSell = {},
 		UsedBuild = false,
 		Amenities = {},
+		BoostDay = "",
+		Boost = nil,
 	}
 end
 
@@ -102,6 +106,9 @@ local function mirror(player: Player)
 	player:SetAttribute("NextZone", PenCatalog.NextZone(data.Plots))
 	player:SetAttribute("Areas", table.concat(data.Areas, ","))
 	player:SetAttribute("AutoSell", table.concat(data.AutoSell, ","))
+	player:SetAttribute("BoostDay", data.BoostDay)
+	player:SetAttribute("BoostPlot", if data.Boost then data.Boost.Plot else nil)
+	player:SetAttribute("BoostUntil", if data.Boost then data.Boost.Until else nil)
 	for zone, level in data.Luck do
 		player:SetAttribute("Luck_" .. zone, level)
 	end

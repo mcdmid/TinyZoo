@@ -16,6 +16,8 @@ local Economy = require(Shared:WaitForChild("Economy"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
 local PlotService = require(script.Parent:WaitForChild("PlotService"))
+local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
+local Workspace = game:GetService("Workspace")
 
 local UpgradeService = {}
 
@@ -46,6 +48,64 @@ local function buyLuck(player: Player, data: PlayerData.Data, pen: PenCatalog.Pe
 end
 
 -- A free piece's position: any number from 0 to 5, kept to 0.05 of a cell.
+-- Today's date in UTC, the day the daily boost resets.
+function UpgradeService.Today(): string
+	return os.date("!%Y-%m-%d") :: string
+end
+
+-- Is this plot boosted right now? (VisitorService doubles its viewing fees.)
+function UpgradeService.BoostFor(data: PlayerData.Data, plot: number): number
+	local boost = data.Boost
+	if boost and boost.Plot == plot and os.time() < boost.Until then
+		return Config.Boost.Multiplier
+	end
+	return 1
+end
+
+-- Sparkles over a boosted enclosure while it lasts (a few cheap particles).
+local function sparkle(plot: number, seconds: number)
+	local centre = ZooPlots.Centres[plot]
+	if not centre or seconds <= 0 then
+		return
+	end
+	local part = Instance.new("Part")
+	part.Name = "BoostSparkles"
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Transparency = 1
+	part.Size = Vector3.new(22, 1, 22)
+	part.Position = centre + Vector3.new(0, 4, 0)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	emitter.Color = ColorSequence.new(Color3.fromRGB(255, 220, 110))
+	emitter.LightEmission = 0.6
+	emitter.Rate = 6
+	emitter.Lifetime = NumberRange.new(1.2, 2)
+	emitter.Speed = NumberRange.new(1, 2)
+	emitter.Size = NumberSequence.new(0.8, 0)
+	emitter.Parent = part
+	part.Parent = Workspace
+	task.delay(seconds, function()
+		part:Destroy()
+	end)
+end
+
+local function boost(player: Player, data: PlayerData.Data, plot: number): (boolean, any)
+	local today = UpgradeService.Today()
+	if data.BoostDay == today then
+		return false, "You've used today's boost. Come back tomorrow!"
+	end
+	data.BoostDay = today
+	local seconds = Config.Boost.Minutes * 60
+	data.Boost = { Plot = plot, Until = os.time() + seconds }
+	PlayerData.Refresh(player)
+	EconomyLog.Count(player, "DailyBoost")
+	sparkle(plot, seconds)
+	return true, nil
+end
+
 local function free(v: unknown): number?
 	if type(v) == "number" and v == v and v >= 0 and v <= 5 then
 		return math.floor(v * 20 + 0.5) / 20
@@ -124,6 +184,8 @@ local function onInvoke(player: Player, action: unknown, plot: unknown, ...: any
 	local ok, result
 	if action == "BuyLuck" then
 		ok, result = buyLuck(player, data, pen)
+	elseif action == "Boost" then
+		ok, result = boost(player, data, plotNum)
 	elseif action == "Place" or action == "Remove" then
 		if not pen.Theme then
 			ok, result = false, "This enclosure can't be decorated."

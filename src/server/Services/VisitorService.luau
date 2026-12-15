@@ -22,6 +22,7 @@ local AssetLibrary = require(Services:WaitForChild("AssetLibrary"))
 local AnimalService = require(Services:WaitForChild("AnimalService"))
 local PlayerData = require(Services:WaitForChild("PlayerData"))
 local PlotService = require(Services:WaitForChild("PlotService"))
+local UpgradeService = require(Services:WaitForChild("UpgradeService"))
 local ZooRating = require(Services:WaitForChild("ZooRating"))
 local CoinPop = require(Services:WaitForChild("CoinPop"))
 local EconomyLog = require(Services:WaitForChild("EconomyLog"))
@@ -263,6 +264,11 @@ local function watchPlot(v: Visitor, plot: number)
 	end
 	if rng:NextNumber() < Config.Visitors.Chatter.WatchChance then
 		say(v.Part, pickLine(if rare and rng:NextNumber() < 0.6 then VisitorLines.Rare else VisitorLines.Watch))
+	end
+	local owner = PlotService.GetOwner()
+	local data = if owner then PlayerData.Get(owner) else nil
+	if data then
+		fee *= UpgradeService.BoostFor(data, plot)
 	end
 	payOwner(fee, v.Part, "ViewFee", true)
 end

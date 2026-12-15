@@ -155,6 +155,14 @@ Press **F** at a built enclosure for **Enclosure upgrades**:
   snacks and tidiness at set visitor counts; how well those are met is their **happiness**
   (HUD, under the rating), which scales what they pay (75% to 110%). Food amenities also sell
   snacks. Unhappy visitors sometimes show a thought bubble of what they want.
+- **Daily boost**: the enclosure upgrades menu (F at an enclosure) has a Boost tab. Once a
+  day (UTC) the player picks an enclosure and its viewing fees double for 10 minutes
+  (`Config.Boost`), with sparkles over it.
+- **Visitor chatter**: visitors sometimes say something in a speech bubble at an enclosure, or
+  mention what the zoo is missing. Lines (English and Tagalog) are in `src/shared/VisitorLines.luau`.
+- **Day and night** (`client/World/DayNight.luau`, `Config.DayNight`): soft warm lighting with a
+  14-minute day and 6-minute dusk/night/dawn, worked out on each device from the server clock.
+  It turns off depth of field and keeps bloom light, for phones.
 - **Zookeeper Nikki** (`ZookeeperService`): after the tutorial she stands at the entrance and
   sometimes walks the paths to check on an enclosure. After 10 minutes without using Build
   (and with coins for a piece) she walks over and suggests it (`Config.Zookeeper`).

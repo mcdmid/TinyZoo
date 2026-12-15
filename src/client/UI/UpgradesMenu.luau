@@ -1,11 +1,13 @@
 --!strict
--- The Enclosure upgrades menu (the "Upgrades" prompt at a built enclosure). Two tabs, so it
+-- The Enclosure upgrades menu (the "Upgrades" prompt at a built enclosure). Three tabs, so it
 -- fits a phone screen: "Decorate" lists every decor piece this zone's enclosure can buy
--- (picking one closes the menu and starts placing it with DecorPlacer), and "Gacha luck"
--- shows this zone's odds at the current level with a button to raise it.
+-- (picking one closes the menu and starts placing it with DecorPlacer), "Gacha luck"
+-- shows this zone's odds at the current level with a button to raise it, and "Boost" spends
+-- the free daily boost on this enclosure (Config.Boost).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -52,7 +54,7 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 	local tabBar = Instance.new("Frame")
 	tabBar.AnchorPoint = Vector2.new(0.5, 0)
 	tabBar.Position = UDim2.new(0.5, 0, 0, 30)
-	tabBar.Size = UDim2.fromOffset(380, 52)
+	tabBar.Size = UDim2.fromOffset(520, 52)
 	tabBar.BackgroundColor3 = Theme.PanelDeep
 	tabBar.Parent = panel
 	Theme.Round(tabBar, 999)
@@ -74,12 +76,12 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 			tabs[tabName].TextTransparency = if on then 0 else 0.35
 		end
 	end
-	for i, name in { "Decorate", "Gacha luck" } do
+	for i, name in { "Decorate", "Gacha luck", "Boost" } do
 		local tab = Instance.new("TextButton")
 		tab.Name = name
 		tab.LayoutOrder = i
 		tab.AutoButtonColor = false
-		tab.Size = UDim2.new(0.5, -2, 1, 0)
+		tab.Size = UDim2.new(1 / 3, -3, 1, 0)
 		tab.BackgroundColor3 = Theme.Card
 		tab.Font = Theme.Font
 		tab.TextSize = 22
@@ -243,6 +245,70 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 		else
 			Popup.Toast(result or "Couldn't upgrade luck.")
 		end
+	end)
+
+	-- Daily boost -------------------------------------------------------------
+	local boostPage = pages["Boost"]
+	local boostColumn = Instance.new("Frame")
+	boostColumn.AnchorPoint = Vector2.new(0.5, 0)
+	boostColumn.Position = UDim2.fromScale(0.5, 0)
+	boostColumn.Size = UDim2.new(0, 560, 1, -20)
+	boostColumn.BackgroundTransparency = 1
+	boostColumn.Parent = boostPage
+	local sparkles = Theme.Label(boostColumn, "✨", UDim2.new(1, 0, 0, 70), UDim2.fromOffset(0, 0))
+	sparkles.TextSize = 60
+	local boostAbout = Theme.Body(boostColumn, ("Once a day, pick an enclosure: its visitors pay x%d for %d minutes."):format(Config.Boost.Multiplier, Config.Boost.Minutes), 18, UDim2.new(1, 0, 0, 50), UDim2.fromOffset(0, 80))
+	boostAbout.TextWrapped = true
+	local boostStatus = Theme.Label(boostColumn, "", UDim2.new(1, 0, 0, 36), UDim2.fromOffset(0, 140))
+	Theme.MaxText(boostStatus, 26)
+	local boostButton = Theme.Button(boostColumn, "", Theme.Sun, UDim2.fromOffset(360, 64), UDim2.new(0.5, -180, 1, -64))
+
+	local function today(): string
+		return os.date("!%Y-%m-%d", math.floor(Workspace:GetServerTimeNow())) :: string
+	end
+	local function refreshBoost()
+		local untilTime = player:GetAttribute("BoostUntil")
+		local boostPlot = player:GetAttribute("BoostPlot")
+		local left = if type(untilTime) == "number" then untilTime - Workspace:GetServerTimeNow() else 0
+		local used = player:GetAttribute("BoostDay") == today()
+		if left > 0 then
+			local where = if boostPlot == plot then "This enclosure" else "Another enclosure"
+			boostStatus.Text = ("%s is boosted: %d:%02d left"):format(where, math.floor(left / 60), math.floor(left % 60))
+		elseif used then
+			boostStatus.Text = "Today's boost is used. Back tomorrow!"
+		else
+			boostStatus.Text = "Your boost is ready!"
+		end
+		boostButton.Visible = not used
+		boostButton.Text = "Boost this enclosure  ·  free"
+	end
+	refreshBoost()
+	local ticking = true
+	popup.Gui.Destroying:Connect(function()
+		ticking = false
+	end)
+	task.spawn(function()
+		while ticking do
+			task.wait(1)
+			if ticking then
+				refreshBoost()
+			end
+		end
+	end)
+	boostButton.Activated:Connect(function()
+		if busy then
+			return
+		end
+		busy = true
+		local ok, err = remote:InvokeServer("Boost", plot)
+		busy = false
+		if ok then
+			Popup.Toast(("Boosted! x%d coins here for %d minutes."):format(Config.Boost.Multiplier, Config.Boost.Minutes))
+		else
+			Popup.Toast(err or "Couldn't boost.")
+		end
+		task.wait(0.2)
+		refreshBoost()
 	end)
 
 	selectTab(lastTab)

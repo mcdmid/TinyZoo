@@ -163,6 +163,13 @@ Config.Amenities = {
 	RefundShare = 1, -- picked-up amenities give all their coins back
 }
 
+-- Daily boost (Enclosure upgrades menu > Boost): once a day (UTC), the player picks one
+-- enclosure and its viewing fees are multiplied for a while.
+Config.Boost = {
+	Multiplier = 2,
+	Minutes = 10,
+}
+
 -- Day and night (client/World/DayNight.luau). Daytime (6:00-18:00) lasts DayMinutes of real
 -- time and dusk-night-dawn NightMinutes. Everyone in a server sees the same time.
 Config.DayNight = {
