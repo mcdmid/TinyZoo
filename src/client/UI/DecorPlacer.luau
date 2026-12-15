@@ -106,7 +106,7 @@ end
 local function setTitle(s: State)
 	if s.Info then
 		local info = s.Info :: DecorKit.Info
-		s.Title.Text = ("%s  ·  %d coins"):format(info.Short, info.Price)
+		s.Title.Text = if info.Price == 0 then info.Short .. "  ·  free" else ("%s  ·  %d coins"):format(info.Short, info.Price)
 		s.ModeButton.Text = "Pick up (X)"
 	else
 		s.Title.Text = "Pick up mode: click a piece to take it back"

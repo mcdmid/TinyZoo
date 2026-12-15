@@ -138,7 +138,7 @@ Press **F** at a built enclosure for **Enclosure upgrades**:
   **R** to turn, **X** for pick up mode (refund), **Q** or **Done** to finish. Phones: tap to move the ghost,
   tap the same spot again to place. Rules (`src/shared/DecorKit.luau`): inside the 5x5, only stack on full
   climb blocks, nothing taller than 3 blocks (`Config.Decor.MaxHeight`). Prices per kind are in `Config.Decor`.
-  **Pool** (Lily Pond): a water floor block, 10% mud at the bottom and 90% water. It replaces that cell's floor
+  **Pool** (Lily Pond, free, at most half the enclosure, `Config.Decor.MaxPoolShare`): a water floor block, 10% mud at the bottom and 90% water. It replaces that cell's floor
   tile (the Pond floor is cut into 25 tiles for this), gets mud walls on sides with no pool next door, and only
   little decor such as lily pads can go on it. Add `POOL_ZONES` entries in `build_enclosures.py` to give other zones one.
   Decor is only for looks; animals walk round it. It saves per enclosure in `Plots[n].Decor`.

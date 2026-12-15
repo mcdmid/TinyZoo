@@ -86,8 +86,10 @@ Config.Luck = {
 Config.Decor = {
 	MaxHeight = 3, -- blocks: nothing may poke above 3 blocks over the enclosure floor
 	MaxPieces = 30, -- per enclosure
-	PriceByKind = { Decor = 5, Prop = 10, Climb = 10, Den = 30, Pool = 15 } :: { [string]: number },
+	-- Pool blocks are free.
+	PriceByKind = { Decor = 5, Prop = 10, Climb = 10, Den = 30, Pool = 0 } :: { [string]: number },
 	RefundShare = 1, -- share of the price given back when a piece is picked up again
+	MaxPoolShare = 0.5, -- at most this share of an enclosure's 25 cells can be pool (Cam: at least half stays floor)
 }
 
 Config.Dev = {

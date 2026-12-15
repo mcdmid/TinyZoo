@@ -176,7 +176,7 @@ function UpgradesMenu.Open(plot: number, penId: string?)
 		Theme.Label(card, info.Short, UDim2.new(1, -12, 0, 24), UDim2.fromOffset(6, 110))
 		local kind = Theme.Label(card, if info.Floor then "Water floor  ·  sunk in" else ("%s  ·  %d tall"):format(KIND_LABEL[info.Kind] or info.Kind, info.H), UDim2.new(1, -12, 0, 16), UDim2.fromOffset(6, 136))
 		kind.TextTransparency = 0.35
-		local price = Theme.Label(card, ("%d coins"):format(info.Price), UDim2.new(1, -24, 0, 26), UDim2.new(0, 12, 1, -32))
+		local price = Theme.Label(card, if info.Price == 0 then "Free" else ("%d coins"):format(info.Price), UDim2.new(1, -24, 0, 26), UDim2.new(0, 12, 1, -32))
 		price.BackgroundTransparency = 0
 		price.BackgroundColor3 = Theme.Coin
 		Theme.Round(price, 8)

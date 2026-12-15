@@ -84,7 +84,7 @@ local function scan()
 				Short = "Pool",
 				Kind = "Pool",
 				Theme = e.Key,
-				Price = Config.Decor.PriceByKind.Pool or 15,
+				Price = Config.Decor.PriceByKind.Pool or 0,
 				W = 1,
 				D = 1,
 				H = 0,
@@ -271,7 +271,15 @@ function DecorKit.Check(items: { Item }, info: Info, x: number, z: number, turn:
 	if x < 0 or z < 0 or x + w > GRID or z + d > GRID then
 		return false, "Keep it inside the enclosure."
 	end
-	if #items >= Config.Decor.MaxPieces then
+	-- Free pool blocks don't use up the piece limit.
+	local counted = 0
+	for _, item in items do
+		local other = DecorKit.Info(item.P)
+		if not (other and other.Floor) then
+			counted += 1
+		end
+	end
+	if not info.Floor and counted >= Config.Decor.MaxPieces then
 		return false, ("This enclosure has the most pieces it can hold (%d)."):format(Config.Decor.MaxPieces)
 	end
 	local top, blocked, pool, used = columns(items)
@@ -279,6 +287,13 @@ function DecorKit.Check(items: { Item }, info: Info, x: number, z: number, turn:
 		local k = x * GRID + z
 		if used[k] then
 			return false, "Pools go on an empty spot."
+		end
+		local pools = 0
+		for _ in pool do
+			pools += 1
+		end
+		if pools + 1 > math.floor(GRID * GRID * Config.Decor.MaxPoolShare) then
+			return false, "At least half the enclosure has to stay as floor."
 		end
 		return true, 0
 	end
