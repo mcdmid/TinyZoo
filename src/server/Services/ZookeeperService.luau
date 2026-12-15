@@ -9,7 +9,7 @@
 -- She greets a new player with Story.Intro, then each player with an unfinished objective
 -- gets "Objective" (text) and "ObjectiveTarget" (a Vector3) attributes, which the client
 -- shows at the top of the screen and as a sparkly trail along the path. Objectives, in order:
--- say hello to her, build an enclosure, get an animal, buy the ticket office.
+-- say hello to her (no banner: she greets you herself), build an enclosure, get an animal, buy the ticket office.
 -- This service also keeps the "ZooRating" and "GatesOpen" attributes up to date.
 --
 -- Her model is built from blocks here. To use a Blender model instead, import a part named
@@ -629,8 +629,11 @@ local function update()
 		setAttr(player, "ZooRating", rating)
 		setAttr(player, "GatesOpen", open)
 		local key, target = objectiveFor(player)
-		setAttr(player, "Objective", if key then Story.Objectives[key] else nil)
-		setAttr(player, "ObjectiveTarget", target)
+		-- No banner or trail for meeting Nikki: she walks up and greets you as soon as you
+		-- arrive, so the first objective you see is building an enclosure.
+		local shown = key ~= nil and key ~= "MeetKeeper"
+		setAttr(player, "Objective", if shown and key then Story.Objectives[key] else nil)
+		setAttr(player, "ObjectiveTarget", if shown then target else nil)
 		if key == "MeetKeeper" then
 			someoneToMeet = true
 			tryGreet(player)
