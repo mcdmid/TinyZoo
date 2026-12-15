@@ -5,7 +5,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 
@@ -32,7 +31,8 @@ local function open()
 		remote:FireServer("Music", not on)
 		paint()
 	end)
-	if #Config.Music.Day == 0 and #Config.Music.Night == 0 then
+	local Music = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("Music"))
+	if not Music.HasTracks() then
 		local note = Theme.Body(panel, "Music is coming soon!", 15, UDim2.new(1, -80, 0, 22), UDim2.fromOffset(40, 130))
 		note.TextXAlignment = Enum.TextXAlignment.Left
 	end
