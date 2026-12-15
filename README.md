@@ -216,3 +216,7 @@ It copies the pen into `ReplicatedStorage > Assets > PenDesigns > <plot name>`. 
 choices through `Design` in `src/shared/PenCatalog.luau`: a design called `Garden` is used for **Cosy Garden Meadow**
 and one called `GardenSimple` for **Garden Meadow**. If a design isn't saved, that choice uses its built-in pieces.
 The workshop is deleted when the game starts.
+
+## Music credit
+
+Background music: "Towball's Crossing Deluxe!" by Timothy Willis (royalty-free). Put this credit in the game description when the game is published. Track ids live in `Config.Music` in `src/shared/Config.luau`.

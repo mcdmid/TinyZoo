@@ -173,8 +173,8 @@ Config.Boost = {
 -- Background music (client/World/Music.luau): Cam's royalty-free pack "Towball's Crossing
 -- Deluxe!" (credit the artist in the game description: see Credit). Each part of the day has
 -- its own tracks, chosen to match the hour; they play shuffled, with a gap between tracks,
--- and crossfade when the time of day moves on. Upload each file in Creator Hub (Creations >
--- Audio) and paste its id in place of the 0 below. Tracks still at 0 are skipped. Players
+-- and crossfade when the time of day moves on. All 10 are uploaded to Cam's account (15 Dec).
+-- To add a track: upload it (Asset Manager > Import), paste its id. Id 0 = skipped. Players
 -- can turn music off in Settings.
 Config.Music = {
 	Volume = 0.35,
@@ -184,36 +184,36 @@ Config.Music = {
 		{
 			Name = "Morning", From = 5.5, To = 11,
 			Tracks = {
-				{ File = "Deluxe Loopable/02 Enjoying the Sunrise (Loopable Version).mp3", Id = 0 },
-				{ File = "Towball's Crossing/05 9am _ Towballs Crossing.mp3", Id = 0 },
+				{ File = "Deluxe Loopable/02 Enjoying the Sunrise (Loopable Version).mp3", Id = 119917592452580 },
+				{ File = "Towball's Crossing/05 9am _ Towballs Crossing.mp3", Id = 112941783270363 },
 			},
 		},
 		{
 			Name = "Midday", From = 11, To = 15,
 			Tracks = {
-				{ File = "Towball's Crossing/08 Noon _ Towball's Crossing.mp3", Id = 0 },
-				{ File = "Towball's Crossing/10 2pm _ Towball's Crossing.mp3", Id = 0 },
-				{ File = "Deluxe Standard/03 Spring is in the Air!.mp3", Id = 0 },
+				{ File = "Towball's Crossing/08 Noon _ Towball's Crossing.mp3", Id = 76589582627222 },
+				{ File = "Towball's Crossing/10 2pm _ Towball's Crossing.mp3", Id = 120442552831001 },
+				{ File = "Deluxe Standard/03 Spring is in the Air!.mp3", Id = 128817561311316 },
 			},
 		},
 		{
 			Name = "Afternoon", From = 15, To = 19.5,
 			Tracks = {
-				{ File = "Deluxe Loopable/07 Afternoon Boredom (Loopable Version).mp3", Id = 0 },
-				{ File = "Towball's Crossing/13 5pm _ Towball's Crossing.mp3", Id = 0 },
+				{ File = "Deluxe Loopable/07 Afternoon Boredom (Loopable Version).mp3", Id = 132265043820565 },
+				{ File = "Towball's Crossing/13 5pm _ Towball's Crossing.mp3", Id = 106076429564009 },
 			},
 		},
 		{
 			Name = "Night", From = 19.5, To = 5.5, -- wraps past midnight
 			Tracks = {
-				{ File = "Towball's Crossing/18 9pm _ Towball's Crossing.mp3", Id = 0 },
-				{ File = "Towball's Crossing/21 Midnight _ Towball's Crossing.mp3", Id = 0 },
-				{ File = "Deluxe Loopable/10 Goodnight and Sweet Dreams (Loopable Version).mp3", Id = 0 },
+				{ File = "Towball's Crossing/18 9pm _ Towball's Crossing.mp3", Id = 111318430036819 },
+				{ File = "Towball's Crossing/21 Midnight _ Towball's Crossing.mp3", Id = 98880397250270 },
+				{ File = "Deluxe Loopable/10 Goodnight and Sweet Dreams (Loopable Version).mp3", Id = 117419191775758 },
 			},
 		},
 	} :: { { Name: string, From: number, To: number, Tracks: { { File: string, Id: number } } } },
 	-- Credit line for the game description (required by the music licence).
-	Credit = "Music: Towball's Crossing Deluxe! (artist credit to confirm with Cam)",
+	Credit = "Music: Towball's Crossing Deluxe! by Timothy Willis",
 }
 
 -- Day and night (client/World/DayNight.luau). Daytime (6:00-18:00) lasts DayMinutes of real
