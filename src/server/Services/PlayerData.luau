@@ -56,7 +56,9 @@ export type Data = {
 	Liked: { [string]: number }, -- zoos this player liked: owner UserId -> week number
 	Likes: number, -- likes this zoo has had from visitors
 	Photo: { number }, -- the billboard photo camera: position x,y,z + look x,y,z (empty = default view)
-	Settings: { Music: boolean, Sfx: boolean? }, -- the player's Settings menu choices
+	-- The player's Settings menu choices. MusicVol/SfxVol are 0-1 sliders (Cam, 16 Dec); the old
+	-- on/off switches (Music/Sfx) still count as 0 when they were turned off.
+	Settings: { Music: boolean, Sfx: boolean?, MusicVol: number?, SfxVol: number? },
 	Tips: { [string]: boolean }, -- one-off tips Nikki has already given (e.g. Tips.Toilets)
 }
 
@@ -202,8 +204,9 @@ local function mirror(player: Player)
 	player:SetAttribute("BoostDay", data.BoostDay)
 	player:SetAttribute("ZooCode", if data.ZooCode ~= "" then data.ZooCode else nil)
 	player:SetAttribute("Likes", data.Likes)
-	player:SetAttribute("MusicOn", data.Settings.Music ~= false)
-	player:SetAttribute("SfxOn", data.Settings.Sfx ~= false)
+	local set = data.Settings
+	player:SetAttribute("MusicVol", set.MusicVol or (if set.Music == false then 0 else 1))
+	player:SetAttribute("SfxVol", set.SfxVol or (if set.Sfx == false then 0 else 1))
 	for zone, level in data.Luck do
 		player:SetAttribute("Luck_" .. zone, level)
 	end
@@ -374,7 +377,7 @@ function PlayerData.Refresh(player: Player)
 end
 
 function PlayerData.Start()
-	-- Settings menu choices (only known keys, only booleans).
+	-- Settings menu choices (only known keys; volumes 0-1).
 	local settingsRemote = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("Settings") :: RemoteEvent
 	settingsRemote.OnServerEvent:Connect(function(player: Player, key: unknown, value: unknown)
 		local data = cache[player]
@@ -383,6 +386,9 @@ function PlayerData.Start()
 			mirror(player)
 		elseif data and key == "Sfx" and type(value) == "boolean" then
 			data.Settings.Sfx = value
+			mirror(player)
+		elseif data and (key == "MusicVol" or key == "SfxVol") and type(value) == "number" and value == value then
+			(data.Settings :: any)[key] = math.clamp(math.floor(value * 100 + 0.5) / 100, 0, 1)
 			mirror(player)
 		end
 	end)

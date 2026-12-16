@@ -15,13 +15,15 @@ local SCALE = { 0, 2, 4, 7, 9, 12, 14, 16, 19, 21 }
 local Players = game:GetService("Players")
 
 local function play(id: string, volume: number, speed: number, soften: number?)
-	-- Settings > Sound effects off: stay quiet.
-	if Players.LocalPlayer:GetAttribute("SfxOn") == false then
+	-- Settings > Sound effects slider (0-1).
+	local level = Players.LocalPlayer:GetAttribute("SfxVol")
+	local scale = if type(level) == "number" then level else 1
+	if scale <= 0 then
 		return
 	end
 	local s = Instance.new("Sound")
 	s.SoundId = id
-	s.Volume = volume
+	s.Volume = volume * scale
 	s.PlaybackSpeed = speed
 	local eq = Instance.new("EqualizerSoundEffect")
 	eq.HighGain = -(soften or 18)

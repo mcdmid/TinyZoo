@@ -3,7 +3,7 @@
 -- night) has its own tracks from Cam's royalty-free pack, matched to the hour. Tracks play
 -- shuffled with a gap between them, and fade out when the time of day moves on so the next
 -- part's music can start. Played only on this device, quietly. The Settings menu's music
--- switch sets the "MusicOn" attribute (saved with the player's data).
+-- slider sets the "MusicVol" attribute (0-1) (saved with the player's data).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -75,15 +75,16 @@ function Music.Start()
 	sound.Parent = SoundService
 
 	local function wanted(): number
-		return if player:GetAttribute("MusicOn") == false then 0 else cfg.Volume
+		local level = player:GetAttribute("MusicVol")
+		return cfg.Volume * (if type(level) == "number" then level else 1)
 	end
 	local function fadeTo(volume: number, seconds: number)
 		local tween = TweenService:Create(sound, TweenInfo.new(seconds), { Volume = volume })
 		tween:Play()
 		tween.Completed:Wait()
 	end
-	player:GetAttributeChangedSignal("MusicOn"):Connect(function()
-		TweenService:Create(sound, TweenInfo.new(0.6), { Volume = if sound.IsPlaying then wanted() else 0 }):Play()
+	player:GetAttributeChangedSignal("MusicVol"):Connect(function()
+		TweenService:Create(sound, TweenInfo.new(0.25), { Volume = if sound.IsPlaying then wanted() else 0 }):Play()
 	end)
 
 	task.spawn(function()
