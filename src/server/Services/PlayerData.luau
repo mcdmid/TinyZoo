@@ -47,8 +47,11 @@ export type Data = {
 	PathStyle: { [string]: string }, -- style of each path tile ("cx,cz" -> style id); missing = Config.Land.DefaultPathStyle
 	ZooDecor: { { P: string, X: number, Z: number, R: number } }, -- trees, benches... placed freely (ZooLand)
 	LandV: number, -- save layout version (2 = free-build land)
-	BoostDay: string, -- UTC date ("2026-12-15") the daily boost was last used
-	Boost: { Plot: number, Until: number }?, -- the running boost (Until is os.time())
+	BoostDay: string, -- UTC date ("2026-12-15") this player last gave a Boost Ticket (visiting)
+	Boost: { Plot: number, Until: number }?, -- the running boost on this zoo (Plot 0 = whole zoo; Until is os.time())
+	ZooCode: string, -- this zoo's permanent visiting code ("" until one is claimed)
+	Liked: { [string]: number }, -- zoos this player liked: owner UserId -> week number
+	Likes: number, -- likes this zoo has had from visitors
 	Settings: { Music: boolean, Sfx: boolean? }, -- the player's Settings menu choices
 }
 
@@ -78,6 +81,9 @@ local function defaultData(): Data
 		LandV = 2,
 		BoostDay = "",
 		Boost = nil,
+		ZooCode = "",
+		Liked = {},
+		Likes = 0,
 		Settings = { Music = true },
 	}
 end
@@ -184,6 +190,8 @@ local function mirror(player: Player)
 		end
 	end
 	player:SetAttribute("BoostDay", data.BoostDay)
+	player:SetAttribute("ZooCode", if data.ZooCode ~= "" then data.ZooCode else nil)
+	player:SetAttribute("Likes", data.Likes)
 	player:SetAttribute("MusicOn", data.Settings.Music ~= false)
 	player:SetAttribute("SfxOn", data.Settings.Sfx ~= false)
 	player:SetAttribute("BoostPlot", if data.Boost then data.Boost.Plot else nil)
@@ -247,6 +255,29 @@ local function save(player: Player)
 end
 
 -- Public API -----------------------------------------------------------------
+
+-- Saves now and stops this server saving the player again (they're teleporting to another
+-- server, which loads the save; a late save from here could overwrite newer progress there).
+-- Resume undoes it if the teleport fails.
+function PlayerData.SaveForTeleport(player: Player): boolean
+	if not (store and cache[player] and loaded[player]) then
+		return store == nil or not loaded[player]
+	end
+	local ok = withRetries("Save " .. player.Name, function()
+		(store :: DataStore):SetAsync(key(player), cache[player], { player.UserId })
+		return true
+	end)
+	if ok then
+		loaded[player] = false
+	end
+	return ok
+end
+
+function PlayerData.Resume(player: Player)
+	if cache[player] and store then
+		loaded[player] = true
+	end
+end
 
 function PlayerData.Get(player: Player): Data?
 	return cache[player]

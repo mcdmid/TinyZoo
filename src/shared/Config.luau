@@ -222,9 +222,21 @@ Config.Storage = {
 	Max = 10,
 }
 
+-- Boost Tickets (Cam, 15 Dec): one a day, and you can only give it to someone else's zoo while
+-- visiting. It makes that whole zoo's visitors pay xMultiplier for Minutes; more tickets add
+-- time, up to MaxMinutes.
 Config.Boost = {
 	Multiplier = 2,
 	Minutes = 10,
+	MaxMinutes = 60,
+}
+
+-- Visiting other zoos by code (VisitService, client VisitMenu).
+Config.Visiting = {
+	CodeLength = 5,
+	CodeChars = "BCDFGHJKLMNPQRSTVWXZ23456789", -- no vowels (no accidental words), no 0/O 1/I
+	MinAccountDays = 3, -- Boost Tickets and Likes need an account at least this old (no alt farming)
+	OnlineSeconds = 150, -- an open zoo re-registers itself every minute; it's gone this long after
 }
 
 -- Background music (client/World/Music.luau): Cam's royalty-free pack "Towball's Crossing

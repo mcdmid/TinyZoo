@@ -55,10 +55,11 @@ function UpgradeService.Today(): string
 	return os.date("!%Y-%m-%d") :: string
 end
 
--- Is this plot boosted right now? (VisitorService doubles its viewing fees.)
+-- Is this plot boosted right now? (VisitorService doubles its viewing fees.) A Boost Ticket
+-- from a visitor boosts the whole zoo (Plot 0).
 function UpgradeService.BoostFor(data: PlayerData.Data, plot: number): number
 	local boost = data.Boost
-	if boost and boost.Plot == plot and os.time() < boost.Until then
+	if boost and (boost.Plot == 0 or boost.Plot == plot) and os.time() < boost.Until then
 		return Config.Boost.Multiplier
 	end
 	return 1
@@ -94,18 +95,11 @@ local function sparkle(plot: number, seconds: number)
 	end)
 end
 
-local function boost(player: Player, data: PlayerData.Data, plot: number): (boolean, any)
-	local today = UpgradeService.Today()
-	if data.BoostDay == today then
-		return false, "You've used today's boost. Come back tomorrow!"
+-- Sparkles over every enclosure in the zoo for a while (a visitor's Boost Ticket).
+function UpgradeService.SparkleZoo(plots: { number }, seconds: number)
+	for _, plot in plots do
+		sparkle(plot, seconds)
 	end
-	data.BoostDay = today
-	local seconds = Config.Boost.Minutes * 60
-	data.Boost = { Plot = plot, Until = os.time() + seconds }
-	PlayerData.Refresh(player)
-	EconomyLog.Count(player, "DailyBoost")
-	sparkle(plot, seconds)
-	return true, nil
 end
 
 local function free(v: unknown): number?
@@ -186,8 +180,6 @@ local function onInvoke(player: Player, action: unknown, plot: unknown, ...: any
 	local ok, result
 	if action == "BuyLuck" then
 		ok, result = buyLuck(player, data, pen)
-	elseif action == "Boost" then
-		ok, result = boost(player, data, plotNum)
 	elseif action == "RemoveEnclosure" then
 		ok, result = PlotService.RemoveEnclosure(player, plotNum)
 	elseif action == "FromHouse" then

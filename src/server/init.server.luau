@@ -20,6 +20,7 @@ local TicketOfficeService = require(Services:WaitForChild("TicketOfficeService")
 local AnimalShowcase = require(Services:WaitForChild("AnimalShowcase"))
 local EconomyLog = require(Services:WaitForChild("EconomyLog"))
 local ZooRating = require(Services:WaitForChild("ZooRating"))
+local VisitService = require(Services:WaitForChild("VisitService"))
 
 MapBuilder.Start()
 PlayerData.Start()
@@ -35,6 +36,7 @@ ZookeeperService.Start()
 TicketOfficeService.Start()
 VisitorService.Start()
 AnimalShowcase.Start()
+VisitService.Start()
 EconomyLog.SetSources(PlayerData.GetCoins, function(player: Player): number
 	local data = PlayerData.Get(player)
 	return if data then ZooRating.Compute(data) else 0

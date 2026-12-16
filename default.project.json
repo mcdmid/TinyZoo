@@ -44,6 +44,9 @@
         "ZooBuild": {
           "$className": "RemoteFunction"
         },
+        "Visit": {
+          "$className": "RemoteFunction"
+        },
         "Settings": {
           "$className": "RemoteEvent"
         },
