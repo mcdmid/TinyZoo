@@ -3,6 +3,10 @@
 -- server and the build-mode ghost use the same shapes. Each model's pivot is the middle of
 -- its footprint at ground level, with its front facing -Z.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local BuildingSet = require(script.Parent:WaitForChild("BuildingSet"))
+
 local AmenityModels = {}
 
 local function rgb(hex: string): Color3
@@ -198,9 +202,43 @@ local BUILDERS: { [string]: () -> Model } = {
 }
 
 -- A new model of this amenity (not parented), or nil for an unknown kind.
+-- The cosy Blender mesh for this kind (ReplicatedStorage.Assets.Buildings), if it's imported.
+local function meshFor(kind: string): BasePart?
+	local fit = BuildingSet.Amenities[kind]
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local folder = assets and assets:FindFirstChild("Buildings")
+	local part = if fit and folder then folder:FindFirstChild(fit.Mesh, true) else nil
+	if part and part:IsA("MeshPart") and part.MeshId ~= "" then
+		return part
+	end
+	return nil
+end
+
+-- A new model of this amenity (not parented), or nil for an unknown kind. Uses the cosy
+-- mesh when it's imported, otherwise the block model.
 function AmenityModels.Build(kind: string): Model?
 	local build = BUILDERS[kind]
-	return if build then build() else nil
+	if not build then
+		return nil
+	end
+	local model = build()
+	local mesh = meshFor(kind)
+	local fit = BuildingSet.Amenities[kind]
+	if mesh and fit and model.PrimaryPart then
+		local root = model.PrimaryPart
+		for _, child in model:GetChildren() do
+			if child ~= root then
+				child:Destroy()
+			end
+		end
+		local part = mesh:Clone()
+		part.Name = "Building"
+		part.Anchored = true
+		-- The mesh's front faces +Z; amenities face -Z, so turn it round.
+		part.CFrame = root.CFrame * CFrame.new(0, -root.Size.Y / 2, 0) * CFrame.Angles(0, math.pi, 0) * CFrame.new(fit.Offset)
+		part.Parent = model
+	end
+	return model
 end
 
 return AmenityModels

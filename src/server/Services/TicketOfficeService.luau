@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Landmarks = require(Shared:WaitForChild("Landmarks"))
+local BuildingSet = require(Shared:WaitForChild("BuildingSet"))
 local Story = require(Shared:WaitForChild("Story"))
 local Services = script.Parent
 local AssetLibrary = require(Services:WaitForChild("AssetLibrary"))
@@ -77,11 +78,17 @@ local function render(now: State, pop: boolean)
 	model.WorldPivot = CFrame.new(ground)
 
 	if bought then
-		local template = AssetLibrary.Get("TicketBooth")
+		-- The cosy ticket office (16 Dec redesign) when it's imported, else the old booth.
+		local swap = BuildingSet.Swaps.TicketBooth
+		local newer = AssetLibrary.Find(swap.Mesh)
+		local template = newer or AssetLibrary.Get("TicketBooth")
 		if template then
 			local booth = template:Clone()
 			booth.Anchored = true
 			booth.CFrame = CFrame.new(Landmarks.TicketOffice) * CFrame.Angles(0, math.rad(90 * Landmarks.TicketOfficeTurn), 0)
+			if newer then
+				booth.CFrame *= CFrame.new(swap.Shift)
+			end
 			if pop then
 				booth:SetAttribute("PopAt", Workspace:GetServerTimeNow())
 				booth:SetAttribute("PopFromGround", true)

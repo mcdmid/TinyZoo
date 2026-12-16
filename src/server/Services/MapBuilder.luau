@@ -12,6 +12,7 @@ local MapLayout = require(Shared:WaitForChild("MapLayout"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local Landmarks = require(Shared:WaitForChild("Landmarks"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
+local BuildingSet = require(Shared:WaitForChild("BuildingSet"))
 
 local MapBuilder = {}
 
@@ -124,12 +125,18 @@ function MapBuilder.Start()
 			turnstiles += 1
 			position = Landmarks.Turnstiles[turnstiles] or position
 		end
-		local source = AssetLibrary.Get(name)
+		-- The cosy redesign (16 Dec) replaces some pieces once its FBX is imported.
+		local swap = BuildingSet.Swaps[name]
+		local newer = if swap then AssetLibrary.Find(swap.Mesh) else nil
+		local source = newer or AssetLibrary.Get(name)
 		if source then
 			built += 1
 			local part = source:Clone()
 			part.Anchored = true
 			part.CFrame = MAP_ORIGIN * CFrame.new(position) * CFrame.Angles(0, math.rad(90 * turn), 0)
+			if newer and swap then
+				part.CFrame *= CFrame.new(swap.Shift)
+			end
 			part.Parent = map
 			if plot and name == "Tile_Lawn" then
 				local list = plotGround[plot] or {}
