@@ -229,6 +229,7 @@ local function load(player: Player)
 				warn("[PlayerData] Using unsaved test data. Turn on Studio Access to API Services to test saving.")
 				cache[player] = defaultData()
 				mirror(player)
+				player:SetAttribute("Saving", false)
 				player:SetAttribute("DataLoaded", true)
 				return
 			end
@@ -244,8 +245,10 @@ local function load(player: Player)
 		return
 	end
 	cache[player] = data
-	loaded[player] = true
+	loaded[player] = store ~= nil
 	mirror(player)
+	-- Lets the Studio Dev panel show whether this session's progress is being saved.
+	player:SetAttribute("Saving", store ~= nil)
 	player:SetAttribute("DataLoaded", true)
 end
 
@@ -328,6 +331,25 @@ function PlayerData.Reset(player: Player)
 		end
 	end
 	mirror(player)
+end
+
+-- Studio testing only: replace the saved zoo with a brand-new one and write it straight away,
+-- so the next Play starts from the very beginning (tutorial, empty land, starting coins).
+-- Returns true if the blank save reached the DataStore (false when saving is off).
+function PlayerData.Wipe(player: Player): boolean
+	if not cache[player] then
+		return false
+	end
+	cache[player] = defaultData()
+	mirror(player)
+	if not (store and loaded[player]) then
+		return false
+	end
+	local ok = withRetries("Wipe " .. player.Name, function()
+		(store :: DataStore):SetAsync(key(player), cache[player], { player.UserId })
+		return true
+	end)
+	return ok == true
 end
 
 function PlayerData.Refresh(player: Player)

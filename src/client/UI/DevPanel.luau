@@ -65,6 +65,7 @@ function DevPanel.Start()
 	local function addButton(text: string, onClick: () -> ())
 		order += 1
 		local button = Instance.new("TextButton")
+		button.Name = "DevButton" .. order
 		button.LayoutOrder = order
 		button.Size = UDim2.new(1, 0, 0, 34)
 		button.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -93,9 +94,42 @@ function DevPanel.Start()
 	addButton("Economy report", function()
 		remote:FireServer("EconomyReport")
 	end)
-	addButton("Reset my data", function()
-		remote:FireServer("ResetData")
+	-- Two taps, so a stray click can't throw a zoo away.
+	local armed = false
+	addButton("Wipe save", function() end)
+	local wipeButton = list:FindFirstChild("DevButton" .. order) :: TextButton
+	wipeButton.Activated:Connect(function()
+		if armed then
+			remote:FireServer("WipeSave")
+			return
+		end
+		armed = true
+		wipeButton.Text = "Tap again to wipe"
+		wipeButton.BackgroundColor3 = Color3.fromRGB(255, 214, 204)
+		task.delay(3, function()
+			armed = false
+			wipeButton.Text = "Wipe save"
+			wipeButton.BackgroundColor3 = Color3.new(1, 1, 1)
+		end)
 	end)
+
+	-- Saving on/off, so it's clear whether a test will be remembered.
+	order += 1
+	local status = Instance.new("TextLabel")
+	status.LayoutOrder = order
+	status.Size = UDim2.new(1, 0, 0, 26)
+	status.BackgroundTransparency = 1
+	status.Font = Theme.Font
+	status.TextScaled = true
+	status.Parent = list
+	local function showSaving()
+		local saving = player:GetAttribute("Saving")
+		status.Text = if saving == true then "💾 Saving: on"
+			elseif saving == false then "💾 Saving: off" else "💾 Loading…"
+		status.TextColor3 = if saving == false then Color3.fromRGB(196, 92, 72) else Theme.Text
+	end
+	player:GetAttributeChangedSignal("Saving"):Connect(showSaving)
+	showSaving()
 
 	toggle.Activated:Connect(function()
 		list.Visible = not list.Visible

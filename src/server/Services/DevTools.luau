@@ -30,6 +30,13 @@ function DevTools.Start()
 			PlayerData.AddCoins(player, arg, "DevButton")
 		elseif action == "EconomyReport" then
 			EconomyLog.Report(player)
+		elseif action == "WipeSave" then
+			-- A full fresh start: blank save written now, then the player is removed so every
+			-- service rebuilds from scratch on the next Play (enclosures, land, Nikki, tutorial).
+			local saved = PlayerData.Wipe(player)
+			player:Kick(if saved
+				then "Save wiped. Press Stop, then Play to start a brand-new zoo."
+				else "Save wiped for this test only (saving is off in Studio). Press Stop, then Play.")
 		elseif action == "ResetData" then
 			PlayerData.Reset(player)
 			PlotService.Refresh(player)
