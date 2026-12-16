@@ -216,7 +216,8 @@ Config.Music = {
 			Name = "Afternoon", From = 15, To = 19.5,
 			Tracks = {
 				{ File = "Deluxe Loopable/07 Afternoon Boredom (Loopable Version).mp3", Id = 132265043820565 },
-				{ File = "Towball's Crossing/13 5pm _ Towball's Crossing.mp3", Id = 106076429564009 },
+				-- 5pm (106076429564009) is "not approved" by Roblox moderation (16 Dec): off until re-uploaded.
+				{ File = "Towball's Crossing/13 5pm _ Towball's Crossing.mp3", Id = 0 },
 			},
 		},
 		{
