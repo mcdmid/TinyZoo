@@ -62,8 +62,7 @@ end
 
 -- The highest zone with an enclosure built (snack prices grow with the zoo).
 local function topZone(): string
-	local owner = PlotService.GetOwner()
-	local data = if owner then PlayerData.Get(owner) else nil
+	local data = PlotService.ZooData()
 	local best, bestN = "01_Garden", 1
 	if data then
 		for _, saved in data.Plots do
@@ -235,8 +234,7 @@ local function watchPlot(v: Visitor, plot: number)
 	for _, animal in AnimalService.GetPenAnimals(plot) do
 		fee += Economy.ViewFee(animal.Rarity, zone)
 	end
-	local owner = PlotService.GetOwner()
-	local data = if owner then PlayerData.Get(owner) else nil
+	local data = PlotService.ZooData()
 	if data then
 		fee *= UpgradeService.BoostFor(data, plot)
 	end
@@ -319,8 +317,7 @@ local function runVisitor(v: Visitor, areas: { [string]: boolean })
 		walkTo(v, p)
 	end
 	faceAndWait(v, Landmarks.TicketOffice, 1.2)
-	local owner = PlotService.GetOwner()
-	local data = if owner then PlayerData.Get(owner) else nil
+	local data = PlotService.ZooData()
 	local animals = 0
 	if data then
 		for _, saved in data.Plots do
@@ -570,7 +567,7 @@ function VisitorService.Start()
 		while true do
 			task.wait(TICK)
 			local owner = PlotService.GetOwner()
-			local data = if owner then PlayerData.Get(owner) else nil
+			local data = PlotService.ZooData()
 			if not (data and data.TicketOffice) then
 				due = 1 -- so the first visitor walks in as soon as the gates open
 				continue

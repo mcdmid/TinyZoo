@@ -213,7 +213,7 @@ local function billboard(index: number, total: number, card: ZooCard.Card, open:
 	sign(model, label, face * CFrame.new(0, mid + BOARD_H / 2 + 2.2, -0.2), BOARD_W * 0.8, 2.4)
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ObjectText = if open then ("%s's zoo  ·  open now"):format(card.N) else ("%s's zoo  ·  keeper away"):format(card.N)
+	prompt.ObjectText = if open then ("%s's zoo  ·  keeper's here 🟢"):format(card.N) else ("%s's zoo  ·  keeper away 💤"):format(card.N)
 	prompt.ActionText = "Fly there ✈"
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0

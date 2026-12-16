@@ -25,8 +25,7 @@ type State = "Hidden" | "ForSale" | "Bought"
 local shown: State? = nil -- what's built now
 
 local function state(): State
-	local owner = PlotService.GetOwner()
-	local data = if owner then PlayerData.Get(owner) else nil
+	local data = PlotService.ZooData()
 	if not data then
 		return "Hidden"
 	end
@@ -134,7 +133,8 @@ end
 function TicketOfficeService.Buy(player: Player)
 	local owner = PlotService.GetOwner()
 	if player ~= owner then
-		PlotService.Notify(player, if owner then ("This is %s's zoo."):format(owner.DisplayName) else "Loading the zoo...")
+		local name = PlotService.ZooName()
+		PlotService.Notify(player, if name then ("This is %s's zoo."):format(name) else "Loading the zoo...")
 		return
 	end
 	local data = PlayerData.Get(player)

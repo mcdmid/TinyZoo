@@ -265,6 +265,21 @@ end
 
 -- Public API -----------------------------------------------------------------
 
+-- Reads another player's save without loading it as theirs (tour servers show an offline
+-- keeper's zoo from it). The copy is never saved. nil if there's no save or it can't be read.
+function PlayerData.Peek(userId: number): Data?
+	if not store then
+		return nil
+	end
+	local ok, result = withRetries("Peek " .. userId, function()
+		return (store :: DataStore):GetAsync("Player_" .. userId)
+	end)
+	if not ok or type(result) ~= "table" then
+		return nil
+	end
+	return reconcile(result)
+end
+
 -- Saves now and stops this server saving the player again (they're teleporting to another
 -- server, which loads the save; a late save from here could overwrite newer progress there).
 -- Resume undoes it if the teleport fails.

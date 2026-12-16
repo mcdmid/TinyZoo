@@ -325,8 +325,7 @@ end
 -- Areas -------------------------------------------------------------------------------------
 
 local function ownerData(): (Player?, PlayerData.Data?)
-	local owner = PlotService.GetOwner()
-	return owner, if owner then PlayerData.Get(owner) else nil
+	return PlotService.GetOwner(), PlotService.ZooData()
 end
 
 local function owned(): { [string]: boolean }
@@ -465,8 +464,7 @@ local function buildOwned(area: ZooAreas.Area, parent: Instance, pop: boolean)
 			cellTiles[k] = nil
 		end
 	end
-	local owner = PlotService.GetOwner()
-	local data = if owner then PlayerData.Get(owner) else nil
+	local data = PlotService.ZooData()
 	local state = PlotService.LandState() or ZooLand.FromData({ Areas = { area.Id } })
 	layArea(area, parent, state, data, pop)
 	-- Swap the zoo's edge blocks for path where the land joins the starter garden, so the
@@ -484,8 +482,7 @@ end
 -- Re-lays whichever cells of bought land changed (paths laid or taken up, enclosures placed
 -- or taken down).
 function LandService.Refresh()
-	local owner = PlotService.GetOwner()
-	local data = if owner then PlayerData.Get(owner) else nil
+	local data = PlotService.ZooData()
 	local state = PlotService.LandState()
 	if not state then
 		return

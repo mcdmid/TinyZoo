@@ -232,8 +232,7 @@ end
 
 -- The paths she can walk: the car park way in plus the visitors' paths of owned areas.
 local function segments(): { { Vector3 } }
-	local owner = PlotService.GetOwner()
-	local data = if owner then PlayerData.Get(owner) else nil
+	local data = PlotService.ZooData()
 	local owned = ZooAreas.Owned(if data then data.Areas else nil)
 	local list = {}
 	for i = 1, #WAY_IN - 1 do
@@ -461,7 +460,8 @@ local function onTalk(player: Player)
 	end
 	local owner = PlotService.GetOwner()
 	if player ~= owner then
-		PlotService.Notify(player, if owner then ("This is %s's zoo."):format(owner.DisplayName) else "Loading the zoo...")
+		local name = PlotService.ZooName()
+		PlotService.Notify(player, if name then ("This is %s's zoo."):format(name) else "Loading the zoo...")
 		return
 	end
 	local data = PlayerData.Get(player)
@@ -509,7 +509,7 @@ end
 
 local function ownerReady(): (Player?, PlayerData.Data?)
 	local owner = PlotService.GetOwner()
-	local data = if owner then PlayerData.Get(owner) else nil
+	local data = PlotService.ZooData()
 	if owner and data and PlayerData.TutorialDone(data) then
 		return owner, data
 	end
@@ -705,7 +705,7 @@ end
 
 local function update()
 	local owner = PlotService.GetOwner()
-	local ownerData = if owner then PlayerData.Get(owner) else nil
+	local ownerData = PlotService.ZooData()
 	if owner and ownerData then
 		checkPaths(owner, ownerData)
 	end

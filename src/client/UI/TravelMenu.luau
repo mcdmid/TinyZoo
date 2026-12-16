@@ -30,6 +30,7 @@ type Info = {
 	Code: string,
 	Host: string?,
 	HostCode: string?,
+	Away: boolean?, -- a tour: the keeper is offline
 	Token: boolean,
 	Liked: boolean,
 	Likes: number,
@@ -169,7 +170,7 @@ function TravelMenu.Open()
 	local hub = info.Mode == "Hub"
 	local visiting = info.Host ~= nil
 	local title = if hub then "Zoo Island ✈" elseif visiting then ("%s's zoo"):format(info.Host :: string) else "Travel ✈"
-	local popup = Popup.Open("TravelMenu", 580, if visiting then 520 else 470, { Title = title, TitleColor = Theme.Sky })
+	local popup = Popup.Open("TravelMenu", 580, if visiting then (if info.Away then 560 else 520) else 470, { Title = title, TitleColor = Theme.Sky })
 	local panel = popup.Panel
 
 	local function fly(action: string, arg: any?)
@@ -216,6 +217,10 @@ function TravelMenu.Open()
 		end
 	else
 		if visiting then
+			if info.Away then
+				line(("💤 %s is away right now. Have a look round! Tokens and likes wait for them."):format(info.Host :: string), 15)
+				y += 10
+			end
 			line(("💛 %d likes  ·  code %s"):format(info.Likes, info.HostCode or "?"))
 			local like = Theme.Button(panel, "", Theme.Berry, UDim2.new(1, -80, 0, 60), UDim2.fromOffset(40, y))
 			local function paintLike(liked: boolean)
@@ -307,7 +312,8 @@ function TravelMenu.Start()
 			else
 				local plots = Workspace:FindFirstChild("ZooPlots")
 				local ownerId = if plots then plots:GetAttribute("OwnerId") else nil
-				local visiting = type(ownerId) == "number" and ownerId ~= 0 and ownerId ~= player.UserId
+				local tour = Workspace:GetAttribute("TourHost") ~= nil
+				local visiting = tour or (type(ownerId) == "number" and ownerId ~= 0 and ownerId ~= player.UserId)
 				if visiting then
 					-- Check the token now and then (cheap: the server answers from memory).
 					if os.clock() - lastAsk > 20 then
@@ -319,7 +325,8 @@ function TravelMenu.Start()
 							end
 						end)
 					end
-					table.insert(parts, ("Visiting %s's zoo"):format(tostring(Workspace:GetAttribute("ZooOwnerName") or "a friend")))
+					table.insert(parts, ("Visiting %s's zoo%s"):format(tostring(Workspace:GetAttribute("ZooOwnerName") or "a friend"),
+						if tour then " 💤" else ""))
 					if tokenLeft then
 						table.insert(parts, "🥉 token: tap a sign")
 					end

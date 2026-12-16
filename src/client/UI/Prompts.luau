@@ -49,7 +49,9 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	-- Some prompts read differently for visitors from other zoos (e.g. bronze tokens).
 	local plots = Workspace:FindFirstChild("ZooPlots")
 	local ownerId = if plots then plots:GetAttribute("OwnerId") else nil
-	local guest = type(ownerId) == "number" and ownerId ~= 0 and ownerId ~= player.UserId
+	-- A tour (the keeper is offline) makes everyone a guest.
+	local guest = Workspace:GetAttribute("TourHost") ~= nil
+		or (type(ownerId) == "number" and ownerId ~= 0 and ownerId ~= player.UserId)
 	local guestAction = prompt:GetAttribute("GuestAction")
 	local guestObject = prompt:GetAttribute("GuestObject")
 	local actionText = if guest and type(guestAction) == "string" then guestAction else prompt.ActionText

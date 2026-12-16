@@ -11,6 +11,12 @@
 --   * Visitors get one bronze token per zoo per day: tap an enclosure's sign to spend it, and
 --     that enclosure earns x2 for 10 minutes (more tokens add time).
 --   * Visitors can Like a zoo once a week; likes show as pins on its billboard.
+--   * A zoo whose keeper is OFFLINE can still be visited (Cam, 16 Dec): the visitor's plane opens
+--     a TOUR server that builds the zoo from a read-only copy of the keeper's save. Visitors
+--     walk round and pay nobody. Tokens and likes go into the ZooGifts store, and the keeper's
+--     server collects them when they next play (token time starts then and runs in real time).
+--     A tour lists itself in OnlineZoos with T = true so later visitors join the same tour,
+--     but a live zoo always takes the entry over.
 --
 -- One place runs both kinds of server: a zoo, or Zoo Island (HubService). Teleports carry
 -- {Mode, A = reserved server access code}. Teleports don't work in Studio.
@@ -46,10 +52,12 @@ local cfg = Config.Visiting
 local codes: DataStore? = nil
 local cards: DataStore? = nil
 local likesBoard: OrderedDataStore? = nil
+local gifts: DataStore? = nil -- tokens and likes left at a zoo while its keeper was away
 local online: MemoryStoreSortedMap? = nil
 local hubs: MemoryStoreSortedMap? = nil
 local accessCode: string? = nil -- this server's reserved-server access code, if it is one
 local mode = "Zoo"
+local tourHost: number? = nil -- tour server: the offline keeper's UserId
 local busy: { [Player]: boolean } = {}
 local registered: number? = nil -- owner UserId this server last listed as online
 local lastCard: { [number]: string } = {} -- owner UserId -> card fingerprint last saved
@@ -89,6 +97,21 @@ end
 
 local function owner(): Player?
 	return if PlotService then PlotService.GetOwner() else nil
+end
+
+-- The zoo on show here: its keeper's UserId, name and save (the live owner's, or on a tour the
+-- offline keeper's read-only copy). nil until a zoo has loaded.
+type Host = { Id: number, Name: string, Data: PlayerData.Data, Player: Player? }
+local function host(): Host?
+	if not PlotService then
+		return nil
+	end
+	local id = PlotService.ZooUserId()
+	local data = PlotService.ZooData()
+	if not (id and data) then
+		return nil
+	end
+	return { Id = id, Name = PlotService.ZooName() or "Someone", Data = data, Player = PlotService.GetOwner() }
 end
 
 -- Zoo codes ---------------------------------------------------------------------------------------
@@ -212,6 +235,7 @@ function VisitService.ListZoos(count: number): { number }
 	return out
 end
 
+-- Is the keeper playing right now? (A tour of their zoo doesn't count.)
 function VisitService.IsOpen(userId: number): boolean
 	if not online then
 		return false
@@ -219,12 +243,47 @@ function VisitService.IsOpen(userId: number): boolean
 	local ok, entry = pcall(function()
 		return (online :: MemoryStoreSortedMap):GetAsync(tostring(userId))
 	end)
-	return ok and type(entry) == "table"
+	return ok and type(entry) == "table" and not entry.T
 end
 
 -- Online list -------------------------------------------------------------------------------------
 
+-- A tour lists itself so later visitors join it, unless the keeper's live zoo is listed.
+local function registerTour()
+	-- Later visitors can only join a reserved server with its access code.
+	if not (online and tourHost and accessCode) or game.JobId == "" then
+		return
+	end
+	local entry = { J = game.JobId, A = accessCode, N = PlotService.ZooName(), T = true }
+	pcall(function()
+		(online :: MemoryStoreSortedMap):UpdateAsync(tostring(tourHost), function(old: any)
+			if type(old) == "table" and not old.T and old.J ~= game.JobId then
+				return nil -- the keeper is playing: leave their entry alone
+			end
+			return entry
+		end, cfg.OnlineSeconds)
+	end)
+end
+
+local function unregisterTour()
+	if not (online and tourHost) then
+		return
+	end
+	pcall(function()
+		(online :: MemoryStoreSortedMap):UpdateAsync(tostring(tourHost), function(old: any)
+			if type(old) == "table" and old.J == game.JobId then
+				return { J = "", T = true } -- gone; expires in a few seconds
+			end
+			return nil
+		end, 5)
+	end)
+end
+
 local function register()
+	if tourHost then
+		registerTour()
+		return
+	end
 	local o = owner()
 	if not online then
 		return
@@ -298,8 +357,26 @@ local function flyToZoo(player: Player, userId: number): (boolean, any)
 	if not found then
 		return false, "Couldn't reach that zoo. Try again in a moment."
 	end
-	if type(entry) ~= "table" or type(entry.J) ~= "string" then
-		return false, "That zoo is closed right now: its keeper isn't playing. Try again later!"
+	if tourHost == userId then
+		return false, "You're already here!"
+	end
+	if type(entry) ~= "table" or type(entry.J) ~= "string" or entry.J == "" then
+		-- Keeper offline and no tour open: start one, if they have a zoo to show.
+		if not VisitService.LoadCard(userId) then
+			return false, "That zoo isn't open for visitors yet."
+		end
+		if RunService:IsStudio() then
+			return false, "Flying works in the live game, not in a Studio test."
+		end
+		local ok, code = pcall(function()
+			return TeleportService:ReserveServer(game.PlaceId)
+		end)
+		if not ok then
+			return false, "The airplane couldn't take off. Try again in a moment."
+		end
+		EconomyLog.Count(player, "Visit")
+		EconomyLog.Count(player, "Tour")
+		return teleport(player, reserved(code, { Mode = "Zoo", Tour = userId }))
 	end
 	local options
 	if type(entry.A) == "string" then
@@ -379,34 +456,57 @@ end
 
 -- Guests: bronze tokens and likes -----------------------------------------------------------------
 
-local function guestCheck(player: Player): (Player?, string?)
-	local o = owner()
-	if not o then
+local function guestCheck(player: Player): (Host?, string?)
+	local h = host()
+	if not h then
 		return nil, "Nobody's zoo is open here."
 	end
-	if o == player then
+	-- Studio's tour of your own zoo lets you try tokens and likes on it.
+	local studioTour = tourHost ~= nil and RunService:IsStudio()
+	if h.Id == player.UserId and not studioTour then
 		return nil, "Tokens and likes are for other people's zoos. Fly to a friend's zoo to use them!"
 	end
 	local data = PlayerData.Get(player)
 	if not (data and PlayerData.TutorialDone(data)) then
 		return nil, "Finish setting up your own zoo first."
 	end
-	if player.AccountAge < cfg.MinAccountDays then
+	if player.AccountAge < cfg.MinAccountDays and not RunService:IsStudio() then
 		return nil, "Your account is a bit too new for that. Come back in a few days!"
 	end
-	return o, nil
+	return h, nil
 end
 
 -- Has this guest still got today's token for this zoo?
 local function hasToken(player: Player): boolean
-	local o = owner()
+	local h = host()
 	local data = PlayerData.Get(player)
-	return o ~= nil and o ~= player and data ~= nil and data.Tokens[tostring(o.UserId)] ~= today()
+	local mine = h ~= nil and h.Id == player.UserId and not (tourHost and RunService:IsStudio())
+	return h ~= nil and not mine and data ~= nil and data.Tokens[tostring(h.Id)] ~= today()
+end
+
+-- Leaves a gift for an offline keeper: minutes of boost on a plot and/or a like. Their zoo's
+-- server collects it next time they play. Returns false if the store couldn't be reached.
+local function leaveGift(hostId: number, plot: string?, minutes: number, addLike: number): boolean
+	if not gifts then
+		return false
+	end
+	local ok = pcall(function()
+		(gifts :: DataStore):UpdateAsync(tostring(hostId), function(old: any)
+			local g = if type(old) == "table" then old else {}
+			g.B = if type(g.B) == "table" then g.B else {}
+			g.L = (if type(g.L) == "number" then g.L else 0) + addLike
+			if plot then
+				g.B[plot] = math.min((g.B[plot] or 0) + minutes, Config.Boost.MaxMinutes)
+			end
+			return g
+		end)
+	end)
+	return ok
 end
 
 local function mirrorBoosts()
 	local o = owner()
-	local data = if o then PlayerData.Get(o) else nil
+	local data = if o then PlayerData.Get(o) else nil -- tours don't run boosts
 	local now = os.time()
 	local parts = {}
 	if data then
@@ -420,26 +520,48 @@ local function mirrorBoosts()
 end
 
 local function useToken(player: Player, plot: number): (boolean, any)
-	local o, err = guestCheck(player)
-	if not o then
+	local h, err = guestCheck(player)
+	if not h then
 		return false, err
 	end
 	local data = PlayerData.Get(player)
-	local hostData = PlayerData.Get(o)
-	if not (data and hostData) then
+	if not data then
 		return false, "One moment..."
 	end
-	local key = tostring(o.UserId)
+	local key = tostring(h.Id)
 	if data.Tokens[key] == today() then
 		return false, "You've used your bronze token here today. Come back tomorrow!"
 	end
-	local now = os.time()
 	local plotKey = tostring(plot)
-	local current = hostData.Boosts[plotKey]
-	local base = if current and current > now then current else now
-	local untilTime = math.min(base + Config.Boost.Minutes * 60, now + Config.Boost.MaxMinutes * 60)
-	if untilTime <= base then
-		return false, ("This enclosure is boosted for the next %d minutes already. Try another one!"):format(Config.Boost.MaxMinutes)
+	local minutes: number
+	if not h.Player then
+		-- Keeper offline (a tour): the token waits for them. The tour's copy keeps count so
+		-- one enclosure can't be given more than the cap while they're away.
+		local waiting = h.Data.PendingBoosts[plotKey] or 0
+		minutes = math.min(Config.Boost.Minutes, Config.Boost.MaxMinutes - waiting)
+		if minutes <= 0 then
+			return false, ("This enclosure already has %d minutes of tokens waiting. Try another one!"):format(Config.Boost.MaxMinutes)
+		end
+		if not leaveGift(h.Id, plotKey, minutes, 0) then
+			return false, "Couldn't leave your token just now. Try again in a moment."
+		end
+		h.Data.PendingBoosts[plotKey] = waiting + minutes
+	else
+		local hostData = h.Data
+		local now = os.time()
+		local current = hostData.Boosts[plotKey]
+		local base = if current and current > now then current else now
+		local untilTime = math.min(base + Config.Boost.Minutes * 60, now + Config.Boost.MaxMinutes * 60)
+		if untilTime <= base then
+			return false, ("This enclosure is boosted for the next %d minutes already. Try another one!"):format(Config.Boost.MaxMinutes)
+		end
+		hostData.Boosts[plotKey] = untilTime
+		minutes = math.floor((untilTime - now) / 60 + 0.5)
+		PlayerData.Refresh(h.Player)
+		UpgradeService.Sparkle(plot, untilTime - now)
+		mirrorBoosts()
+		PlotService.Notify(h.Player, ("%s used a bronze token on your enclosure! It earns x%d for %d minutes ✨"):format(
+			player.DisplayName, Config.Boost.Multiplier, minutes))
 	end
 	data.Tokens[key] = today()
 	-- Forget tokens from other days so the save stays small.
@@ -448,31 +570,42 @@ local function useToken(player: Player, plot: number): (boolean, any)
 			data.Tokens[k] = nil
 		end
 	end
-	hostData.Boosts[plotKey] = untilTime
 	PlayerData.Refresh(player)
-	PlayerData.Refresh(o)
-	UpgradeService.Sparkle(plot, untilTime - now)
-	mirrorBoosts()
 	EconomyLog.Count(player, "TokenGiven")
-	local minutes = math.floor((untilTime - now) / 60 + 0.5)
-	PlotService.Notify(o, ("%s used a bronze token on your enclosure! It earns x%d for %d minutes ✨"):format(
-		player.DisplayName, Config.Boost.Multiplier, minutes))
+	if not h.Player then
+		return true, ("Thank you! %s is away, so your token will make that enclosure earn x%d for %d minutes when they're back 🥉"):format(
+			h.Name, Config.Boost.Multiplier, minutes)
+	end
 	return true, ("Thank you! That enclosure earns x%d for %d minutes 🥉"):format(Config.Boost.Multiplier, minutes)
 end
 
 local function like(player: Player): (boolean, any)
-	local o, err = guestCheck(player)
-	if not o then
+	local h, err = guestCheck(player)
+	if not h then
 		return false, err
 	end
 	local data = PlayerData.Get(player)
-	local hostData = PlayerData.Get(o)
-	if not (data and hostData) then
+	if not data then
 		return false, "One moment..."
 	end
-	local key = tostring(o.UserId)
+	local key = tostring(h.Id)
 	if data.Liked[key] == week() then
 		return false, "You've liked this zoo this week. Thank you!"
+	end
+	if not h.Player and not leaveGift(h.Id, nil, 0, 1) then
+		return false, "Couldn't leave your like just now. Try again in a moment."
+	end
+	if not h.Player and cards then
+		-- Their billboard shows the new pin straight away (the card is theirs to rewrite later).
+		task.spawn(pcall, function()
+			(cards :: DataStore):UpdateAsync(key, function(card: any)
+				if type(card) ~= "table" then
+					return nil
+				end
+				card.L = (tonumber(card.L) or 0) + 1
+				return card
+			end)
+		end)
 	end
 	data.Liked[key] = week()
 	for k, w in data.Liked do
@@ -480,11 +613,13 @@ local function like(player: Player): (boolean, any)
 			data.Liked[k] = nil
 		end
 	end
-	hostData.Likes += 1
-	PlayerData.Refresh(o)
-	Workspace:SetAttribute("ZooLikes", hostData.Likes)
-	PlotService.Notify(o, ("%s liked your zoo! 💛"):format(player.DisplayName))
-	task.spawn(saveCard, o)
+	h.Data.Likes += 1
+	Workspace:SetAttribute("ZooLikes", h.Data.Likes)
+	if h.Player then
+		PlayerData.Refresh(h.Player)
+		PlotService.Notify(h.Player, ("%s liked your zoo! 💛"):format(player.DisplayName))
+		task.spawn(saveCard, h.Player)
+	end
 	return true, "You liked this zoo 💛 It'll show on its billboard."
 end
 
@@ -514,18 +649,19 @@ local function savePhoto(player: Player, value: unknown): (boolean, any)
 end
 
 local function info(player: Player): (boolean, any)
-	local o = owner()
+	local h = host()
 	local data = PlayerData.Get(player)
-	local hostData = if o then PlayerData.Get(o) else nil
-	local key = if o then tostring(o.UserId) else ""
+	local guest = h ~= nil and (h.Player ~= player)
+	local key = if h then tostring(h.Id) else ""
 	return true, {
 		Mode = mode,
 		Code = if data then data.ZooCode else "",
-		Host = if o and o ~= player then o.DisplayName else nil,
-		HostCode = if hostData and o ~= player then hostData.ZooCode else nil,
+		Host = if h and guest then h.Name else nil,
+		HostCode = if h and guest then h.Data.ZooCode else nil,
+		Away = tourHost ~= nil, -- a tour: the keeper is offline
 		Token = hasToken(player),
 		Liked = data ~= nil and data.Liked[key] == week(),
-		Likes = if hostData then hostData.Likes else (if data then data.Likes else 0),
+		Likes = if h then h.Data.Likes else (if data then data.Likes else 0),
 		Studio = RunService:IsStudio(),
 	}
 end
@@ -581,11 +717,41 @@ VisitService.Invoke = onInvoke
 
 -- Mirrors the open zoo's likes and owner on Workspace for everyone's HUD.
 local function mirrorZoo()
-	local o = owner()
-	local data = if o then PlayerData.Get(o) else nil
-	Workspace:SetAttribute("ZooLikes", if data then data.Likes else 0)
-	Workspace:SetAttribute("ZooOwnerName", if o then o.DisplayName else nil)
+	local h = host()
+	Workspace:SetAttribute("ZooLikes", if h then h.Data.Likes else 0)
+	Workspace:SetAttribute("ZooOwnerName", if h then h.Name else nil)
 	mirrorBoosts()
+end
+
+-- Collects gifts left by visitors while the keeper was away (or on a tour that's still open):
+-- likes are added now, token minutes go to PendingBoosts and start straight away.
+local function collectGifts(player: Player): boolean
+	local data = PlayerData.Get(player)
+	if not (gifts and data) then
+		return false
+	end
+	local ok, g = pcall(function()
+		return (gifts :: DataStore):RemoveAsync(tostring(player.UserId))
+	end)
+	if not ok or type(g) ~= "table" then
+		return false
+	end
+	local likes = if type(g.L) == "number" then math.max(0, math.floor(g.L)) else 0
+	if likes > 0 then
+		data.Likes += likes
+		PlotService.Notify(player, ("Visitors liked your zoo %d time%s while you were away 💛"):format(likes, if likes == 1 then "" else "s"))
+	end
+	local any = false
+	if type(g.B) == "table" then
+		for plot, minutes in g.B do
+			if type(plot) == "string" and type(minutes) == "number" and minutes > 0 then
+				data.PendingBoosts[plot] = math.min((data.PendingBoosts[plot] or 0) + minutes, Config.Boost.MaxMinutes)
+				any = true
+			end
+		end
+	end
+	PlayerData.Refresh(player)
+	return any or likes > 0
 end
 
 -- The owner is back: tokens spent while they were away start now (Cam: if the owner leaves
@@ -635,6 +801,7 @@ local function joined(player: Player)
 	local function ready()
 		ensureCode(player)
 		if mode == "Zoo" and owner() == player then
+			collectGifts(player)
 			applyPending(player)
 			register()
 			mirrorZoo()
@@ -673,6 +840,7 @@ end
 
 local function openStores()
 	pcall(function()
+		gifts = DataStoreService:GetDataStore("ZooGifts_v1")
 		codes = DataStoreService:GetDataStore("ZooCodes_v1")
 		cards = DataStoreService:GetDataStore("ZooCards_v1")
 		likesBoard = DataStoreService:GetOrderedDataStore("ZooLikes_v1")
@@ -681,6 +849,44 @@ local function openStores()
 		online = MemoryStoreService:GetSortedMap("OnlineZoos_v1")
 		hubs = MemoryStoreService:GetSortedMap("ZooIslands_v1")
 	end)
+end
+
+-- Makes this zoo server a tour of an offline keeper's zoo. Call before PlotService.Start.
+function VisitService.SetTour(userId: number)
+	tourHost = userId
+end
+
+-- Reads the keeper's save and card and builds their zoo (after the services have started).
+local function openTour(userId: number)
+	local data = PlayerData.Peek(userId)
+	local card = VisitService.LoadCard(userId)
+	local name = if card then card.N else nil
+	if not name then
+		local ok, username = pcall(function()
+			return Players:GetNameFromUserIdAsync(userId)
+		end)
+		name = if ok then username else "A keeper"
+	end
+	if not data then
+		for _, player in Players:GetPlayers() do
+			PlotService.Notify(player, "Couldn't open that zoo just now. Take the airplane home or to Zoo Island.")
+		end
+		return
+	end
+	PlotService.ShowTour(data, name :: string)
+	mirrorZoo()
+	registerTour()
+	local function welcome(player: Player)
+		task.delay(3, function()
+			if player.Parent then
+				PlotService.Notify(player, ("%s is away, but you're welcome to look round! Spend your bronze token on an enclosure for when they're back 🥉"):format(name :: string))
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(welcome)
+	for _, player in Players:GetPlayers() do
+		welcome(player)
+	end
 end
 
 -- serverMode: "Zoo" or "Hub".
@@ -711,6 +917,9 @@ function VisitService.Start(serverMode: string)
 		end
 	end)
 	parkAirplane()
+	if tourHost then
+		task.spawn(openTour, tourHost :: number)
+	end
 	Players.PlayerRemoving:Connect(function(player)
 		if registered == player.UserId then
 			saveCard(player)
@@ -728,6 +937,11 @@ function VisitService.Start(serverMode: string)
 			local o = owner()
 			if o then
 				saveCard(o)
+				-- Gifts from a tour that was still open when the keeper came back.
+				if collectGifts(o) then
+					applyPending(o)
+					sparkleAll()
+				end
 			end
 		end
 	end)
@@ -738,6 +952,7 @@ function VisitService.Start(serverMode: string)
 		end)
 	end)
 	game:BindToClose(function()
+		unregisterTour()
 		local o = owner()
 		if o then
 			saveCard(o)

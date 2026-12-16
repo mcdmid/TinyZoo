@@ -9,6 +9,8 @@
 --
 -- For now the server's zoo belongs to one player (the first to join): the plots are built
 -- from their save, and only they can build or spin. Others can walk round and watch.
+-- A TOUR server (VisitService) shows a zoo whose keeper is offline: it's built from a
+-- read-only copy of their save, nobody owns it, and nothing in it is ever saved.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -42,6 +44,9 @@ local WALK_OVER = { Floor = true, Water = true, Decor = true, Pool = true }
 
 local root: Folder
 local owner: Player? = nil
+local tourHost: number? = nil -- tour server: the offline keeper's UserId
+local tourData: PlayerData.Data? = nil -- and a read-only copy of their save, once loaded
+local tourName: string? = nil
 local plotModels: { [number]: Model } = {}
 local prompts: { [number]: ProximityPrompt } = {}
 local baseBoxes: { [number]: { AnimalService.Box } } = {} -- solid parts of the enclosure itself
@@ -56,12 +61,31 @@ local function key(plot: number): string
 	return tostring(plot)
 end
 
+-- The save the zoo is built from: the owner's, or on a tour the offline keeper's copy.
+function PlotService.ZooData(): PlayerData.Data?
+	if owner then
+		return PlayerData.Get(owner)
+	end
+	return tourData
+end
+
+-- Whose zoo this is (UserId), and their name, owner or offline keeper.
+function PlotService.ZooUserId(): number?
+	return if owner then owner.UserId else tourHost
+end
+
+function PlotService.ZooName(): string?
+	return if owner then owner.DisplayName else tourName
+end
+
+-- True on a tour server (the keeper is offline; the zoo is look-only).
+function PlotService.IsTour(): boolean
+	return tourHost ~= nil
+end
+
 -- The owner's saved enclosure on a plot, if any.
 function PlotService.GetPlot(plot: number): PlayerData.Plot?
-	if not owner then
-		return nil
-	end
-	local data = PlayerData.Get(owner)
+	local data = PlotService.ZooData()
 	return if data then data.Plots[key(plot)] else nil
 end
 
@@ -86,7 +110,7 @@ end
 
 -- The owner's land as ZooLand rules see it.
 function PlotService.LandState(): ZooLand.State?
-	local data = if owner then PlayerData.Get(owner) else nil
+	local data = PlotService.ZooData()
 	return if data then ZooLand.FromData(data) else nil
 end
 
@@ -98,7 +122,7 @@ end
 -- (the client's build mode reads them). Call after any change to them.
 function PlotService.SyncLand()
 	landRev += 1
-	local data = if owner then PlayerData.Get(owner) else nil
+	local data = PlotService.ZooData()
 	local state = if data then ZooLand.FromData(data) else nil
 	ZooPlots.Sync(if state then state.Plots else {})
 	if root then
@@ -596,11 +620,12 @@ end
 
 function PlotService.OnPrompt(player: Player, plot: number)
 	if player ~= owner then
-		if owner and guestPrompt and PlotService.GetPlot(plot) then
+		if PlotService.ZooData() and guestPrompt and PlotService.GetPlot(plot) then
 			guestPrompt(player, plot)
 			return
 		end
-		PlotService.Notify(player, if owner then ("This is %s's zoo."):format(owner.DisplayName) else "Loading the zoo...")
+		local name = PlotService.ZooName()
+		PlotService.Notify(player, if name then ("This is %s's zoo."):format(name) else "Loading the zoo...")
 		return
 	end
 	local saved = PlotService.GetPlot(plot)
@@ -733,7 +758,7 @@ function PlotService.FromAnimalHouse(player: Player, plot: number, index: number
 end
 
 local function claimZoo(player: Player)
-	if owner ~= nil or player.Parent == nil then
+	if owner ~= nil or tourHost ~= nil or player.Parent == nil then
 		return
 	end
 	owner = player
@@ -748,6 +773,20 @@ local function watchPlayer(player: Player)
 			claimZoo(player)
 		end)
 	end
+end
+
+-- Makes this a tour server for an offline keeper's zoo. Call before Start, so no guest
+-- claims the zoo; then ShowTour once their save has been read.
+function PlotService.SetTour(userId: number)
+	tourHost = userId
+	Workspace:SetAttribute("TourHost", userId)
+end
+
+function PlotService.ShowTour(data: PlayerData.Data, name: string)
+	tourData = data
+	tourName = name
+	Workspace:SetAttribute("ZooOwnerName", name)
+	renderAll()
 end
 
 -- Rebuilds every plot from the owner's save (after a data reset, for example).

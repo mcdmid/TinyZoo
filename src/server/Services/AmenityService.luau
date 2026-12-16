@@ -51,8 +51,7 @@ end
 
 local function renderAll()
 	folder:ClearAllChildren()
-	local owner = PlotService.GetOwner()
-	local data = if owner then PlayerData.Get(owner) else nil
+	local data = PlotService.ZooData()
 	if not data then
 		return
 	end

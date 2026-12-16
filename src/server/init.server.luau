@@ -12,22 +12,35 @@ local Workspace = game:GetService("Workspace")
 local Services = script:WaitForChild("Services")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
-local function detectMode(): string
+-- Returns the server's mode, and on a TOUR (an offline keeper's zoo) whose zoo it shows.
+local function detectMode(): (string, number?)
 	if RunService:IsStudio() then
-		return if Config.Dev.HubInStudio then "Hub" else "Zoo"
+		if Config.Dev.HubInStudio then
+			return "Hub", nil
+		end
+		if Config.Dev.TourInStudio then
+			-- Tour your own saved zoo, as a guest would see it while you're away.
+			local first = Players:GetPlayers()[1] or Players.PlayerAdded:Wait()
+			return "Zoo", first.UserId
+		end
+		return "Zoo", nil
 	end
 	if game.PrivateServerId == "" or game.PrivateServerOwnerId ~= 0 then
-		return "Zoo"
+		return "Zoo", nil
 	end
 	local first = Players:GetPlayers()[1] or Players.PlayerAdded:Wait()
 	local ok, join = pcall(function()
 		return first:GetJoinData()
 	end)
 	local data: any = if ok and type(join) == "table" then (join :: any).TeleportData else nil
-	return if type(data) == "table" and data.Mode == "Hub" then "Hub" else "Zoo"
+	if type(data) == "table" and data.Mode == "Hub" then
+		return "Hub", nil
+	end
+	local tour = if type(data) == "table" then tonumber(data.Tour) else nil
+	return "Zoo", tour
 end
 
-local mode = detectMode()
+local mode, tour = detectMode()
 Workspace:SetAttribute("ServerMode", mode)
 
 local AssetLibrary = require(Services:WaitForChild("AssetLibrary"))
@@ -59,6 +72,11 @@ local AnimalShowcase = require(Services:WaitForChild("AnimalShowcase"))
 local EconomyLog = require(Services:WaitForChild("EconomyLog"))
 local ZooRating = require(Services:WaitForChild("ZooRating"))
 
+if tour then
+	-- Before PlotService starts, so no guest claims the zoo.
+	PlotService.SetTour(tour)
+	VisitService.SetTour(tour)
+end
 MapBuilder.Start()
 PlayerData.Start()
 DevTools.Start()

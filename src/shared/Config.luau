@@ -323,6 +323,9 @@ Config.Dev = {
 	AnimalShowcase = false,
 	-- Studio only: start the test as Zoo Island (the visiting hub) instead of your zoo.
 	HubInStudio = false,
+	-- Studio only: start the test as a TOUR of your own saved zoo, as a guest would see it
+	-- while you're offline (look-only; bronze tokens and likes wait in ZooGifts for next time).
+	TourInStudio = false,
 }
 
 return Config
