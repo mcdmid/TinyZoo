@@ -144,7 +144,15 @@ Config.Decor = {
 -- grid half that size (they may sit on paths), and decor anywhere (src/shared/ZooLand.luau).
 -- An enclosure only earns when a path touches one of its sides.
 Config.Land = {
-	PathPrice = 5, -- coins per path tile (all back when it's taken up)
+	-- Path styles: every kind of item has a free option plus ones that cost coins. Price is
+	-- per tile, all back when it's taken up. Laying a different style over a path swaps it.
+	PathStyles = {
+		{ Id = "Dirt", Name = "Dirt track", Icon = "🟫", Price = 0, Blurb = "A cosy trodden track" },
+		{ Id = "Brick", Name = "Brick path", Icon = "🧱", Price = 5, Blurb = "Warm bricks, like the starter garden" },
+		{ Id = "Stepping", Name = "Stepping stones", Icon = "🪨", Price = 3, Blurb = "Flat stones in the grass" },
+		{ Id = "Stone", Name = "Stone slabs", Icon = "⬜", Price = 8, Blurb = "Smart pale paving" },
+	},
+	DefaultPathStyle = "Brick", -- paths saved before styles existed
 	MaxPaths = 1500,
 	-- Nikki walks over when an enclosure with animals has had no path beside it this long.
 	NoPathNudgeAfter = 300,

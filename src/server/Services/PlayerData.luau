@@ -44,6 +44,7 @@ export type Data = {
 	UsedBuild: boolean, -- has opened build mode (or placed decor) at least once
 	Amenities: { { K: string, X: number, Z: number, T: number } }, -- toilets, snack stalls... (see Amenities; half-grid steps)
 	Paths: { string }, -- path tiles the player laid on bought land, "cx,cz" (ZooLand)
+	PathStyle: { [string]: string }, -- style of each path tile ("cx,cz" -> style id); missing = Config.Land.DefaultPathStyle
 	ZooDecor: { { P: string, X: number, Z: number, R: number } }, -- trees, benches... placed freely (ZooLand)
 	LandV: number, -- save layout version (2 = free-build land)
 	BoostDay: string, -- UTC date ("2026-12-15") the daily boost was last used
@@ -72,6 +73,7 @@ local function defaultData(): Data
 		UsedBuild = false,
 		Amenities = {},
 		Paths = {},
+		PathStyle = {},
 		ZooDecor = {},
 		LandV = 2,
 		BoostDay = "",

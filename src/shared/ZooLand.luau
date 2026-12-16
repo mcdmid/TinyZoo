@@ -25,13 +25,27 @@ ZooLand.Ground = MapLayout.GroundHeight
 export type PlotAt = { X: number, Z: number, T: number }
 export type DecorItem = { P: string, X: number, Z: number, R: number }
 export type DecorInfo = { Id: string, Name: string, Icon: string, Price: number, Radius: number, Extra: { string }? }
+export type PathStyle = { Id: string, Name: string, Icon: string, Price: number, Blurb: string }
 export type State = {
 	Owned: { [string]: boolean },
 	Paths: { [string]: boolean }, -- player path cells, "cx,cz"
+	PathStyles: { [string]: string }, -- style of each path cell that isn't the default
 	Plots: { [number]: PlotAt }, -- placed enclosures (not the starter area's four)
 	Amenities: { Amenities.Item },
 	Decor: { DecorItem },
 }
+
+ZooLand.PathStyles = {} :: { PathStyle }
+ZooLand.PathStyleById = {} :: { [string]: PathStyle }
+for _, item in Config.Land.PathStyles do
+	local style = item :: PathStyle
+	table.insert(ZooLand.PathStyles, style)
+	ZooLand.PathStyleById[style.Id] = style
+end
+
+function ZooLand.StyleOf(state: State, k: string): string
+	return state.PathStyles[k] or Config.Land.DefaultPathStyle
+end
 
 ZooLand.Decor = {} :: { DecorInfo }
 ZooLand.DecorById = {} :: { [string]: DecorInfo }
@@ -210,12 +224,14 @@ end
 
 -- Paths ---------------------------------------------------------------------------------------
 
-function ZooLand.CheckPath(state: State, cx: number, cz: number): (boolean, string?)
+-- style: laying a different style over an existing path swaps it.
+function ZooLand.CheckPath(state: State, cx: number, cz: number, style: string?): (boolean, string?)
 	local centre = ZooLand.CellCentre(cx, cz)
 	if not ZooLand.AreaAt(state.Owned, centre.X, centre.Z) then
 		return false, "Paths go on land you've bought (past the starter garden)."
 	end
-	if state.Paths[ZooLand.Key(cx, cz)] then
+	local k = ZooLand.Key(cx, cz)
+	if state.Paths[k] and (style == nil or ZooLand.StyleOf(state, k) == style) then
 		return false, "There's a path here already."
 	end
 	if ZooLand.PlotAtCell(state, cx, cz) then
@@ -318,6 +334,12 @@ function ZooLand.FromData(data: any): State
 	for _, k in data.Paths or {} do
 		paths[k] = true
 	end
+	local styles = {}
+	for k, style in data.PathStyle or {} do
+		if paths[k] and style ~= Config.Land.DefaultPathStyle then
+			styles[k] = style
+		end
+	end
 	local plots = {}
 	for k, saved in data.Plots or {} do
 		local n = tonumber(k)
@@ -328,6 +350,7 @@ function ZooLand.FromData(data: any): State
 	return {
 		Owned = ZooAreas.Owned(data.Areas),
 		Paths = paths,
+		PathStyles = styles,
 		Plots = plots,
 		Amenities = data.Amenities or {},
 		Decor = data.ZooDecor or {},
@@ -356,23 +379,31 @@ function ZooLand.DecodePlots(text: string?): { [number]: PlotAt }
 	return plots
 end
 
-function ZooLand.EncodePaths(paths: { [string]: boolean }): string
+-- "cx,cz" for default-style tiles, "cx,cz=Style" for the rest.
+function ZooLand.EncodePaths(paths: { [string]: boolean }, styles: { [string]: string }?): string
 	local list = {}
 	for k in paths do
-		table.insert(list, k)
+		local style = if styles then styles[k] else nil
+		table.insert(list, if style then k .. "=" .. style else k)
 	end
 	table.sort(list)
 	return table.concat(list, ";")
 end
 
-function ZooLand.DecodePaths(text: string?): { [string]: boolean }
-	local set = {}
-	for _, k in string.split(text or "", ";") do
-		if k ~= "" then
-			set[k] = true
+function ZooLand.DecodePaths(text: string?): ({ [string]: boolean }, { [string]: string })
+	local set, styles = {}, {}
+	for _, chunk in string.split(text or "", ";") do
+		if chunk ~= "" then
+			local k, style = string.match(chunk, "^([^=]+)=(.+)$")
+			if k and style then
+				set[k] = true
+				styles[k] = style
+			else
+				set[chunk] = true
+			end
 		end
 	end
-	return set
+	return set, styles
 end
 
 return ZooLand

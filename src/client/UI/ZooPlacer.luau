@@ -91,7 +91,7 @@ end
 
 local function readState(): ZooLand.State
 	local root = plotsRoot()
-	local paths = ZooLand.DecodePaths(if root then root:GetAttribute("Paths") :: string? else nil)
+	local paths, styles = ZooLand.DecodePaths(if root then root:GetAttribute("Paths") :: string? else nil)
 	local plots = ZooLand.DecodePlots(if root then root:GetAttribute("Placed") :: string? else nil)
 	local amenities: { Amenities.Item } = {}
 	local amenityFolder = Workspace:FindFirstChild("Amenities")
@@ -112,6 +112,7 @@ local function readState(): ZooLand.State
 	return {
 		Owned = ZooAreas.Owned(Players.LocalPlayer:GetAttribute("Areas") :: string?),
 		Paths = paths,
+		PathStyles = styles,
 		Plots = plots,
 		Amenities = amenities,
 		Decor = decor,
@@ -270,7 +271,8 @@ local function setTitle(s: State)
 			s.ModeButton.Text = "✚"
 			caption(s.ModeButton, "Lay paths", "X")
 		else
-			s.Title.Text = ("🧱 Path  ·  %s coins a tile"):format(Economy.Format(Config.Land.PathPrice))
+			local style = ZooLand.PathStyleById[tool.Id or Config.Land.DefaultPathStyle]
+			s.Title.Text = ("%s %s  ·  %s"):format(style.Icon, style.Name, if style.Price > 0 then Economy.Format(style.Price) .. " coins a tile" else "free")
 			s.Hint.Text = if touch then "Tap the grass to lay a tile. Visitors need a path beside each enclosure"
 				else "Click, or hold and drag, to lay paths. Visitors need a path beside each enclosure"
 			caption(s.ModeButton, "Take up", "X")
@@ -351,7 +353,7 @@ local function updateTool(s: State)
 			ok = land.Paths[ZooLand.Key(cx, cz)] == true
 			reason = if ok then nil else "There's no path of yours there."
 		else
-			ok, reason = ZooLand.CheckPath(land, cx, cz)
+			ok, reason = ZooLand.CheckPath(land, cx, cz, tool.Id)
 		end
 		spot = { X = cx, Z = cz, Ok = ok, Reason = reason }
 		cframe = CFrame.new(ZooLand.CellCentre(cx, cz))
@@ -437,9 +439,10 @@ local function flushPaths(s: State)
 	local cells = s.Queue
 	s.Queue = {}
 	local erase = s.Erase
+	local style = if s.Tool then (s.Tool :: Tool).Id else nil
 	s.Busy = true
 	task.spawn(function()
-		local ok, err = buildRemote:InvokeServer(if erase then "RemovePaths" else "Paths", cells)
+		local ok, err = buildRemote:InvokeServer(if erase then "RemovePaths" else "Paths", cells, style)
 		s.Busy = false
 		for _, c in cells do
 			s.Pending[ZooLand.Key(c[1], c[2])] = nil
@@ -467,7 +470,8 @@ local function queueCell(s: State, cx: number, cz: number)
 			return
 		end
 	else
-		local ok, reason = ZooLand.CheckPath(land, cx, cz)
+		local tool = s.Tool
+		local ok, reason = ZooLand.CheckPath(land, cx, cz, if tool then tool.Id else nil)
 		if not ok then
 			if not s.Painting then
 				Popup.Toast(reason or "A path can't go there.")

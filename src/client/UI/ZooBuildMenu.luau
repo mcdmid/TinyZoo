@@ -12,7 +12,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Amenities = require(Shared:WaitForChild("Amenities"))
-local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Economy"))
 local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
 local ZooLand = require(Shared:WaitForChild("ZooLand"))
@@ -124,11 +123,14 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 			return type(coins) ~= "number" or coins >= price
 		end
 		if current == "Paths" then
-			sub.Text = "Visitors walk on paths, and only see enclosures with a path beside them."
+			sub.Text = "Click and drag to lay paths. Lay another style over a path to swap it."
 			if not needLand() then
-				card(1, "🧱", "Path", "Click and drag to lay a line of tiles", ("%s each"):format(Economy.Format(Config.Land.PathPrice)), canPay(Config.Land.PathPrice), function()
-					ZooPlacer.Start({ Kind = "Path" }, reopen)
-				end)
+				for i, style in ZooLand.PathStyles do
+					local priceText = if style.Price > 0 then ("%s a tile"):format(Economy.Format(style.Price)) else "Free"
+					card(i, style.Icon, style.Name, style.Blurb, priceText, canPay(style.Price), function()
+						ZooPlacer.Start({ Kind = "Path", Id = style.Id }, reopen)
+					end)
+				end
 			end
 		elseif current == "Enclosures" then
 			sub.Text = "Place enclosures anywhere on your land, then lay a path up to one side."

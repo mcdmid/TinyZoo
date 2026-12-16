@@ -3,7 +3,7 @@
 -- taking up paths, placing enclosures, and placing zoo decor (trees, benches, lamps...).
 -- Buildings (amenities) have their own remote in AmenityService. The client's build mode
 -- calls the "ZooBuild" remote:
---   ("Paths", { {cx, cz}, ... })        -> ok, error, laid      lay path tiles (a drag lays several)
+--   ("Paths", { {cx, cz}, ... }, style) -> ok, error, laid      lay path tiles (a drag lays several)
 --   ("RemovePaths", { {cx, cz}, ... })  -> ok, error, removed   take them up (coins back)
 --   ("Enclosure", penId, cx, cz, turn)  -> ok, error | plot     a new enclosure (PlotService)
 --   ("Decor", id, x, z, yaw)            -> ok, error            place a decoration
@@ -144,25 +144,40 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 
 	if action == "Paths" then
 		local cells = cellList(a)
-		if not cells then
+		local style = if type(b) == "string" then ZooLand.PathStyleById[b] else ZooLand.PathStyleById[Config.Land.DefaultPathStyle]
+		if not cells or not style then
 			return false, "Something went wrong."
 		end
 		local state = ZooLand.FromData(data)
 		local laid, lastErr = 0, nil
 		for _, cell in cells do
-			if #data.Paths >= Config.Land.MaxPaths then
+			local k = ZooLand.Key(cell[1], cell[2])
+			local existing = state.Paths[k]
+			if not existing and #data.Paths >= Config.Land.MaxPaths then
 				lastErr = "That's as many path tiles as the zoo can hold."
 				break
 			end
-			local ok, err = ZooLand.CheckPath(state, cell[1], cell[2])
+			local ok, err = ZooLand.CheckPath(state, cell[1], cell[2], style.Id)
 			if ok then
-				if not PlayerData.SpendCoins(player, Config.Land.PathPrice, "Path") then
-					lastErr = ("You need %d coins for a path tile."):format(Config.Land.PathPrice)
+				-- Swapping a style: the old tile's coins come back, the new one is paid for.
+				local old = if existing then ZooLand.PathStyleById[ZooLand.StyleOf(state, k)] else nil
+				local refund = if old then old.Price else 0
+				if style.Price > data.Coins + refund then
+					lastErr = ("You need %d coins for a tile of %s."):format(style.Price, style.Name:lower())
 					break
 				end
-				local k = ZooLand.Key(cell[1], cell[2])
-				table.insert(data.Paths, k)
-				state.Paths[k] = true
+				if refund > 0 then
+					PlayerData.AddCoins(player, refund, "PathRefund")
+				end
+				if style.Price > 0 then
+					PlayerData.SpendCoins(player, style.Price, "Path")
+				end
+				if not existing then
+					table.insert(data.Paths, k)
+					state.Paths[k] = true
+				end
+				data.PathStyle[k] = if style.Id == Config.Land.DefaultPathStyle then nil else style.Id
+				state.PathStyles[k] = data.PathStyle[k]
 				laid += 1
 			else
 				lastErr = err
@@ -179,17 +194,22 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 		if not cells then
 			return false, "Something went wrong."
 		end
-		local removed = 0
+		local removed, refund = 0, 0
 		for _, cell in cells do
 			local k = ZooLand.Key(cell[1], cell[2])
 			local i = table.find(data.Paths, k)
 			if i then
 				table.remove(data.Paths, i)
+				local style = ZooLand.PathStyleById[data.PathStyle[k] or Config.Land.DefaultPathStyle]
+				refund += if style then style.Price else 0
+				data.PathStyle[k] = nil
 				removed += 1
 			end
 		end
 		if removed > 0 then
-			PlayerData.AddCoins(player, removed * Config.Land.PathPrice, "PathRefund")
+			if refund > 0 then
+				PlayerData.AddCoins(player, refund, "PathRefund")
+			end
 			landChanged()
 		end
 		return removed > 0, if removed > 0 then nil else "There's no path of yours there.", removed

@@ -55,7 +55,7 @@ local fieldsFolder: Folder
 local areasFolder: Folder
 local areaModels: { [string]: Instance } = {}
 -- The tile on each cell of bought land, so only cells that change are re-laid.
-local cellTiles: { [string]: { Part: BasePart?, Kind: string, Area: string } } = {}
+local cellTiles: { [string]: { Part: Instance?, Kind: string, Area: string } } = {}
 local busy: { [Player]: boolean } = {}
 
 local function block(parent: Instance, name: string, size: Vector3, cframe: CFrame, color: Color3, collide: boolean?, shadow: boolean?): Part
@@ -354,8 +354,9 @@ local GRASS = { "Tile_Grass_1", "Tile_Grass_1", "Tile_Grass_2", "Tile_Grass_2", 
 -- What a cell of bought land should show: "Path", "Lawn" (under an enclosure that has no
 -- floor of its own), "None" (under one that does) or "Grass".
 local function cellKind(state: ZooLand.State, data: PlayerData.Data?, cx: number, cz: number): string
-	if state.Paths[ZooLand.Key(cx, cz)] then
-		return "Path"
+	local k = ZooLand.Key(cx, cz)
+	if state.Paths[k] then
+		return "Path:" .. ZooLand.StyleOf(state, k)
 	end
 	local plot = ZooLand.PlotAtCell(state, cx, cz)
 	if plot then
@@ -366,25 +367,69 @@ local function cellKind(state: ZooLand.State, data: PlayerData.Data?, cx: number
 	return "Grass"
 end
 
-local function layTile(parent: Instance, kind: string, cx: number, cz: number): BasePart?
+local PATH = {
+	Dirt = Color3.fromHex("c99a62"),
+	DirtDark = Color3.fromHex("b0844f"),
+	Pebble = { Color3.fromHex("e6d6bd"), Color3.fromHex("cdbb9c"), Color3.fromHex("a89a86") },
+	Stone = { Color3.fromHex("efe7da"), Color3.fromHex("e2d8c6"), Color3.fromHex("d6cab4") },
+}
+
+local function layTile(parent: Instance, kind: string, cx: number, cz: number): Instance?
 	local x, z = (cx + 0.5) * 5, (cz + 0.5) * 5
 	-- A steady pick per cell, so re-laying the land never shuffles the tiles.
 	local h = (cx * 73856093 + cz * 19349663) % 997
-	if kind == "Path" then
+	local function grass(into: Instance): BasePart?
+		local name = GRASS[h % #GRASS + 1]
+		return piece(into, name, Vector3.new(x, if name == "Tile_Grass_3" then 4.844 else 4.688, z), (h // 7) % 4)
+	end
+	if kind == "Path:Brick" then
 		return piece(parent, COBBLE[h % #COBBLE + 1], Vector3.new(x, 4.375, z), h % 4)
+	elseif kind == "Path:Stone" then
+		return piece(parent, "Tile_Pavement", Vector3.new(x, 4.375, z), h % 4)
+	elseif kind == "Path:Dirt" then
+		-- A trodden track: soft brown earth with a few pebbles (plain blocks, cheap on phones).
+		local model = Instance.new("Model")
+		model.Name = "DirtPath"
+		block(model, "Dirt", Vector3.new(5, 1, 5), CFrame.new(x, 4.45, z), if h % 3 == 0 then PATH.DirtDark else PATH.Dirt, false, false)
+		local rng = Random.new(h)
+		for _ = 1, 3 do
+			local px, pz = x + rng:NextNumber(-2, 2), z + rng:NextNumber(-2, 2)
+			block(model, "Pebble", Vector3.new(rng:NextNumber(0.4, 0.8), 0.25, rng:NextNumber(0.4, 0.7)),
+				CFrame.new(px, 4.98, pz) * CFrame.Angles(0, rng:NextNumber(0, math.pi), 0), PATH.Pebble[rng:NextInteger(1, #PATH.Pebble)], false, false)
+		end
+		model.Parent = parent
+		return model
+	elseif kind == "Path:Stepping" then
+		-- Grass with two big flat stones to step on.
+		local model = Instance.new("Model")
+		model.Name = "SteppingPath"
+		grass(model)
+		local rng = Random.new(h)
+		for i = 0, 1 do
+			local px, pz = x + (i - 0.5) * 2.4 + rng:NextNumber(-0.3, 0.3), z + (i - 0.5) * 2.4 * (if h % 2 == 0 then 1 else -1)
+			local stone = block(model, "Stone", Vector3.new(0.35, 2.3, 2.3), CFrame.new(px, 5.7, pz) * CFrame.Angles(0, 0, math.rad(90)), PATH.Stone[rng:NextInteger(1, #PATH.Stone)], false, false)
+			stone.Shape = Enum.PartType.Cylinder
+		end
+		model.Parent = parent
+		return model
 	elseif kind == "Lawn" then
 		return piece(parent, "Tile_Lawn", Vector3.new(x, 4.375, z), 0)
 	elseif kind == "Grass" then
-		local name = GRASS[h % #GRASS + 1]
-		return piece(parent, name, Vector3.new(x, if name == "Tile_Grass_3" then 4.844 else 4.688, z), (h // 7) % 4)
+		return grass(parent)
 	end
 	return nil
 end
 
-local function popTile(part: BasePart?, at: number)
-	if part then
-		part:SetAttribute("PopAt", at)
-		part:SetAttribute("PopFromGround", true)
+local function popTile(tile: Instance?, at: number)
+	if not tile then
+		return
+	end
+	local parts = if tile:IsA("BasePart") then { tile } else tile:GetDescendants()
+	for _, part in parts do
+		if part:IsA("BasePart") then
+			part:SetAttribute("PopAt", at)
+			part:SetAttribute("PopFromGround", true)
+		end
 	end
 end
 
