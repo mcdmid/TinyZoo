@@ -78,5 +78,26 @@ EconomyLog.SetSources(PlayerData.GetCoins, function(player: Player): number
 	local data = PlayerData.Get(player)
 	return if data then ZooRating.Compute(data) else 0
 end)
+EconomyLog.SetZooSize(function(player: Player)
+	local data = PlayerData.Get(player)
+	if not data then
+		return {}
+	end
+	local pens, animals = 0, 0
+	for _, plot in data.Plots do
+		pens += 1
+		animals += #plot.Animals
+	end
+	return {
+		Pens = pens,
+		Animals = animals,
+		Zones = #data.UnlockedZones,
+		Areas = #data.Areas,
+		Amenities = #data.Amenities,
+		Decor = #data.ZooDecor,
+		Paths = #data.Paths,
+		Stored = #data.Storage,
+	}
+end)
 EconomyLog.Start()
 AssetLibrary.ReportMissing()

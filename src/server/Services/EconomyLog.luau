@@ -23,13 +23,21 @@ type Session = {
 	Counts: { [string]: number },
 	Milestones: { { Event: string, AtSeconds: number, Coins: number } },
 	Seen: { [string]: boolean },
-	Samples: { { T: number, Coins: number, Rating: number, Visitors: number } },
+	Samples: { { [string]: number } },
+	Buys: { { T: number, R: string, A: number, C: number } },
+	IdleSeconds: number,
+	LastIdle: number,
 }
+
+-- Zoo size in each sample (enclosures, animals, land...), read from the player's save.
+type ZooSize = { [string]: number }
+local MAX_BUYS = 400
 
 local sessions: { [Player]: Session } = {}
 local visitorsNow = 0
 local getCoins: ((Player) -> number)? = nil
 local getRating: ((Player) -> number)? = nil
+local getZooSize: ((Player) -> ZooSize)? = nil
 
 local function enabled(): boolean
 	return Config.EconomyLog.Enabled and (RunService:IsStudio() or Config.EconomyLog.InLiveGames)
@@ -46,6 +54,9 @@ local function session(player: Player): Session
 			Milestones = {},
 			Seen = {},
 			Samples = {},
+			Buys = {},
+			IdleSeconds = 0,
+			LastIdle = 0,
 		}
 		sessions[player] = s
 	end
@@ -69,6 +80,11 @@ end
 -- Hooks so this module doesn't require the services that call it.
 function EconomyLog.SetSources(coinsFn: (Player) -> number, ratingFn: (Player) -> number)
 	getCoins, getRating = coinsFn, ratingFn
+end
+
+-- Zoo size for the per-minute samples (kept separate so this module needs no save code).
+function EconomyLog.SetZooSize(fn: (Player) -> ZooSize)
+	getZooSize = fn
 end
 
 -- The first time something happens (first enclosure, first Rare, ticket office...).
@@ -111,6 +127,10 @@ function EconomyLog.Spend(player: Player, amount: number, reason: string)
 	s.Spent[reason] = (s.Spent[reason] or 0) + amount
 	EconomyLog.Count(player, "Buy_" .. reason)
 	EconomyLog.Milestone(player, "FirstBuy_" .. reason)
+	-- Every purchase in order, to see how long each next thing took to save up for.
+	if #s.Buys < MAX_BUYS then
+		table.insert(s.Buys, { T = elapsed(s), R = reason, A = amount, C = coins(player) })
+	end
 end
 
 function EconomyLog.SetVisitorsNow(n: number)
@@ -140,6 +160,25 @@ local function summary(player: Player, s: Session): string
 	)
 end
 
+-- Longest waits between purchases (seconds), biggest first: where saving up dragged.
+local function longestWaits(s: Session): { { From: number, Wait: number, Next: string } }
+	local waits: { { From: number, Wait: number, Next: string } } = {}
+	local last = 0
+	for _, buy in s.Buys do
+		table.insert(waits, { From = last, Wait = math.floor(buy.T - last), Next = buy.R })
+		last = buy.T
+	end
+	table.insert(waits, { From = last, Wait = math.floor(elapsed(s) - last), Next = "(end of session)" })
+	table.sort(waits, function(a, b)
+		return a.Wait > b.Wait
+	end)
+	local top = {}
+	for i = 1, math.min(5, #waits) do
+		top[i] = waits[i]
+	end
+	return top
+end
+
 -- Full report as one JSON line, for copying out of Output.
 function EconomyLog.Report(player: Player)
 	if not enabled() then
@@ -156,6 +195,10 @@ function EconomyLog.Report(player: Player)
 		Spent = s.Spent,
 		Counts = s.Counts,
 		Milestones = s.Milestones,
+		IdleSeconds = math.floor(s.IdleSeconds),
+		Buys = s.Buys,
+		LongestWaits = longestWaits(s),
+		ZooNow = if getZooSize then (getZooSize :: (Player) -> ZooSize)(player) else nil,
 		Samples = s.Samples,
 		Config = {
 			StartingCoins = Config.StartingCoins,
@@ -166,6 +209,8 @@ function EconomyLog.Report(player: Player)
 			TicketOffice = Config.TicketOffice.Cost,
 			EntryFee = Config.Visitors.EntryFee,
 			ViewFeeByRarity = Config.Visitors.ViewFeeByRarity,
+			Amenities = Config.Amenities,
+			Gacha = Config.Gacha,
 		},
 	}
 	print("[EconLog:REPORT] " .. HttpService:JSONEncode(report))
@@ -175,6 +220,25 @@ function EconomyLog.Start()
 	if not enabled() then
 		return
 	end
+	-- Time away from the keyboard (Roblox calls Idled after 2 minutes without input, then
+	-- again every ~30 s with the total), so long AFK stretches don't skew earning per minute.
+	local function watchIdle(player: Player)
+		player.Idled:Connect(function(seconds: number)
+			local s = session(player)
+			if seconds < s.LastIdle then
+				s.LastIdle = 0
+			end
+			-- The first call covers the 2 minutes before it too.
+			local add = if s.LastIdle == 0 then seconds + 120 else seconds - s.LastIdle
+			s.IdleSeconds += math.max(0, add)
+			s.LastIdle = seconds
+		end)
+	end
+	Players.PlayerAdded:Connect(watchIdle)
+	for _, player in Players:GetPlayers() do
+		watchIdle(player)
+	end
+
 	Players.PlayerRemoving:Connect(function(player)
 		if sessions[player] then
 			EconomyLog.Report(player)
@@ -196,12 +260,22 @@ function EconomyLog.Start()
 			t += Config.EconomyLog.SampleSeconds
 			for _, player in Players:GetPlayers() do
 				local s = session(player)
-				table.insert(s.Samples, {
+				local sample: { [string]: number } = {
 					T = elapsed(s),
 					Coins = coins(player),
 					Rating = rating(player),
 					Visitors = visitorsNow,
-				})
+					Cap = (player:GetAttribute("VisitorCap") :: number?) or 0,
+					Happy = (player:GetAttribute("Happiness") :: number?) or 0,
+					Idle = math.floor(s.IdleSeconds),
+				}
+				local size = getZooSize
+				if size then
+					for k, v in size(player) do
+						sample[k] = v
+					end
+				end
+				table.insert(s.Samples, sample)
 				if t >= nextSummary then
 					print(summary(player, s))
 				end
