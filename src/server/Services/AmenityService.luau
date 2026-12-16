@@ -3,6 +3,7 @@
 -- src/shared/Amenities.luau). The client's build mode calls the "Amenities" remote:
 --   ("Place", kind, cellX, cellZ, turn) -> ok, error
 --   ("Remove", cellX, cellZ) -> ok, error   (picked-up amenities refund their price)
+--   ("Move", oldX, oldZ, x, z, turn) -> ok, error   (free)
 -- Models live in Workspace.Amenities, each with K/X/Z/T attributes for the client.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -67,7 +68,7 @@ local function int(value: unknown, min: number, max: number): number?
 	return value
 end
 
-local function onRemote(player: Player, action: unknown, a: unknown, b: unknown, c: unknown, d: unknown): (boolean, string?)
+local function onRemote(player: Player, action: unknown, a: unknown, b: unknown, c: unknown, d: unknown, e: unknown): (boolean, string?)
 	if player ~= PlotService.GetOwner() then
 		return false, "Only the zoo's owner can build here."
 	end
@@ -96,6 +97,35 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 		PlotService.SyncLand() -- a building on a path changes the visitors' routes
 		PlayerData.Refresh(player)
 		return true, nil
+	elseif action == "Move" then
+		-- Pick up and put down somewhere else, free (Cam, 16 Dec: move without losing it).
+		local ox, oz = int(a, -400, 400), int(b, -400, 400)
+		local x, z, turn = int(c, -400, 400), int(d, -400, 400), int(e, 0, 3)
+		if not (ox and oz and x and z and turn) then
+			return false, "Something went wrong."
+		end
+		for i, item in data.Amenities do
+			if item.X == ox and item.Z == oz then
+				local kind = Amenities.ById[item.K]
+				if not kind then
+					return false, "Something went wrong."
+				end
+				local ok, err = ZooLand.CheckAmenity(ZooLand.FromData(data), kind, x, z, turn, i)
+				if not ok then
+					return false, err
+				end
+				item.X, item.Z, item.T = x, z, turn
+				for _, model in folder:GetChildren() do
+					if model:GetAttribute("X") == ox and model:GetAttribute("Z") == oz then
+						model:Destroy()
+					end
+				end
+				render(item, true)
+				PlotService.SyncLand()
+				return true, nil
+			end
+		end
+		return false, "Couldn't find that."
 	elseif action == "Remove" then
 		local x, z = int(a, -400, 400), int(b, -400, 400)
 		for i, item in data.Amenities do

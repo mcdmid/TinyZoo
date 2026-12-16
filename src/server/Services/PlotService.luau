@@ -546,6 +546,38 @@ function PlotService.PlaceEnclosure(player: Player, penId: unknown, cx: unknown,
 	return true, n
 end
 
+-- Moves a placed enclosure, animals, decor and all, to a new spot on bought land (free).
+function PlotService.MoveEnclosure(player: Player, plotArg: unknown, cx: unknown, cz: unknown, turn: unknown): (boolean, string?)
+	if player ~= owner then
+		return false, "Only the zoo's owner can build here."
+	end
+	local data = PlayerData.Get(player)
+	local function int(v: unknown): number?
+		return if type(v) == "number" and v == v and v % 1 == 0 and math.abs(v) < 1000 then v else nil
+	end
+	local plot, x, z, t = int(plotArg), int(cx), int(cz), int(turn)
+	local saved = if data and plot then data.Plots[key(plot)] else nil
+	if not data or not saved or not saved.At or not x or not z or not t or t < 0 or t > 3 then
+		return false, "Only enclosures on your own land can be moved."
+	end
+	if busy[player] then
+		return false, "One moment..."
+	end
+	local ok, err = ZooLand.CheckEnclosure(ZooLand.FromData(data), x, z, t, plot)
+	if not ok then
+		return false, err
+	end
+	busy[player] = true
+	saved.At = { X = x, Z = z, T = t }
+	PlotService.SyncLand()
+	for _, fn in landChanged do
+		fn()
+	end
+	renderPlot(plot :: number, true)
+	busy[player] = nil
+	return true, nil
+end
+
 -- Runs fn after enclosures are placed or taken down (LandService re-lays the grass).
 function PlotService.OnLandChanged(fn: () -> ())
 	table.insert(landChanged, fn)

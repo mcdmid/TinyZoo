@@ -8,7 +8,8 @@
 --   * Decor (trees, benches, lamps...): anywhere on the grass, turned in 45 degree steps.
 -- A see-through ghost follows the mouse (or your finger), green when it fits, red when it
 -- doesn't. Phones: tap a spot, then the big Place button (paths go down as you tap).
--- With no item picked it's pick up mode: tap a building or decoration to get its coins back.
+-- With no item picked it's move mode: tap an enclosure (on bought land), building or decoration
+-- to pick it up, then put it down somewhere else for free, or sell it for its coins back.
 -- The server makes the real checks (AmenityService, ZooBuildService); this is only the preview.
 
 local Players = game:GetService("Players")
@@ -40,6 +41,9 @@ local ZooPlacer = {}
 export type Tool = {
 	Kind: string, -- "Path", "Enclosure", "Amenity", "Decor"
 	Id: string?, -- pen id, amenity kind or decor id
+	-- Moving something already placed (free): which one. Amenities by their old corner,
+	-- decor by index, enclosures by plot number.
+	Move: { X: number?, Z: number?, Index: number?, Plot: number? }?,
 }
 
 local GOOD = Color3.fromRGB(120, 230, 120)
@@ -62,6 +66,7 @@ type State = {
 	Hint: TextLabel,
 	ModeButton: TextButton,
 	PlaceButton: TextButton,
+	SellButton: TextButton,
 	RotateButton: TextButton,
 	Conns: { RBXScriptConnection },
 	Spot: Spot?,
@@ -236,15 +241,28 @@ local function setTitle(s: State)
 	local tool = s.Tool
 	s.RotateButton.Visible = tool ~= nil and tool.Kind ~= "Path"
 	s.PlaceButton.Visible = touch and tool ~= nil and tool.Kind ~= "Path"
+	s.SellButton.Visible = tool ~= nil and tool.Move ~= nil and tool.Kind ~= "Enclosure"
 	if not tool then
-		s.Title.Text = "Pick up mode"
-		s.Hint.Text = ("%s a building or decoration to get its coins back"):format(Theme.Verb())
+		s.Title.Text = "Move mode"
+		s.Hint.Text = ("%s an enclosure, building or decoration to pick it up and move it"):format(Theme.Verb())
 		s.ModeButton.Text = "✚"
 		caption(s.ModeButton, "Place", "X")
 		return
 	end
 	s.ModeButton.Text = "✋"
-	caption(s.ModeButton, "Pick up", "X")
+	caption(s.ModeButton, "Move", "X")
+	if tool.Move then
+		s.ModeButton.Text = "↩"
+		caption(s.ModeButton, "Cancel", "X")
+		local name = if tool.Kind == "Enclosure" then (PenCatalog.ById[tool.Id :: string] or { Name = "Enclosure" }).Name
+			elseif tool.Kind == "Amenity" then Amenities.ById[tool.Id :: string].Name
+			else ZooLand.DecorById[tool.Id :: string].Name
+		s.Title.Text = ("Moving: %s"):format(name)
+		s.Hint.Text = if tool.Kind == "Enclosure" then "Its animals and decor come along. Turn it so the sign faces your path"
+			elseif touch then "Tap where it should go, then Place. Or sell it for its coins back"
+			else "Click where it should go. Or sell it for its coins back"
+		return
+	end
 	if tool.Kind == "Path" then
 		if s.Erase then
 			s.Title.Text = "Take up paths"
@@ -277,7 +295,7 @@ local function setTool(s: State, tool: Tool?)
 		(s.Ghost :: Instance):Destroy()
 		s.Ghost = nil
 	end
-	if s.Tool then
+	if s.Tool and not (s.Tool :: Tool).Move then
 		s.LastTool = s.Tool
 	end
 	s.Tool = tool
@@ -285,9 +303,7 @@ local function setTool(s: State, tool: Tool?)
 	s.Erase = false
 	if tool then
 		s.Ghost = makeGhost(tool)
-		if tool.Kind == "Decor" then
-			s.Turn = 0
-		elseif tool.Kind == "Enclosure" then
+		if not tool.Move and (tool.Kind == "Decor" or tool.Kind == "Enclosure") then
 			s.Turn = 0
 		end
 	end
@@ -341,19 +357,28 @@ local function updateTool(s: State)
 		cframe = CFrame.new(ZooLand.CellCentre(cx, cz))
 	elseif tool.Kind == "Enclosure" then
 		local cx, cz = ZooLand.PlotCornerNear(p.X, p.Z)
-		local ok, reason = ZooLand.CheckEnclosure(land, cx, cz, s.Turn)
+		local ok, reason = ZooLand.CheckEnclosure(land, cx, cz, s.Turn, if tool.Move then tool.Move.Plot else nil)
 		spot = { X = cx, Z = cz, Ok = ok, Reason = reason }
 		cframe = CFrame.new(ZooLand.PlotCentre({ X = cx, Z = cz, T = s.Turn })) * CFrame.Angles(0, math.rad(90 * s.Turn), 0)
 	elseif tool.Kind == "Amenity" then
 		local kind = Amenities.ById[tool.Id :: string]
 		local hx, hz = Amenities.CornerNear(kind, s.Turn, p.X, p.Z)
-		local ok, reason = ZooLand.CheckAmenity(land, kind, hx, hz, s.Turn)
+		local skip: number? = nil
+		local move = tool.Move
+		if move then
+			for i, item in land.Amenities do
+				if item.X == move.X and item.Z == move.Z then
+					skip = i
+				end
+			end
+		end
+		local ok, reason = ZooLand.CheckAmenity(land, kind, hx, hz, s.Turn, skip)
 		spot = { X = hx, Z = hz, Ok = ok, Reason = reason }
 		cframe = Amenities.CFrame(kind, hx, hz, s.Turn, GROUND)
 	else
 		local info = ZooLand.DecorById[tool.Id :: string]
 		local x, z = math.floor(p.X * 4 + 0.5) / 4, math.floor(p.Z * 4 + 0.5) / 4
-		local ok, reason = ZooLand.CheckDecor(land, info, x, z)
+		local ok, reason = ZooLand.CheckDecor(land, info, x, z, if tool.Move then tool.Move.Index else nil)
 		spot = { X = x, Z = z, Ok = ok, Reason = reason }
 		cframe = CFrame.new(x, GROUND, z) * CFrame.Angles(0, math.rad(s.Turn), 0)
 	end
@@ -368,7 +393,7 @@ end
 local function updateRemove(s: State)
 	local hover: Model? = nil
 	local folders = {}
-	for _, name in { "Amenities", "ZooDecor" } do
+	for _, name in { "Amenities", "ZooDecor", "ZooPlots" } do
 		local f = Workspace:FindFirstChild(name)
 		if f then
 			table.insert(folders, f)
@@ -386,6 +411,12 @@ local function updateRemove(s: State)
 		while inst and inst.Parent do
 			if inst:IsA("Model") and (inst:GetAttribute("Amenity") or inst:GetAttribute("ZooDecor")) then
 				hover = inst
+				break
+			end
+			-- Enclosures placed on bought land (the starter garden's four stay put).
+			local n = if inst:IsA("Model") then tonumber(string.match(inst.Name, "^Plot(%d+)$") or "") else nil
+			if n and n > ZooPlots.FixedCount and type(inst:GetAttribute("Pen")) == "string" then
+				hover = inst :: Model
 				break
 			end
 			inst = inst.Parent
@@ -483,22 +514,26 @@ local function act(s: State)
 	end
 	local tool = s.Tool
 	if not tool then
+		-- Move mode: pick the thing up; it follows the pointer until it's put down.
 		local model = s.Hover
 		if not model then
 			return
 		end
-		s.Busy = true
-		local ok, err
+		local picked: Tool
 		if model:GetAttribute("Amenity") then
-			ok, err = amenityRemote:InvokeServer("Remove", model:GetAttribute("X"), model:GetAttribute("Z"))
+			picked = { Kind = "Amenity", Id = model:GetAttribute("K") :: string, Move = { X = model:GetAttribute("X") :: number, Z = model:GetAttribute("Z") :: number } } :: Tool
+			s.Turn = (model:GetAttribute("T") :: number?) or 0
+		elseif model:GetAttribute("ZooDecor") then
+			picked = { Kind = "Decor", Id = model:GetAttribute("P") :: string, Move = { Index = model:GetAttribute("I") :: number } } :: Tool
+			s.Turn = (model:GetAttribute("R") :: number?) or 0
 		else
-			ok, err = buildRemote:InvokeServer("RemoveDecor", model:GetAttribute("I"))
+			local n = tonumber(string.match(model.Name, "^Plot(%d+)$") or "") :: number
+			picked = { Kind = "Enclosure", Id = model:GetAttribute("Pen") :: string, Move = { Plot = n } } :: Tool
+			s.Turn = ZooPlots.Turns[n] or 0
 		end
-		s.Busy = false
-		s.Cache = nil
-		if not ok then
-			Popup.Toast(err or "Couldn't pick that up.")
-		end
+		local turn = s.Turn
+		setTool(s, picked)
+		s.Turn = turn
 		return
 	end
 	local spot = s.Spot
@@ -516,6 +551,25 @@ local function act(s: State)
 	end
 	s.Busy = true
 	local ok, err
+	local move = tool.Move
+	if move then
+		if tool.Kind == "Amenity" then
+			ok, err = amenityRemote:InvokeServer("Move", move.X, move.Z, spot.X, spot.Z, s.Turn)
+		elseif tool.Kind == "Enclosure" then
+			ok, err = buildRemote:InvokeServer("MoveEnclosure", move.Plot, spot.X, spot.Z, s.Turn)
+		else
+			ok, err = buildRemote:InvokeServer("MoveDecor", move.Index, spot.X, spot.Z, s.Turn)
+		end
+		s.Busy = false
+		s.Cache = nil
+		if ok then
+			setTool(s, nil) -- back to move mode, ready for the next thing
+			s.LastTool = nil
+		else
+			Popup.Toast(err or "Couldn't move that there.")
+		end
+		return
+	end
 	if tool.Kind == "Amenity" then
 		ok, err = amenityRemote:InvokeServer("Place", tool.Id, spot.X, spot.Z, s.Turn)
 	elseif tool.Kind == "Enclosure" then
@@ -557,7 +611,7 @@ function ZooPlacer.IsActive(): boolean
 	return state ~= nil
 end
 
--- Starts build mode with this item (nil = pick up mode). onMenu reopens the build menu.
+-- Starts build mode with this item (nil = move mode). onMenu reopens the build menu.
 function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 	ZooPlacer.Stop()
 	local player = Players.LocalPlayer
@@ -604,6 +658,8 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 	local mode = round("✋", "Pick up", Theme.ButtonCream, 2)
 	local place = round("✓", "Place", Theme.Leaf, 3, 80)
 	local menu = round("▦", "Menu", Theme.ButtonCream, 4)
+	local sell = round("🪙", "Sell", Theme.Sun, 3)
+	sell.LayoutOrder = 3
 	local done = round("✕", "Done", Theme.Peach, 5)
 	caption(rotate, "Turn", "R")
 	caption(done, "Done", "Q")
@@ -639,6 +695,7 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 		Hint = hint,
 		ModeButton = mode,
 		PlaceButton = place,
+		SellButton = sell,
 		RotateButton = rotate,
 		Conns = {},
 		Spot = nil,
@@ -658,7 +715,9 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 
 	local function toggleMode()
 		local current = s.Tool
-		if current and current.Kind == "Path" then
+		if current and current.Move then
+			setTool(s, nil)
+		elseif current and current.Kind == "Path" then
 			s.Erase = not s.Erase
 			setTitle(s)
 		elseif current then
@@ -686,6 +745,29 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 		onMenu()
 	end))
 	table.insert(s.Conns, done.Activated:Connect(ZooPlacer.Stop))
+	-- Selling the thing being moved: its coins back (enclosures come down from their sign).
+	table.insert(s.Conns, sell.Activated:Connect(function()
+		local current = s.Tool
+		local move = current and current.Move
+		if not current or not move or s.Busy then
+			return
+		end
+		s.Busy = true
+		local ok, err
+		if current.Kind == "Amenity" then
+			ok, err = amenityRemote:InvokeServer("Remove", move.X, move.Z)
+		else
+			ok, err = buildRemote:InvokeServer("RemoveDecor", move.Index)
+		end
+		s.Busy = false
+		s.Cache = nil
+		if ok then
+			setTool(s, nil)
+			s.LastTool = nil
+		else
+			Popup.Toast(err or "Couldn't sell that.")
+		end
+	end))
 	table.insert(s.Conns, place.Activated:Connect(function()
 		if s.Spot then
 			act(s)

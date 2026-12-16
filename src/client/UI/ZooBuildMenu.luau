@@ -4,7 +4,7 @@
 --   Enclosures pick one, then place it on your land
 --   Buildings  toilets, snack stalls, carts... (on a half-size grid, fine on paths)
 --   Decor      trees, benches, lamps... placed anywhere on the grass
--- plus a button to decorate the nearest enclosure, and pick up mode. Picking anything starts
+-- plus a button to decorate the nearest enclosure, and move mode (move or sell things). Picking anything starts
 -- ZooPlacer.
 
 local Players = game:GetService("Players")
@@ -209,7 +209,7 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 			decorate()
 		end
 	end)
-	local pickUp = Theme.Button(panel, "✋  Pick up", Theme.ButtonCream, UDim2.fromOffset(240, 64), UDim2.new(1, -270, 1, -88))
+	local pickUp = Theme.Button(panel, "✋  Move or sell", Theme.ButtonCream, UDim2.fromOffset(240, 64), UDim2.new(1, -270, 1, -88))
 	pickUp.Activated:Connect(function()
 		popup:Close()
 		ZooPlacer.Start(nil, reopen)

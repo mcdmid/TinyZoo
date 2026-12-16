@@ -8,6 +8,8 @@
 --   ("Enclosure", penId, cx, cz, turn)  -> ok, error | plot     a new enclosure (PlotService)
 --   ("Decor", id, x, z, yaw)            -> ok, error            place a decoration
 --   ("RemoveDecor", index)              -> ok, error            pick one up (coins back)
+--   ("MoveDecor", index, x, z, yaw)     -> ok, error            move one (free)
+--   ("MoveEnclosure", plot, cx, cz, turn) -> ok, error          move a placed enclosure, animals and all
 -- Decor models live in Workspace.ZooDecor with I/P/X/Z/R attributes for the client.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -218,6 +220,25 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 		renderDecor(#data.ZooDecor)
 		PlayerData.Refresh(player)
 		return true, nil
+	elseif action == "MoveDecor" then
+		local i = int(a, 10000)
+		local item = if i then data.ZooDecor[i] else nil
+		local x, z, r = num(b, 2000), num(c, 2000), num(d, 360)
+		local info = if item then ZooLand.DecorById[item.P] else nil
+		if not i or not item or not info or not x or not z or not r then
+			return false, "Something went wrong."
+		end
+		x = math.floor(x * 20 + 0.5) / 20
+		z = math.floor(z * 20 + 0.5) / 20
+		local ok, err = ZooLand.CheckDecor(ZooLand.FromData(data), info, x, z, i)
+		if not ok then
+			return false, err
+		end
+		item.X, item.Z, item.R = x, z, math.floor(r + 0.5) % 360
+		renderDecor(i)
+		return true, nil
+	elseif action == "MoveEnclosure" then
+		return PlotService.MoveEnclosure(player, a, b, c, d)
 	elseif action == "RemoveDecor" then
 		local i = int(a, 10000)
 		local item = if i then data.ZooDecor[i] else nil
