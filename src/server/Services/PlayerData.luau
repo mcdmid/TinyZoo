@@ -61,6 +61,11 @@ export type Data = {
 	-- on/off switches (Music/Sfx) still count as 0 when they were turned off.
 	Settings: { Music: boolean, Sfx: boolean?, MusicVol: number?, SfxVol: number? },
 	Tips: { [string]: boolean }, -- one-off tips Nikki has already given (e.g. Tips.Toilets)
+	GiftDay: number, -- UTC day number (os.time() // 86400) the daily gift was last opened
+	ZooBoostUntil: number, -- daily gift: whole-zoo income boost ends at this os.time()
+	LuckyRolls: { Plot: string, Left: number }?, -- daily gift: extra luck on the next spins in one enclosure
+	Stamps: { { U: number, N: string, D: number } }, -- zoo passport: zoos visited (UserId, name, UTC day); U = 0 is Zoo Island
+	StampRewards: number, -- passport milestones already rewarded (Config.Passport.Milestones)
 }
 
 local PlayerData = {}
@@ -99,6 +104,11 @@ local function defaultData(): Data
 		Likes = 0,
 		Photo = {},
 		Settings = { Music = true },
+		GiftDay = 0,
+		ZooBoostUntil = 0,
+		LuckyRolls = nil,
+		Stamps = {},
+		StampRewards = 0,
 	}
 end
 
@@ -206,6 +216,16 @@ local function mirror(player: Player)
 	player:SetAttribute("BoostDay", data.BoostDay)
 	player:SetAttribute("ZooCode", if data.ZooCode ~= "" then data.ZooCode else nil)
 	player:SetAttribute("Likes", data.Likes)
+	local today = os.time() // 86400
+	player:SetAttribute("GiftReady", data.GiftDay ~= today)
+	player:SetAttribute("ZooBoostUntil", if data.ZooBoostUntil > os.time() then data.ZooBoostUntil else nil)
+	local lucky = data.LuckyRolls
+	player:SetAttribute("LuckyRolls", if lucky and lucky.Left > 0 then lucky.Left else nil)
+	player:SetAttribute("LuckyPlot", if lucky and lucky.Left > 0 then tonumber(lucky.Plot) else nil)
+	local luckyPlot = if lucky and lucky.Left > 0 then data.Plots[lucky.Plot] else nil
+	local luckyPen = if luckyPlot then PenCatalog.ById[luckyPlot.Pen] else nil
+	player:SetAttribute("LuckyPen", if luckyPen then luckyPen.Name else nil)
+	player:SetAttribute("Stamps", #data.Stamps)
 	local set = data.Settings
 	player:SetAttribute("MusicVol", set.MusicVol or (if set.Music == false then 0 else 1))
 	player:SetAttribute("SfxVol", set.SfxVol or (if set.Sfx == false then 0 else 1))

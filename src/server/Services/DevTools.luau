@@ -30,6 +30,17 @@ function DevTools.Start()
 			PlayerData.AddCoins(player, arg, "DevButton")
 		elseif action == "EconomyReport" then
 			EconomyLog.Report(player)
+		elseif action == "GiftAgain" then
+			-- Today's gift can be opened again; flips the kind too, to try both.
+			local data = PlayerData.Get(player)
+			if data then
+				data.GiftDay = 0
+				PlayerData.Refresh(player)
+			end
+		elseif action == "TestStamp" then
+			-- A pretend zoo visit, to see the passport fill up (and its presents).
+			local PassportService = require(script.Parent:WaitForChild("PassportService")) :: any
+			PassportService.Stamp(player, -math.random(1, 1e6), ("Test Zoo %d"):format(math.random(1, 99)))
 		elseif action == "WipeSave" then
 			-- A full fresh start: blank save written now, then the player is removed so every
 			-- service rebuilds from scratch on the next Play (enclosures, land, Nikki, tutorial).

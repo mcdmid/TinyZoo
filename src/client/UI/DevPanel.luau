@@ -94,6 +94,12 @@ function DevPanel.Start()
 	addButton("Economy report", function()
 		remote:FireServer("EconomyReport")
 	end)
+	addButton("Gift again", function()
+		remote:FireServer("GiftAgain")
+	end)
+	addButton("Test stamp", function()
+		remote:FireServer("TestStamp")
+	end)
 	-- Two taps, so a stray click can't throw a zoo away.
 	local armed = false
 	addButton("Wipe save", function() end)

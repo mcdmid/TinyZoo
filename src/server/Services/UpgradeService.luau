@@ -65,6 +65,14 @@ function UpgradeService.BoostFor(data: PlayerData.Data, plot: number): number
 	return 1
 end
 
+-- The daily gift's (and passport rewards') whole-zoo income boost: every coin visitors pay.
+function UpgradeService.ZooBoostFor(data: PlayerData.Data): number
+	if (data.ZooBoostUntil or 0) > os.time() then
+		return Config.DailyGift.IncomeMultiplier
+	end
+	return 1
+end
+
 -- Sparkles over a boosted enclosure while it lasts (a few cheap particles).
 local function sparkle(plot: number, seconds: number)
 	local centre = ZooPlots.Centres[plot]

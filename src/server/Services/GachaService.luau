@@ -125,7 +125,14 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 	local full = #saved.Animals >= Config.MaxAnimalsPerPen
 	-- Left over from a spin they walked away from: sell it so it's never stuck.
 	sellWaiting(player, saved, pen.Zone)
-	local animal = roll(pen.Zone, if data then data.Luck[pen.Zone] or 0 else 0)
+	-- The daily gift's lucky rolls add luck levels to this enclosure's next few spins.
+	local lucky = if data then data.LuckyRolls else nil
+	local isLucky = lucky ~= nil and lucky.Plot == tostring(plot) and lucky.Left > 0
+	local luck = if data then data.Luck[pen.Zone] or 0 else 0
+	if isLucky then
+		luck += Config.DailyGift.LuckBonus
+	end
+	local animal = roll(pen.Zone, luck)
 	if not animal then
 		return false, "No animals for this zone yet."
 	end
@@ -134,6 +141,13 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 		return false, ("You need %s coins to spin."):format(Economy.Format(cost))
 	end
 
+	if isLucky and lucky then
+		lucky.Left -= 1
+		if lucky.Left <= 0 and data then
+			data.LuckyRolls = nil
+		end
+		PlayerData.Refresh(player)
+	end
 	EconomyLog.Count(player, "Got_" .. animal.Rarity)
 	EconomyLog.Milestone(player, "FirstAnimal_" .. animal.Rarity)
 	local won: { [string]: any } = { Id = animal.Id, Name = animal.Name, Rarity = animal.Rarity }

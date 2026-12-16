@@ -8,6 +8,7 @@
 -- The round X in the corner closes it (collecting a won animal), and the Luck button opens
 -- this zone's gacha luck (LuckMenu).
 
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -107,8 +108,14 @@ function GachaMenu.Open(plot: number, penId: string?)
 		return
 	end
 
-	-- This zone's odds at the player's luck level (the Luck button below).
-	local weights = Luck.Weights(LuckMenu.Level(pen.Zone))
+	-- This zone's odds at the player's luck level (the Luck button below), plus the daily
+	-- gift's extra luck while this enclosure has lucky spins left.
+	local function luckLevel(): number
+		local rolls = player:GetAttribute("LuckyRolls")
+		local lucky = player:GetAttribute("LuckyPlot") == plot and type(rolls) == "number" and rolls > 0
+		return LuckMenu.Level(pen.Zone) + (if lucky then Config.DailyGift.LuckBonus else 0)
+	end
+	local weights = Luck.Weights(luckLevel())
 
 	local popup = Popup.Open("GachaMenu", WIDTH, HEIGHT, { Title = pen.ZoneName .. " Gacha", TitleColor = Theme.Berry, CloseButton = true })
 	local panel = popup.Panel
@@ -195,6 +202,9 @@ function GachaMenu.Open(plot: number, penId: string?)
 
 	local state = "Ready" -- Ready, Spinning, Won, Choosing, Released
 	local backToReady: () -> ()
+	local auto = false -- Auto-roll (game pass): keeps spinning until stopped
+	local autoNext: () -> ()
+	local setAuto: (boolean) -> ()
 	-- The odds, so players always know their chances.
 	local odds = Instance.new("Frame")
 	odds.BackgroundTransparency = 1
@@ -279,15 +289,18 @@ function GachaMenu.Open(plot: number, penId: string?)
 		setLuckStars(LuckMenu.Level(pen.Zone))
 	end
 	luckText()
-	local luckConn = player:GetAttributeChangedSignal(Luck.Attribute(pen.Zone)):Connect(function()
-		weights = Luck.Weights(LuckMenu.Level(pen.Zone))
+	local function luckChanged()
+		weights = Luck.Weights(luckLevel())
 		luckText()
 		if odds:FindFirstChildWhichIsA("TextLabel") and not odds:FindFirstChild("AutoLabel") then
 			oddsChips()
 		end
-	end)
+	end
+	local luckConn = player:GetAttributeChangedSignal(Luck.Attribute(pen.Zone)):Connect(luckChanged)
+	local luckyConn = player:GetAttributeChangedSignal("LuckyRolls"):Connect(luckChanged)
 	popup.Gui.Destroying:Connect(function()
 		luckConn:Disconnect()
+		luckyConn:Disconnect()
 	end)
 
 	-- Fill the reel. Before a spin it shows every animal in the zone once.
@@ -494,6 +507,10 @@ function GachaMenu.Open(plot: number, penId: string?)
 		TweenService:Create(grow, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 
 		if won.Full then
+			if auto then
+				setAuto(false)
+				Popup.Toast("Auto-roll paused: this enclosure is full. Choose who stays, or tick a rarity to always release.")
+			end
 			showChoice(won)
 			return
 		end
@@ -505,11 +522,28 @@ function GachaMenu.Open(plot: number, penId: string?)
 			spin.BackgroundColor3 = Theme.Sun
 			spin.Position = UDim2.new(UDim.new(0.5, -165), BUTTON_Y)
 			close.Visible = false
-			task.wait(1.3)
+			task.wait(if auto then 0.8 else 1.3)
 			if state == "Released" and popup.Gui.Parent then
 				backToReady()
+				autoNext()
 			end
 			return
+		end
+		if auto then
+			-- Auto-roll: the new animal moves straight in, then the next spin.
+			state = "Won"
+			Theme.CoinText(spin, "Moving in!", true)
+			spin.BackgroundColor3 = Theme.Sun
+			task.wait(0.9)
+			if state == "Won" and auto and popup.Gui.Parent then
+				collectRemote:FireServer(plot)
+				backToReady()
+				autoNext()
+				return
+			end
+			if state ~= "Won" then
+				return
+			end
 		end
 		state = "Won"
 		do
@@ -525,6 +559,9 @@ function GachaMenu.Open(plot: number, penId: string?)
 		Theme.CoinText(spin, "Spinning...", true)
 		local ok, won = spinRemote:InvokeServer(plot)
 		if not ok then
+			if auto then
+				setAuto(false)
+			end
 			Popup.Toast(won or "Couldn't spin.")
 			state = "Ready"
 			Theme.CoinText(spin, spinText)
@@ -551,7 +588,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 		-- Land a little off-centre, then nudge into place like a real reel.
 		local landX = centreOn(WIN_INDEX) + (math.random() - 0.5) * CARD_W * 0.5
 		local finalX = centreOn(WIN_INDEX)
-		local duration = Config.Gacha.SpinSeconds
+		local duration = Config.Gacha.SpinSeconds * (if auto then 0.55 else 1)
 		local started = os.clock()
 		local lastIndex = 0
 		strip.Position = UDim2.fromOffset(startX, 0)
@@ -593,6 +630,74 @@ function GachaMenu.Open(plot: number, penId: string?)
 		elseif state == "Won" then
 			finish()
 		end
+	end)
+
+	-- Auto-roll (Robux game pass, Cam 16 Dec): a toggle at the top. On, it spins again and
+	-- again: new animals move straight in, ticked rarities are released, and it pauses when
+	-- the enclosure is full (you choose who stays), or when coins run out.
+	local autoButton = Theme.Button(panel, "🔁 Auto", Theme.ButtonCream, UDim2.fromOffset(130, 40), UDim2.new(1, if #fromHouse > 0 then -402 else -162, 0, 20))
+	autoButton.ZIndex = 4
+	autoButton.TextSize = 20
+	if #fromHouse > 0 then
+		sub.Size = UDim2.new(1, -440, 0, 24)
+	else
+		sub.Size = UDim2.new(1, -200, 0, 24)
+	end
+	function setAuto(on: boolean)
+		auto = on
+		autoButton.Text = if on then "⏸ Stop" else "🔁 Auto"
+		autoButton.BackgroundColor3 = if on then Theme.Lilac else Theme.ButtonCream
+	end
+	function autoNext()
+		if not auto or state ~= "Ready" or not popup.Gui.Parent then
+			return
+		end
+		local coins = player:GetAttribute("Coins")
+		if type(coins) == "number" and coins < spinCost then
+			setAuto(false)
+			Popup.Toast("Auto-roll stopped: not enough coins for another spin.")
+			return
+		end
+		task.spawn(startSpin)
+	end
+	autoButton.Activated:Connect(function()
+		if player:GetAttribute("Pass_AutoRoll") ~= true then
+			GachaMenu.OfferAutoRoll()
+			return
+		end
+		setAuto(not auto)
+		autoNext()
+	end)
+end
+
+-- The Auto-roll game pass offer: what it does, and a Robux button.
+function GachaMenu.OfferAutoRoll()
+	local player = Players.LocalPlayer
+	if player.PlayerGui:FindFirstChild("AutoRollOffer") then
+		return
+	end
+	local pass = Config.GamePasses.AutoRoll
+	local popup = Popup.Open("AutoRollOffer", 440, 330, { Title = "Auto-roll", TitleColor = Theme.Lilac })
+	popup.Gui.DisplayOrder = 12
+	local panel = popup.Panel
+	local body = Theme.Body(
+		panel,
+		"Let the gacha spin by itself! New animals move straight in, rarities you've ticked are released, and it stops when the enclosure's full or your coins run out.",
+		18,
+		UDim2.new(1, -60, 0, 130),
+		UDim2.fromOffset(30, 44)
+	)
+	body.TextWrapped = true
+	local note = Theme.Body(panel, "Works in every enclosure, forever.", 16, UDim2.new(1, -60, 0, 24), UDim2.fromOffset(30, 180))
+	note.TextColor3 = Theme.TextSoft
+	local buy = Theme.Button(panel, ("Get it  ·  R$ %d"):format(pass.Price), Theme.ButtonGreen, UDim2.fromOffset(260, 60), UDim2.new(0.5, -130, 1, -84))
+	buy.Activated:Connect(function()
+		if pass.Id == 0 then
+			Popup.Toast("Auto-roll isn't in the shop yet. Coming soon!")
+			return
+		end
+		MarketplaceService:PromptGamePassPurchase(player, pass.Id)
+		popup:Close()
 	end)
 end
 

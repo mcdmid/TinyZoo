@@ -56,6 +56,10 @@ local function payOwner(amount: number, from: BasePart, reason: string, scaled: 
 	if scaled then
 		amount = math.max(1, math.floor(amount * mood.Pay + 0.5))
 	end
+	local data = PlotService.ZooData()
+	if data then
+		amount *= UpgradeService.ZooBoostFor(data)
+	end
 	PlayerData.AddCoins(owner, amount, reason)
 	CoinPop.Show(from, amount)
 end

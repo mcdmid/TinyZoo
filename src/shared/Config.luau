@@ -229,6 +229,30 @@ Config.Storage = {
 -- zoo per day, to spend on an enclosure of their choice. That enclosure earns xMultiplier for
 -- Minutes; another token on the same enclosure adds Minutes more (up to MaxMinutes). A token
 -- spent while the owner is offline waits until they're back, then its timer runs normally.
+-- A daily gift (Cam, 16 Dec): once per UTC day, a present to open. Which gift it is changes
+-- from day to day: the whole zoo earns xIncomeMultiplier for IncomeMinutes, or the next
+-- LuckyRolls spins in one of your enclosures (picked at random) get LuckBonus extra luck levels.
+Config.DailyGift = {
+	IncomeMultiplier = 2,
+	IncomeMinutes = 5,
+	LuckyRolls = 5,
+	LuckBonus = 3, -- luck levels added on top of the enclosure's own (can go past the luck max)
+}
+
+-- The zoo passport: a stamp for each different zoo you visit (and Zoo Island). Every
+-- milestone gives a present: the daily gift's x2 zoo income, for longer.
+Config.Passport = {
+	MaxStamps = 200,
+	Milestones = { 1, 3, 5, 10, 20, 35, 50, 75, 100, 150, 200 },
+	RewardMinutes = 10, -- x2 zoo income per milestone
+}
+
+-- Robux game passes. Id 0 = not made on the Creator Hub yet (Dev.AutoRollInStudio lets you
+-- test it in Studio anyway).
+Config.GamePasses = {
+	AutoRoll = { Id = 0, Price = 249 },
+}
+
 Config.Boost = {
 	Multiplier = 2,
 	Minutes = 10,
@@ -334,6 +358,8 @@ Config.Dev = {
 	-- Studio only: start the test as a TOUR of your own saved zoo, as a guest would see it
 	-- while you're offline (look-only; bronze tokens and likes wait in ZooGifts for next time).
 	TourInStudio = false,
+	-- Studio only: act as if you own the Auto-roll game pass (it's free to test).
+	AutoRollInStudio = true,
 }
 
 return Config

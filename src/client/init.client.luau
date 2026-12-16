@@ -20,6 +20,7 @@ require(UI:WaitForChild("Hud")).Start()
 require(UI:WaitForChild("Prompts")).Start()
 require(UI:WaitForChild("SettingsButton")).Start()
 require(UI:WaitForChild("TravelMenu")).Start()
+require(UI:WaitForChild("Passport")).Start()
 
 if hub then
 	require(World:WaitForChild("Billboards")).Start()
@@ -34,6 +35,7 @@ if hub then
 end
 
 require(UI:WaitForChild("DevPanel")).Start()
+require(UI:WaitForChild("DailyGift")).Start()
 require(UI:WaitForChild("PopEffects")).Start()
 require(UI:WaitForChild("PlotMenus")).Start()
 require(UI:WaitForChild("ZooPlacer")).StartSync()
