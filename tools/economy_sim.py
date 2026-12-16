@@ -45,7 +45,7 @@ RATE_AT_ZERO, RATE_AT_FULL, CAP_AT_ZERO = 0.5, 1.15, 0.6
 AREAS = [
     ("Starter", 4, 0, 0),
     ("North Meadow", 4, 150, 5_000),
-    ("West Field", 4, 240, 130_000),
+    ("West Field", 4, 240, 100_000),
     ("East Field", 4, 240, 880_000),
     ("Orchard", 4, 240, 6_200_000),
     ("Sunny Slope", 4, 240, 37_000_000),

@@ -310,7 +310,7 @@ Config.Areas = {
 	-- it's halved): West 20, East 35, Orchard 50, Sunny Slope 70, Far West 90, Far East 120,
 	-- Bluebell 150, Hilltop 180. All 20 zones ~16 h, every area ~33 h.
 	North = 5_000,
-	West = 130_000,
+	West = 100_000, -- Cam chose 100,000 (16 Dec 23:03)
 	East = 880_000,
 	NorthWest = 6_200_000,
 	NorthEast = 37_000_000,
