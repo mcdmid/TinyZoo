@@ -30,6 +30,7 @@ export type State = {
 	Owned: { [string]: boolean },
 	Paths: { [string]: boolean }, -- player path cells, "cx,cz"
 	PathStyles: { [string]: string }, -- style of each path cell that isn't the default
+	PathTurns: { [string]: number }, -- quarter turns of path cells the player turned (bricks' direction)
 	Plots: { [number]: PlotAt }, -- placed enclosures (not the starter area's four)
 	Amenities: { Amenities.Item },
 	Decor: { DecorItem },
@@ -251,13 +252,16 @@ end
 -- Paths ---------------------------------------------------------------------------------------
 
 -- style: laying a different style over an existing path swaps it.
-function ZooLand.CheckPath(state: State, cx: number, cz: number, style: string?): (boolean, string?)
+-- turn: lay it turned this many quarter turns (nil = don't care). A path already there of the
+-- same style can still be re-laid to turn it.
+function ZooLand.CheckPath(state: State, cx: number, cz: number, style: string?, turn: number?): (boolean, string?)
 	local centre = ZooLand.CellCentre(cx, cz)
 	if not ZooLand.AreaAt(state.Owned, centre.X, centre.Z) then
 		return false, "Paths go on land you've bought (past the starter garden)."
 	end
 	local k = ZooLand.Key(cx, cz)
-	if state.Paths[k] and (style == nil or ZooLand.StyleOf(state, k) == style) then
+	if state.Paths[k] and (style == nil or ZooLand.StyleOf(state, k) == style)
+		and (turn == nil or state.PathTurns[k] == turn) then
 		return false, "There's a path here already."
 	end
 	if ZooLand.PlotAtCell(state, cx, cz) then
@@ -363,6 +367,12 @@ function ZooLand.FromData(data: any): State
 			styles[k] = style
 		end
 	end
+	local turns = {}
+	for k, turn in data.PathTurn or {} do
+		if paths[k] and type(turn) == "number" then
+			turns[k] = turn
+		end
+	end
 	local plots = {}
 	for k, saved in data.Plots or {} do
 		local n = tonumber(k)
@@ -374,6 +384,7 @@ function ZooLand.FromData(data: any): State
 		Owned = ZooAreas.Owned(data.Areas),
 		Paths = paths,
 		PathStyles = styles,
+		PathTurns = turns,
 		Plots = plots,
 		Amenities = data.Amenities or {},
 		Decor = data.ZooDecor or {},
@@ -403,20 +414,29 @@ function ZooLand.DecodePlots(text: string?): { [number]: PlotAt }
 end
 
 -- "cx,cz" for default-style tiles, "cx,cz=Style" for the rest.
-function ZooLand.EncodePaths(paths: { [string]: boolean }, styles: { [string]: string }?): string
+-- "cx,cz" or "cx,cz=Style", with "@turn" on the end of a turned tile.
+function ZooLand.EncodePaths(paths: { [string]: boolean }, styles: { [string]: string }?, turns: { [string]: number }?): string
 	local list = {}
 	for k in paths do
 		local style = if styles then styles[k] else nil
-		table.insert(list, if style then k .. "=" .. style else k)
+		local turn = if turns then turns[k] else nil
+		local entry = if style then k .. "=" .. style else k
+		table.insert(list, if turn then entry .. "@" .. turn else entry)
 	end
 	table.sort(list)
 	return table.concat(list, ";")
 end
 
-function ZooLand.DecodePaths(text: string?): ({ [string]: boolean }, { [string]: string })
-	local set, styles = {}, {}
-	for _, chunk in string.split(text or "", ";") do
+function ZooLand.DecodePaths(text: string?): ({ [string]: boolean }, { [string]: string }, { [string]: number })
+	local set, styles, turns = {}, {}, {}
+	for _, raw in string.split(text or "", ";") do
+		local head, t = string.match(raw, "^(.-)@(%d)$")
+		local chunk: string = head or raw
 		if chunk ~= "" then
+			local key = string.match(chunk, "^([^=]+)") or chunk
+			if t then
+				turns[key] = tonumber(t) :: number
+			end
 			local k, style = string.match(chunk, "^([^=]+)=(.+)$")
 			if k and style then
 				set[k] = true
@@ -426,7 +446,7 @@ function ZooLand.DecodePaths(text: string?): ({ [string]: boolean }, { [string]:
 			end
 		end
 	end
-	return set, styles
+	return set, styles, turns
 end
 
 return ZooLand

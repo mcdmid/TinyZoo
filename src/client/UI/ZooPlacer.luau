@@ -91,7 +91,7 @@ end
 
 local function readState(): ZooLand.State
 	local root = plotsRoot()
-	local paths, styles = ZooLand.DecodePaths(if root then root:GetAttribute("Paths") :: string? else nil)
+	local paths, styles, turns = ZooLand.DecodePaths(if root then root:GetAttribute("Paths") :: string? else nil)
 	local plots = ZooLand.DecodePlots(if root then root:GetAttribute("Placed") :: string? else nil)
 	local amenities: { Amenities.Item } = {}
 	local amenityFolder = Workspace:FindFirstChild("Amenities")
@@ -113,6 +113,7 @@ local function readState(): ZooLand.State
 		Owned = ZooAreas.Owned(Players.LocalPlayer:GetAttribute("Areas") :: string?),
 		Paths = paths,
 		PathStyles = styles,
+		PathTurns = turns,
 		Plots = plots,
 		Amenities = amenities,
 		Decor = decor,
@@ -222,6 +223,10 @@ local function makeGhost(tool: Tool): Instance?
 	elseif tool.Kind == "Path" then
 		local model = Instance.new("Model")
 		ghostPart(model, Vector3.new(CELL - 0.2, 0.4, CELL - 0.2), CFrame.new(0, 0.2, 0), PATH_COLOR, 0.25)
+		-- Three stripes show which way the bricks will run.
+		for i = -1, 1 do
+			ghostPart(model, Vector3.new(0.35, 0.5, CELL - 1.2), CFrame.new(i * 1.4, 0.25, 0), Color3.new(1, 1, 1), 0.2)
+		end
 		model.WorldPivot = CFrame.new()
 		return model
 	end
@@ -240,7 +245,8 @@ end
 local function setTitle(s: State)
 	local touch = Theme.IsTouch()
 	local tool = s.Tool
-	s.RotateButton.Visible = tool ~= nil and tool.Kind ~= "Path"
+	-- Paths turn too (Cam, 16 Dec): which way the bricks run.
+	s.RotateButton.Visible = tool ~= nil and not (tool.Kind == "Path" and s.Erase)
 	s.PlaceButton.Visible = touch and tool ~= nil and tool.Kind ~= "Path"
 	s.SellButton.Visible = tool ~= nil and tool.Move ~= nil and tool.Kind ~= "Enclosure"
 	if not tool then
@@ -273,8 +279,9 @@ local function setTitle(s: State)
 		else
 			local style = ZooLand.PathStyleById[tool.Id or Config.Land.DefaultPathStyle]
 			s.Title.Text = ("%s %s  ·  %s"):format(style.Icon, style.Name, if style.Price > 0 then Economy.Format(style.Price) .. " coins a tile" else "free")
-			s.Hint.Text = if touch then "Tap the grass to lay a tile. Visitors need a path beside each enclosure"
-				else "Click, or hold and drag, to lay paths. Visitors need a path beside each enclosure"
+			local dir = if s.Turn % 2 == 0 then "↕" else "↔"
+			s.Hint.Text = if touch then ("Tap the grass to lay a tile. Turn ↻ to point the bricks %s"):format(dir)
+				else ("Click, or hold and drag, to lay paths. R turns them (bricks run %s)"):format(dir)
 			caption(s.ModeButton, "Take up", "X")
 		end
 	elseif tool.Kind == "Enclosure" then
@@ -305,7 +312,7 @@ local function setTool(s: State, tool: Tool?)
 	s.Erase = false
 	if tool then
 		s.Ghost = makeGhost(tool)
-		if not tool.Move and (tool.Kind == "Decor" or tool.Kind == "Enclosure") then
+		if not tool.Move and (tool.Kind == "Decor" or tool.Kind == "Enclosure" or tool.Kind == "Path") then
 			s.Turn = 0
 		end
 	end
@@ -353,10 +360,10 @@ local function updateTool(s: State)
 			ok = land.Paths[ZooLand.Key(cx, cz)] == true
 			reason = if ok then nil else "There's no path of yours there."
 		else
-			ok, reason = ZooLand.CheckPath(land, cx, cz, tool.Id)
+			ok, reason = ZooLand.CheckPath(land, cx, cz, tool.Id, s.Turn % 4)
 		end
 		spot = { X = cx, Z = cz, Ok = ok, Reason = reason }
-		cframe = CFrame.new(ZooLand.CellCentre(cx, cz))
+		cframe = CFrame.new(ZooLand.CellCentre(cx, cz)) * CFrame.Angles(0, math.rad(90 * (s.Turn % 4)), 0)
 	elseif tool.Kind == "Enclosure" then
 		local cx, cz = ZooLand.PlotCornerNear(p.X, p.Z)
 		local ok, reason = ZooLand.CheckEnclosure(land, cx, cz, s.Turn, if tool.Move then tool.Move.Plot else nil)
@@ -440,9 +447,10 @@ local function flushPaths(s: State)
 	s.Queue = {}
 	local erase = s.Erase
 	local style = if s.Tool then (s.Tool :: Tool).Id else nil
+	local turn = s.Turn % 4
 	s.Busy = true
 	task.spawn(function()
-		local ok, err = buildRemote:InvokeServer(if erase then "RemovePaths" else "Paths", cells, style)
+		local ok, err = buildRemote:InvokeServer(if erase then "RemovePaths" else "Paths", cells, style, turn)
 		s.Busy = false
 		for _, c in cells do
 			s.Pending[ZooLand.Key(c[1], c[2])] = nil
@@ -471,7 +479,7 @@ local function queueCell(s: State, cx: number, cz: number)
 		end
 	else
 		local tool = s.Tool
-		local ok, reason = ZooLand.CheckPath(land, cx, cz, if tool then tool.Id else nil)
+		local ok, reason = ZooLand.CheckPath(land, cx, cz, if tool then tool.Id else nil, s.Turn % 4)
 		if not ok then
 			if not s.Painting then
 				Popup.Toast(reason or "A path can't go there.")
@@ -739,6 +747,9 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 			s.Turn = (s.Turn + Config.ZooDecor.TurnStep) % 360
 		else
 			s.Turn = (s.Turn + 1) % 4
+		end
+		if current and current.Kind == "Path" then
+			setTitle(s) -- the hint says which way the bricks run
 		end
 	end
 

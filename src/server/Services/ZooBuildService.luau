@@ -147,6 +147,8 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 		if not cells or not style then
 			return false, "Something went wrong."
 		end
+		-- Which way the tiles face (quarter turns), so bricks can all run one way (Cam, 16 Dec).
+		local turn = if type(c) == "number" and c == math.floor(c) and c >= 0 and c <= 3 then c else nil
 		local state = ZooLand.FromData(data)
 		local laid, lastErr = 0, nil
 		for _, cell in cells do
@@ -156,7 +158,7 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 				lastErr = "That's as many path tiles as the zoo can hold."
 				break
 			end
-			local ok, err = ZooLand.CheckPath(state, cell[1], cell[2], style.Id)
+			local ok, err = ZooLand.CheckPath(state, cell[1], cell[2], style.Id, turn)
 			if ok then
 				-- Swapping a style: the old tile's coins come back, the new one is paid for.
 				local old = if existing then ZooLand.PathStyleById[ZooLand.StyleOf(state, k)] else nil
@@ -177,6 +179,10 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 				end
 				data.PathStyle[k] = if style.Id == Config.Land.DefaultPathStyle then nil else style.Id
 				state.PathStyles[k] = data.PathStyle[k]
+				if turn then
+					data.PathTurn[k] = turn
+					state.PathTurns[k] = turn
+				end
 				laid += 1
 			else
 				lastErr = err
@@ -202,6 +208,7 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 				local style = ZooLand.PathStyleById[data.PathStyle[k] or Config.Land.DefaultPathStyle]
 				refund += if style then style.Price else 0
 				data.PathStyle[k] = nil
+				data.PathTurn[k] = nil
 				removed += 1
 			end
 		end

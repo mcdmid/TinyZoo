@@ -355,7 +355,8 @@ local GRASS = { "Tile_Grass_1", "Tile_Grass_1", "Tile_Grass_2", "Tile_Grass_2", 
 local function cellKind(state: ZooLand.State, data: PlayerData.Data?, cx: number, cz: number): string
 	local k = ZooLand.Key(cx, cz)
 	if state.Paths[k] then
-		return "Path:" .. ZooLand.StyleOf(state, k)
+		local turn = state.PathTurns[k]
+		return "Path:" .. ZooLand.StyleOf(state, k) .. (if turn then "@" .. turn else "")
 	end
 	local plot = ZooLand.PlotAtCell(state, cx, cz)
 	if plot then
@@ -377,14 +378,21 @@ local function layTile(parent: Instance, kind: string, cx: number, cz: number): 
 	local x, z = (cx + 0.5) * 5, (cz + 0.5) * 5
 	-- A steady pick per cell, so re-laying the land never shuffles the tiles.
 	local h = (cx * 73856093 + cz * 19349663) % 997
+	-- "Path:Brick@1": a tile the player turned (else each tile faces its own way).
+	local base, turnText = string.match(kind, "^(.-)@(%d)$")
+	local turned = tonumber(turnText)
+	if base then
+		kind = base
+	end
+	local face = turned or h % 4
 	local function grass(into: Instance): BasePart?
 		local name = GRASS[h % #GRASS + 1]
 		return piece(into, name, Vector3.new(x, if name == "Tile_Grass_3" then 4.844 else 4.688, z), (h // 7) % 4)
 	end
 	if kind == "Path:Brick" then
-		return piece(parent, COBBLE[h % #COBBLE + 1], Vector3.new(x, 4.375, z), h % 4)
+		return piece(parent, COBBLE[h % #COBBLE + 1], Vector3.new(x, 4.375, z), face)
 	elseif kind == "Path:Stone" then
-		return piece(parent, "Tile_Pavement", Vector3.new(x, 4.375, z), h % 4)
+		return piece(parent, "Tile_Pavement", Vector3.new(x, 4.375, z), face)
 	elseif kind == "Path:Dirt" then
 		-- A trodden track: soft brown earth with a few pebbles (plain blocks, cheap on phones).
 		local model = Instance.new("Model")

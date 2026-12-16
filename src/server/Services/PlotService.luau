@@ -127,7 +127,7 @@ function PlotService.SyncLand()
 	ZooPlots.Sync(if state then state.Plots else {})
 	if root then
 		root:SetAttribute("Placed", if state then ZooLand.EncodePlots(state.Plots) else "")
-		root:SetAttribute("Paths", if state then ZooLand.EncodePaths(state.Paths, state.PathStyles) else "")
+		root:SetAttribute("Paths", if state then ZooLand.EncodePaths(state.Paths, state.PathStyles, state.PathTurns) else "")
 		root:SetAttribute("LandRev", landRev)
 	end
 end
