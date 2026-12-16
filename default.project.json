@@ -77,7 +77,8 @@
       "$className": "ServerStorage",
       "StudioTools": {
         "$path": "tools/studio"
-      }
+      },
+      "$ignoreUnknownInstances": true
     }
   }
 }
