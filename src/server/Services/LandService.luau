@@ -16,6 +16,7 @@ local ZooLand = require(Shared:WaitForChild("ZooLand"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local MapLayout = require(Shared:WaitForChild("MapLayout"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
+local IslandKit = require(script.Parent:WaitForChild("IslandKit"))
 local MapBuilder = require(script.Parent:WaitForChild("MapBuilder"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local PlotService = require(script.Parent:WaitForChild("PlotService"))
@@ -192,54 +193,81 @@ buildHedge = function(parent: Instance, rng: Random)
 	hedge.Parent = parent
 end
 
--- Countryside past the edge of the world, so zooming out shows rolling green hills and
--- haze instead of the empty grey map (Cam, 16 Dec round 4). Nothing out here collides.
-local COUNTRY = 2400 -- studs of grass past the world edge, on every side
+-- The zoo sits on an island (Cam, 16 Dec: "love the island, do that for our zoo as well").
+-- Past the edge of the world: a sandy beach with palms and a lighthouse, a pale shallow
+-- ring, then sea out to the horizon with a few small palm islands. Nothing out here collides.
+local COUNTRY = 2400 -- studs of sea past the world edge, on every side
+local BEACH, SHALLOW = 34, 40
 local function buildCountryside()
 	local folder = Instance.new("Folder")
-	folder.Name = "Countryside"
-	local top = GROUND - 0.1
-	-- Grass slabs in a ring round the world (a part can be at most 2048 studs long).
-	local minX, maxX = WORLD.MinX - COUNTRY, WORLD.MaxX + COUNTRY
-	local minZ, maxZ = WORLD.MinZ - COUNTRY, WORLD.MaxZ + COUNTRY
-	local function slab(x0: number, x1: number, z0: number, z1: number)
-		local x = x0
-		while x < x1 do
-			local nx = math.min(x + 2000, x1)
-			local z = z0
-			while z < z1 do
-				local nz = math.min(z + 2000, z1)
-				block(folder, "Countryside", Vector3.new(nx - x, 2, nz - z), CFrame.new((x + nx) / 2, top - 1, (z + nz) / 2), COLORS.Grass, false, false)
-				z = nz
+	folder.Name = "Coast"
+	local K = IslandKit
+	-- A rectangle ring of slabs (a part can be at most 2048 studs long) with round corners.
+	local function ring(out: number, inner: number, top: number, thick: number, colour: Color3)
+		local minX, maxX = WORLD.MinX - out, WORLD.MaxX + out
+		local minZ, maxZ = WORLD.MinZ - out, WORLD.MaxZ + out
+		local function slab(x0: number, x1: number, z0: number, z1: number)
+			local x = x0
+			while x < x1 do
+				local nx = math.min(x + 2000, x1)
+				local z = z0
+				while z < z1 do
+					local nz = math.min(z + 2000, z1)
+					block(folder, "Coast", Vector3.new(nx - x, thick, nz - z), CFrame.new((x + nx) / 2, top - thick / 2, (z + nz) / 2), colour, false, false)
+					z = nz
+				end
+				x = nx
 			end
-			x = nx
+		end
+		local iMinX, iMaxX = WORLD.MinX - inner, WORLD.MaxX + inner
+		local iMinZ, iMaxZ = WORLD.MinZ - inner, WORLD.MaxZ + inner
+		local r = out - inner
+		slab(iMinX, iMaxX, minZ, iMinZ) -- far side
+		slab(iMinX, iMaxX, iMaxZ, maxZ) -- near side
+		slab(minX, iMinX, iMinZ, iMaxZ) -- left
+		slab(iMaxX, maxX, iMinZ, iMaxZ) -- right
+		if r > 0 and r < 400 then
+			for _, c in { { iMinX, iMinZ }, { iMaxX, iMinZ }, { iMinX, iMaxZ }, { iMaxX, iMaxZ } } do
+				local disc = K.Disc(folder, Vector3.new(c[1], 0, c[2]), r, top, thick, colour)
+				disc.CastShadow = false
+			end
 		end
 	end
-	slab(minX, maxX, minZ, WORLD.MinZ) -- far side
-	slab(minX, maxX, WORLD.MaxZ, maxZ) -- near side
-	slab(minX, WORLD.MinX, WORLD.MinZ, WORLD.MaxZ) -- left
-	slab(WORLD.MaxX, maxX, WORLD.MinZ, WORLD.MaxZ) -- right
-
-	-- Blocky stepped hills in a loose ring, the far ones bigger, all fading into the haze.
+	local top = GROUND - 0.1
+	ring(BEACH, 0, top - 0.15, 2, IslandKit.Colors.Sand)
+	ring(BEACH + 4, BEACH, top - 0.7, 1, IslandKit.Colors.Foam)
+	ring(BEACH + SHALLOW, BEACH + 4, top - 0.9, 1, IslandKit.Colors.Shallow)
+	ring(COUNTRY, BEACH + SHALLOW, top - 1.2, 1, IslandKit.Colors.Sea)
+	-- Palms along the beach, and a lighthouse on the near right corner.
 	local rng = Random.new(2412)
-	local greens = { COLORS.GrassDark, COLORS.Leafy, Color3.fromHex("5aa648"), COLORS.Hedge }
+	local mid = BEACH * 0.55
+	local function along(x0: number, z0: number, x1: number, z1: number, step: number)
+		local n = math.floor(math.max(math.abs(x1 - x0), math.abs(z1 - z0)) / step)
+		for i = 0, n do
+			local t = (i + rng:NextNumber(-0.3, 0.3)) / math.max(1, n)
+			local x, z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
+			local off = rng:NextNumber(-8, 8)
+			K.Palm(folder, Vector3.new(x + (if x0 == x1 then off else 0), top - 0.15, z + (if z0 == z1 then off else 0)), rng:NextNumber(0, 6.28), rng:NextNumber(1.2, 1.7))
+		end
+	end
+	along(WORLD.MinX - 10, WORLD.MinZ - mid, WORLD.MaxX + 10, WORLD.MinZ - mid, 46)
+	along(WORLD.MinX - 10, WORLD.MaxZ + mid, WORLD.MaxX + 10, WORLD.MaxZ + mid, 46)
+	along(WORLD.MinX - mid, WORLD.MinZ, WORLD.MinX - mid, WORLD.MaxZ, 46)
+	along(WORLD.MaxX + mid, WORLD.MinZ, WORLD.MaxX + mid, WORLD.MaxZ, 46)
+	K.Lighthouse(folder, Vector3.new(WORLD.MaxX + 8, top - 0.15, WORLD.MaxZ + 8))
+	-- Little palm islands out at sea, where the hills used to be.
 	local cx, cz = (WORLD.MinX + WORLD.MaxX) / 2, (WORLD.MinZ + WORLD.MaxZ) / 2
-	local hills = 46
-	for i = 1, hills do
-		local angle = (i / hills) * math.pi * 2 + rng:NextNumber(-0.05, 0.05)
-		local far = rng:NextNumber(0, 1)
-		local radius = 520 + far * 480
-		local x, z = cx + math.cos(angle) * radius * 1.15, cz + math.sin(angle) * radius
-		local width = rng:NextNumber(140, 260) * (1 + far * 0.8)
-		local depth = width * rng:NextNumber(0.5, 0.8)
-		local height = rng:NextNumber(25, 55) * (1 + far * 0.9)
-		local color = greens[rng:NextInteger(1, #greens)]
-		local tiers = 3
-		local yaw = CFrame.Angles(0, angle + math.pi / 2, 0)
-		for t = 0, tiers - 1 do
-			local k = 1 - t * 0.28
-			local h = height / tiers
-			block(folder, "Hill", Vector3.new(width * k, h, depth * k), CFrame.new(x, top + h * t + h / 2, z) * yaw, color, false, false)
+	for i = 1, 10 do
+		local angle = (i / 10) * math.pi * 2 + rng:NextNumber(-0.15, 0.15)
+		local radius = rng:NextNumber(560, 900)
+		local at = Vector3.new(cx + math.cos(angle) * radius * 1.15, 0, cz + math.sin(angle) * radius)
+		local size = rng:NextNumber(26, 60)
+		K.Disc(folder, at, size + 8, top - 0.8, 1, IslandKit.Colors.Shallow).CastShadow = false
+		K.Disc(folder, at, size, top - 0.2, 1.6, IslandKit.Colors.Sand).CastShadow = false
+		K.Disc(folder, at, size * 0.7, top + 0.4, 1.4, IslandKit.Colors.Grass).CastShadow = false
+		for _ = 1, math.floor(size / 12) do
+			local a, r = rng:NextNumber(0, 6.28), rng:NextNumber(0, size * 0.6)
+			K.Palm(folder, at + Vector3.new(math.cos(a) * r, top + 0.4, math.sin(a) * r), rng:NextNumber(0, 6.28), 2)
 		end
 	end
 	folder.Parent = fieldsFolder

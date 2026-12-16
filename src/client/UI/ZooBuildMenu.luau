@@ -168,7 +168,7 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 			sub.Text = "Trees, benches and lamps go anywhere in your zoo, on grass or path. Turn them any way you like."
 			for i, info in ZooLand.Decor do
 				local priceText = if info.Price > 0 then ("%s coins"):format(Economy.Format(info.Price)) else "Free"
-				card(i, info.Icon, info.Name, "Place it anywhere in your zoo", priceText, canPay(info.Price), function()
+				card(i, info.Icon, info.Name, if info.Group then info.Group else "Place it anywhere in your zoo", priceText, canPay(info.Price), function()
 					ZooPlacer.Start({ Kind = "Decor", Id = info.Id }, reopen)
 				end)
 			end

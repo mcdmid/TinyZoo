@@ -51,7 +51,7 @@ local function decorModel(item: ZooLand.DecorItem, index: number): Model?
 		if source then
 			local part = source:Clone()
 			part.Anchored = true
-			part.CanCollide = item.P ~= "Lamp" and not string.find(item.P, "Tree") and name == item.P
+			part.CanCollide = item.P ~= "Lamp" and not string.find(item.P, "Tree") and info.Solid ~= false and name == item.P
 			part.CFrame = CFrame.new(item.X, GROUND + part.Size.Y / 2, item.Z) * turn
 			part.Parent = model
 		end

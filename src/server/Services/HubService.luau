@@ -14,6 +14,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Airplane = require(Shared:WaitForChild("Airplane"))
 local ZooCard = require(Shared:WaitForChild("ZooCard"))
 local VisitService = require(script.Parent:WaitForChild("VisitService"))
+local IslandKit = require(script.Parent:WaitForChild("IslandKit"))
 
 local HubService = {}
 
@@ -60,27 +61,9 @@ local function part(parent: Instance, size: Vector3, cf: CFrame, colour: Color3,
 	return p
 end
 
-local UPRIGHT = CFrame.Angles(0, 0, math.rad(90)) -- turns a cylinder's axis to point up
 
-local function disc(parent: Instance, radius: number, top: number, thick: number, colour: Color3, collide: boolean?)
-	part(parent, Vector3.new(thick, radius * 2, radius * 2), CFrame.new(0, top - thick / 2, 0) * UPRIGHT, colour, Enum.PartType.Cylinder, collide)
-end
-
-local function palm(parent: Instance, at: Vector3, lean: number)
-	local up = GROUND
-	for i = 0, 5 do
-		part(parent, Vector3.new(1.4, 2, 1.4), CFrame.new(at + Vector3.new(i * lean * 0.3, up + 1 + i * 2, 0)), if i % 2 == 0 then C.Trunk else C.WoodDark)
-	end
-	local top = at + Vector3.new(6 * lean * 0.3, up + 13, 0)
-	for k = 0, 4 do
-		local a = k / 5 * math.pi * 2
-		part(parent, Vector3.new(7, 0.6, 2.2), CFrame.new(top) * CFrame.Angles(0, a, math.rad(-18)) * CFrame.new(3.2, -0.6, 0), C.Leaf)
-	end
-	part(parent, Vector3.new(1.2, 1.2, 1.2), CFrame.new(top + Vector3.new(0.6, -1, 0.4)), C.WoodDark, Enum.PartType.Ball)
-end
-
-local function sign(parent: Instance, text: string, cf: CFrame, w: number, h: number)
-	local board = part(parent, Vector3.new(w, h, 0.5), cf, C.Wood)
+local function sign(parent: Instance, text: string, cf: CFrame, w: number, h: number, cream: boolean?)
+	local board = part(parent, Vector3.new(w, h, 0.5), cf, if cream then C.Cream else C.Wood)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -91,7 +74,7 @@ local function sign(parent: Instance, text: string, cf: CFrame, w: number, h: nu
 	label.Size = UDim2.fromScale(1, 1)
 	label.Font = Enum.Font.FredokaOne
 	label.TextScaled = true
-	label.TextColor3 = C.Cream
+	label.TextColor3 = if cream then Color3.fromRGB(110, 82, 60) else C.Cream
 	label.Text = text
 	label.Parent = gui
 	local pad = Instance.new("UIPadding")
@@ -109,29 +92,64 @@ local function buildIsland()
 	world.Name = "ZooIsland"
 	-- Sea (you can paddle in the shallows; invisible walls keep you near the island).
 	part(world, Vector3.new(3000, 2, 3000), CFrame.new(0, GROUND - 2.2, 0), C.SeaDeep)
-	disc(world, 120, GROUND - 1.1, 0.4, C.Sea, false)
-	disc(world, 100, GROUND - 0.4, 2, C.Sand)
-	disc(world, 86, GROUND, 1, C.Grass)
-	disc(world, 18, GROUND + 0.15, 0.3, C.Cobble)
-	-- Paths from the plaza out to the billboards.
+	-- Cam's approved design (16 Dec, design/island/zoo_island.png): a round island with a
+	-- foamy shore, sandy beach and grass; a cobbled plaza with the departures hut; a ring path
+	-- in front of the billboards joined by four paths; the airplane on its pad to the south;
+	-- palms round the beach, a lighthouse, bushes, log benches and string lights.
+	local K = IslandKit
+	local O = Vector3.zero
+	K.Disc(world, O, 124, GROUND - 1.1, 0.4, K.Colors.Shallow)
+	K.Disc(world, O, 106, GROUND - 0.9, 0.4, K.Colors.Foam)
+	K.Disc(world, O, 100, GROUND - 0.4, 2, C.Sand, true)
+	K.Disc(world, O, 86, GROUND, 1, C.Grass, true)
+	K.Disc(world, O, 18, GROUND + 0.15, 0.3, C.Cobble)
+	K.Disc(world, O, 16.6, GROUND + 0.2, 0.3, C.Cream)
+	K.Disc(world, O, 15.6, GROUND + 0.25, 0.3, C.Cobble)
+	-- The ring path (short tangent slabs) and four paths out to it.
+	local segs = 48
+	for i = 0, segs - 1 do
+		local a = (i + 0.5) / segs * math.pi * 2
+		local r = (RING - 8)
+		part(world, Vector3.new(6, 0.3, r * 2 * math.pi / segs + 0.6), CFrame.new(math.cos(a) * r, GROUND + 0.15, math.sin(a) * r) * CFrame.Angles(0, -a, 0), C.Cobble)
+	end
 	for k = 0, 3 do
 		local a = k / 4 * math.pi * 2 + math.pi / 4
-		part(world, Vector3.new(5, 0.3, RING - 20), CFrame.new(0, GROUND + 0.15, 0) * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -(RING - 20) / 2 - 16), C.Cobble)
+		local len = RING - 8 - 17
+		part(world, Vector3.new(5, 0.3, len), CFrame.new(0, GROUND + 0.15, 0) * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -(len / 2 + 17)), C.Cobble)
 	end
+	-- The airplane's pad, in front of the hut's door.
+	part(world, Vector3.new(18, 0.3, 22), CFrame.new(0, GROUND + 0.15, 35), C.Cobble)
+	K.Hut(world, Vector3.new(0, GROUND, 0), "Zoo Island")
+	K.Lighthouse(world, Vector3.new(66, GROUND, 66))
+	K.StringLights(world, Vector3.new(-9, GROUND, 23), Vector3.new(9, GROUND, 23))
+	local rng = Random.new(16)
 	for i = 0, 7 do
 		local a = i / 8 * math.pi * 2 + 0.2
-		palm(world, Vector3.new(math.cos(a) * 92, 0, math.sin(a) * 92), if i % 2 == 0 then 1 else -1)
+		K.Palm(world, Vector3.new(math.cos(a) * 92, GROUND, math.sin(a) * 92), rng:NextNumber(0, 6.28))
 	end
-	-- Invisible walls round the shallows.
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2 + math.pi / 8
+		K.Decor(world, "Dec_FloweringBush", Vector3.new(math.cos(a) * 44, GROUND, math.sin(a) * 44), 0)
+	end
+	for i = 0, 3 do
+		local a = i / 4 * math.pi * 2
+		K.Decor(world, "Dec_LogBench", Vector3.new(math.cos(a) * 22, GROUND, math.sin(a) * 22), -a + math.pi / 2)
+	end
+	for _ = 1, 220 do
+		local a, r = rng:NextNumber(0, math.pi * 2), rng:NextNumber(20, 84)
+		local spoke = (a - math.pi / 4) % (math.pi / 2)
+		local nearSpoke = math.min(spoke, math.pi / 2 - spoke) * r < 4
+		local onPath = math.abs(r - (RING - 8)) < 4.5 or math.abs(r - RING) < 4 or nearSpoke
+		if not onPath then
+			K.Flower(world, Vector3.new(math.cos(a) * r, GROUND, math.sin(a) * r), rng)
+		end
+	end
 	for i = 0, 35 do
 		local a = i / 36 * math.pi * 2
-		local wall = part(world, Vector3.new(24, 60, 2), CFrame.new(math.cos(a) * 112, GROUND + 25, math.sin(a) * 112) * CFrame.Angles(0, -a + math.pi / 2, 0), C.Sea)
+		local wall = part(world, Vector3.new(24, 60, 2), CFrame.new(math.cos(a) * 104, GROUND + 25, math.sin(a) * 104) * CFrame.Angles(0, -a + math.pi / 2, 0), C.Sea)
 		wall.Transparency = 1
 		wall.CanQuery = false
 	end
-	sign(world, "🏝️ Zoo Island", CFrame.new(0, GROUND + 9, -17) * CFrame.Angles(0, math.pi, 0), 16, 4)
-	part(world, Vector3.new(0.8, 9, 0.8), CFrame.new(-6, GROUND + 4.5, -17), C.WoodDark)
-	part(world, Vector3.new(0.8, 9, 0.8), CFrame.new(6, GROUND + 4.5, -17), C.WoodDark)
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "IslandSpawn"
@@ -139,14 +157,14 @@ local function buildIsland()
 	spawn.Transparency = 1
 	spawn.CanCollide = false
 	spawn.Size = Vector3.new(6, 1, 6)
-	spawn.CFrame = CFrame.new(0, GROUND + 0.5, 10)
+	spawn.CFrame = CFrame.new(0, GROUND + 0.5, 15)
 	spawn.Neutral = true
 	spawn.Duration = 0
 	spawn.Parent = world
 
 	local plane, door = Airplane.Build()
 	plane:ScaleTo(0.8)
-	plane:PivotTo(CFrame.new(0, GROUND, 0) * CFrame.Angles(0, math.rad(90), 0))
+	plane:PivotTo(CFrame.new(0, GROUND, 37) * CFrame.Angles(0, math.pi, 0))
 	plane.Parent = world
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ObjectText = "Airplane"
@@ -210,7 +228,34 @@ local function billboard(index: number, total: number, card: ZooCard.Card, open:
 	end
 	-- Name plank on top.
 	local label = ("%s's zoo  ·  💛 %d"):format(card.N, card.L)
-	sign(model, label, face * CFrame.new(0, mid + BOARD_H / 2 + 2.2, -0.2), BOARD_W * 0.8, 2.4)
+	sign(model, label, face * CFrame.new(0, mid + BOARD_H / 2 + 2.2, -0.2), BOARD_W * 0.8, 2.4, true)
+	-- The keeper lamp on top (Cam's approved design): a glowing green lantern while the
+	-- keeper's home, a sleepy moon while they're away.
+	local lampAt = face * CFrame.new(0, mid + BOARD_H / 2 + 4.6, -0.2)
+	if open then
+		local lamp = part(model, Vector3.new(1.6, 1.9, 1.6), lampAt, Color3.fromRGB(158, 240, 138), Enum.PartType.Ball, false)
+		lamp.Material = Enum.Material.Neon
+		local glow = Instance.new("PointLight")
+		glow.Color = Color3.fromRGB(158, 240, 138)
+		glow.Range = 10
+		glow.Parent = lamp
+		part(model, Vector3.new(0.2, 0.6, 0.2), lampAt * CFrame.new(0, 1.2, 0), C.WoodDark, nil, false)
+	else
+		local anchor = part(model, Vector3.new(0.2, 0.2, 0.2), lampAt, C.Cream, nil, false)
+		anchor.Name = "AwayMoon"
+		anchor.Transparency = 1
+		local gui = Instance.new("BillboardGui")
+		gui.Size = UDim2.fromScale(3, 3)
+		gui.LightInfluence = 0
+		gui.MaxDistance = 120
+		local moon = Instance.new("TextLabel")
+		moon.BackgroundTransparency = 1
+		moon.Size = UDim2.fromScale(1, 1)
+		moon.TextScaled = true
+		moon.Text = "🌙"
+		moon.Parent = gui
+		gui.Parent = anchor
+	end
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ObjectText = if open then ("%s's zoo  ·  keeper's here 🟢"):format(card.N) else ("%s's zoo  ·  keeper away 💤"):format(card.N)
