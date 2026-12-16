@@ -24,11 +24,11 @@ end
 
 -- Zone 1 costs First, zone 2 Second, then each zone Growth times the last. From zone LateFrom
 -- on (if set) each grows by LateGrowth instead, to pace out the end game.
-local function zonePrice(price: { First: number, Second: number, Growth: number, LateFrom: number?, LateGrowth: number? }, n: number): number
+local function zonePrice(price: { First: number, Second: number, Growth: number }, n: number): number
 	if n <= 1 then
 		return price.First
 	end
-	local from, late = price.LateFrom, price.LateGrowth
+	local from: number?, late: number? = (price :: any).LateFrom, (price :: any).LateGrowth
 	if from and late and n > from then
 		return Economy.Nice(price.Second * price.Growth ^ (from - 2) * late ^ (n - from))
 	end
