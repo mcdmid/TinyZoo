@@ -53,7 +53,7 @@ Config.Gacha = {
 	-- kept by setting one of the four free. Cam (16 Dec): the same small amount for every
 	-- animal of a rarity, whatever the zone, so it's never a way of making money.
 	ReleaseValue = { Common = 15, Uncommon = 25, Rare = 50, Epic = 100, Legendary = 200 } :: { [string]: number },
-	AutoSellChoices = { "Common", "Uncommon", "Rare" }, -- rarities the player can tick to always sell
+	AutoSellChoices = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }, -- rarities the player can tick to always release (tap the odds chips)
 }
 
 Config.Animals = {
@@ -89,6 +89,10 @@ Config.Visitors = {
 	EntryFee = 5, -- paid at the ticket office...
 	EntryFeePerAnimal = 0.5, -- ...plus this for every animal in the zoo (rounded down)
 	LookSeconds = 3, -- time spent watching each enclosure's animals
+	-- Word of mouth (Cam, 16 Dec): happy visitors tell their friends. Happiness (0-1) scales how
+	-- often new visitors arrive (RateAtZero..RateAtFull times the zoo rating) and how many can be
+	-- in the zoo at once (CapAtZero..1 times the cap).
+	WordOfMouth = { RateAtZero = 0.5, RateAtFull = 1.15, CapAtZero = 0.6 },
 	-- Paid for every animal a visitor watches, by its rarity.
 	ViewFeeByRarity = { Common = 2, Uncommon = 3, Rare = 5, Epic = 8, Legendary = 15 } :: { [string]: number },
 	-- Speech bubbles (lines in src/shared/VisitorLines.luau). Kept few for phones.
@@ -167,8 +171,10 @@ Config.Amenities = {
 	},
 	PayAtZero = 0.75, -- visitors pay 75% when none of their needs are met...
 	PayAtFull = 1.1, -- ...and 110% when they all are
-	-- A snack costs this many of the top zone's Common viewing fees.
+	-- A snack costs this many of the top zone's Common viewing fees; a drink a bit less.
+	-- Visitors walk to a stall to buy them (a small extra income, Cam 16 Dec).
 	SnackInViewFees = 2,
+	DrinkInViewFees = 1.5,
 	MaxPlaced = 80,
 	RefundShare = 1, -- picked-up amenities give all their coins back
 }
@@ -245,7 +251,7 @@ Config.DayNight = {
 -- Land the player can buy to grow the zoo (src/shared/ZooAreas.luau has the layout).
 -- Each area adds 4 enclosure plots. Prices from the simulator.
 Config.Areas = {
-	North = 60_000,
+	North = 15_000, -- Cam, 16 Dec: the first expansion felt steep at 60,000
 	West = 600_000,
 	East = 6_000_000,
 	NorthWest = 12_000_000,

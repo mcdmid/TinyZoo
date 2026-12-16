@@ -1,6 +1,6 @@
 --!strict
 -- A small round settings button on the right edge (above Build, clear of the phone's jump
--- button). For now it holds the music switch; more settings can join it later.
+-- button). Holds the music and sound effects switches.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,26 +14,32 @@ local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Settings"
 
 local function open()
 	local player = Players.LocalPlayer
-	local popup = Popup.Open("SettingsMenu", 420, 260, { Title = "Settings", TitleColor = Theme.Sky })
+	local popup = Popup.Open("SettingsMenu", 420, 300, { Title = "Settings", TitleColor = Theme.Sky })
 	local panel = popup.Panel
-	local label = Theme.Label(panel, "🎵  Music", UDim2.fromOffset(200, 40), UDim2.fromOffset(40, 60))
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	local toggle = Theme.Button(panel, "", Theme.ButtonCream, UDim2.fromOffset(130, 56), UDim2.new(1, -170, 0, 52))
-	local function paint()
-		local on = player:GetAttribute("MusicOn") ~= false
-		toggle.Text = if on then "On" else "Off"
-		toggle.BackgroundColor3 = if on then Theme.Leaf else Theme.ButtonCream
-	end
-	paint()
-	toggle.Activated:Connect(function()
-		local on = player:GetAttribute("MusicOn") ~= false
-		player:SetAttribute("MusicOn", not on) -- instant here; the server saves it
-		remote:FireServer("Music", not on)
+	-- One row per switch: a label and an On/Off pill. The attribute changes at once here; the
+	-- server saves it.
+	local function row(text: string, attribute: string, key: string, y: number)
+		local label = Theme.Label(panel, text, UDim2.fromOffset(220, 40), UDim2.fromOffset(40, y + 8))
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		local toggle = Theme.Button(panel, "", Theme.ButtonCream, UDim2.fromOffset(130, 56), UDim2.new(1, -170, 0, y))
+		local function paint()
+			local on = player:GetAttribute(attribute) ~= false
+			toggle.Text = if on then "On" else "Off"
+			toggle.BackgroundColor3 = if on then Theme.Leaf else Theme.ButtonCream
+		end
 		paint()
-	end)
+		toggle.Activated:Connect(function()
+			local on = player:GetAttribute(attribute) ~= false
+			player:SetAttribute(attribute, not on)
+			remote:FireServer(key, not on)
+			paint()
+		end)
+	end
+	row("🎵  Music", "MusicOn", "Music", 52)
+	row("🔔  Sound effects", "SfxOn", "Sfx", 120)
 	local Music = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("Music"))
 	if not Music.HasTracks() then
-		local note = Theme.Body(panel, "Music is coming soon!", 15, UDim2.new(1, -80, 0, 22), UDim2.fromOffset(40, 130))
+		local note = Theme.Body(panel, "Music is coming soon!", 15, UDim2.new(1, -80, 0, 22), UDim2.fromOffset(40, 190))
 		note.TextXAlignment = Enum.TextXAlignment.Left
 	end
 end

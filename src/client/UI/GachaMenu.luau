@@ -193,6 +193,8 @@ function GachaMenu.Open(plot: number, penId: string?)
 	local result = Theme.Label(panel, "Spin to find out who's moving in!", UDim2.new(1, -60, 0, 36), UDim2.fromOffset(30, REEL_Y + REEL_H + 14))
 	Theme.MaxText(result, 30)
 
+	local state = "Ready" -- Ready, Spinning, Won, Choosing, Released
+	local backToReady: () -> ()
 	-- The odds, so players always know their chances.
 	local odds = Instance.new("Frame")
 	odds.BackgroundTransparency = 1
@@ -211,12 +213,55 @@ function GachaMenu.Open(plot: number, penId: string?)
 				child:Destroy()
 			end
 		end
+		-- Each chip is also a switch (Cam, 16 Dec): tap a rarity to always release that rarity
+		-- when this enclosure is full. A ticked chip shows a tick and a cocoa outline.
+		local current = string.split(tostring(player:GetAttribute("AutoSell_" .. plot) or ""), ",")
 		for i, rarity in Config.Rarities do
-			local chip = Theme.Chip(odds, ("%s %s%%"):format(rarity, tostring(weights[rarity] or 0)), Theme.Rarity[rarity], 15)
+			local odd = ("%s %s%%"):format(rarity, tostring(weights[rarity] or 0))
+			local chip = Theme.Chip(odds, odd, Theme.Rarity[rarity], 15)
 			chip.LayoutOrder = i
+			if table.find(Config.Gacha.AutoSellChoices, rarity) then
+				local on = table.find(current, rarity) ~= nil
+				local stroke = Instance.new("UIStroke")
+				stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+				stroke.Color = Theme.Text
+				stroke.Thickness = 2.5
+				stroke.Parent = chip
+				local function paint()
+					chip.Text = (if on then "✓ " else "") .. odd
+					stroke.Enabled = on
+				end
+				paint()
+				local tap = Instance.new("TextButton")
+				tap.BackgroundTransparency = 1
+				tap.Text = ""
+				tap.Size = UDim2.fromScale(1, 1)
+				tap.Parent = chip
+				tap.Activated:Connect(function()
+					if state ~= "Ready" then
+						return
+					end
+					on = not on
+					paint()
+					local bump = Instance.new("UIScale")
+					bump.Scale = 0.9
+					bump.Parent = chip
+					local tween = TweenService:Create(bump, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 })
+					tween.Completed:Once(function()
+						bump:Destroy()
+					end)
+					tween:Play()
+					Popup.Toast(if on then ("%s animals will be released when this enclosure is full."):format(rarity) else ("You'll choose what to do with %s animals."):format(rarity))
+					task.spawn(function()
+						chooseRemote:InvokeServer(plot, "AutoSell", rarity, on)
+					end)
+				end)
+			end
 		end
 	end
 	oddsChips()
+	local autoHint = Theme.Body(panel, "Tap a rarity to always release it when this enclosure is full", 14, UDim2.new(1, -60, 0, 20), UDim2.fromOffset(30, REEL_Y + REEL_H + 92))
+	autoHint.TextColor3 = Theme.TextSoft
 
 	local spinCost = Economy.SpinCost(pen.Zone)
 	local spinText = ("Spin!  ·  %s"):format(Economy.Format(spinCost))
@@ -225,9 +270,12 @@ function GachaMenu.Open(plot: number, penId: string?)
 	Theme.CoinText(spin, spinText)
 	-- Luck: stars for this zone's level; opens the luck menu.
 	local close = Theme.Button(panel, "", Theme.Sun, UDim2.fromOffset(210, 66), UDim2.new(UDim.new(1, -240), BUTTON_Y))
+	Theme.CoinText(close, "Luck", true)
+	local luckRow = close:FindFirstChild("CoinText") :: Frame
+	local luckStars, setLuckStars = Theme.Stars(luckRow, 22, Luck.MaxLevel)
+	luckStars.LayoutOrder = 3
 	local function luckText()
-		local level = LuckMenu.Level(pen.Zone)
-		Theme.CoinText(close, "Luck  " .. string.rep("★", level) .. string.rep("☆", Luck.MaxLevel - level), true)
+		setLuckStars(LuckMenu.Level(pen.Zone))
 	end
 	luckText()
 	local luckConn = player:GetAttributeChangedSignal(Luck.Attribute(pen.Zone)):Connect(function()
@@ -257,7 +305,6 @@ function GachaMenu.Open(plot: number, penId: string?)
 	fill(pool)
 	strip.Position = UDim2.fromOffset(centreOn(math.ceil(#pool / 2)), 0)
 
-	local state = "Ready" -- Ready, Spinning, Won, Choosing
 	local function finish()
 		popup:Close()
 	end
@@ -280,35 +327,33 @@ function GachaMenu.Open(plot: number, penId: string?)
 		byId[a.Id] = a
 	end
 
-	-- "Always release" toggles for this enclosure, so a full one doesn't ask every time.
-	local function autoSellRow()
+	-- An "Always release" switch for the rarity just won, so a full enclosure doesn't ask
+	-- every time (the odds chips before a spin switch any rarity).
+	local function autoSellRow(rarity: string)
 		for _, child in odds:GetChildren() do
 			if child ~= oddsLayout then
 				child:Destroy()
 			end
 		end
 		odds.Size = UDim2.new(1, -40, 0, 44)
-		local label = Theme.Body(odds, "Always release:", 16, UDim2.fromOffset(124, 44), UDim2.new())
-		label.Name = "AutoLabel"
-		label.LayoutOrder = 0
+		autoHint.Visible = false
 		local current = string.split(tostring(player:GetAttribute("AutoSell_" .. plot) or ""), ",")
-		for i, rarity in Config.Gacha.AutoSellChoices do
-			local on = table.find(current, rarity) ~= nil
-			local toggle = Theme.Button(odds, "", Theme.ButtonCream, UDim2.fromOffset(132, 44), UDim2.new())
-			toggle.LayoutOrder = i
-			local function paint()
-				toggle.Text = (if on then "✓ " else "") .. rarity
-				toggle.BackgroundColor3 = if on then Theme.Rarity[rarity] or Theme.ButtonGreen else Theme.ButtonCream
-			end
-			paint()
-			toggle.Activated:Connect(function()
-				on = not on
-				paint()
-				task.spawn(function()
-					chooseRemote:InvokeServer(plot, "AutoSell", rarity, on)
-				end)
-			end)
+		local on = table.find(current, rarity) ~= nil
+		local toggle = Theme.Button(odds, "", Theme.ButtonCream, UDim2.fromOffset(330, 44), UDim2.new())
+		toggle.Name = "AutoLabel"
+		toggle.TextSize = 18
+		local function paint()
+			toggle.Text = (if on then "✓  " else "") .. ("Always release %s animals here"):format(rarity)
+			toggle.BackgroundColor3 = if on then Theme.Rarity[rarity] or Theme.ButtonGreen else Theme.ButtonCream
 		end
+		paint()
+		toggle.Activated:Connect(function()
+			on = not on
+			paint()
+			task.spawn(function()
+				chooseRemote:InvokeServer(plot, "AutoSell", rarity, on)
+			end)
+		end)
 	end
 
 	-- The enclosure is full: show who lives there and let the player choose.
@@ -330,12 +375,13 @@ function GachaMenu.Open(plot: number, penId: string?)
 		strip.Position = UDim2.fromOffset(centreOn((#residents + 1) / 2), 0)
 		result.Text = ("Full up! Swap one out for your %s, or release it."):format(won.Name)
 		result.TextColor3 = Theme.Text
-		autoSellRow()
+		autoSellRow(won.Rarity)
 
 		local chosen: string? = nil
 		Theme.CoinText(spin, "Tap one to swap out", true)
 		spin.BackgroundColor3 = Theme.ButtonCream
 		spin.Position = UDim2.new(UDim.new(0, 30), BUTTON_Y)
+		luckStars.Visible = false
 		Theme.CoinText(close, ("Release for %s"):format(Economy.Format(won.SellValue or 0)))
 		close.BackgroundColor3 = Theme.Sun
 		close.Visible = true
@@ -397,6 +443,24 @@ function GachaMenu.Open(plot: number, penId: string?)
 		end
 	end)
 
+	-- Back to the start, ready for another spin (after an auto-release).
+	function backToReady()
+		state = "Ready"
+		rays.Visible = false
+		result.Text = "Spin to find out who's moving in!"
+		result.TextColor3 = Theme.Text
+		fill(pool)
+		strip.Position = UDim2.fromOffset(centreOn(math.ceil(#pool / 2)), 0)
+		Theme.CoinText(spin, spinText)
+		spin.BackgroundColor3 = Theme.ButtonGreen
+		spin.Position = UDim2.new(UDim.new(0, 30), BUTTON_Y)
+		Theme.CoinText(close, "Luck", true)
+		close.BackgroundColor3 = Theme.Sun
+		close.Visible = true
+		luckStars.Visible = true
+		luckText()
+	end
+
 	local function reveal(card: Card, won: { [string]: any })
 		local colour = Theme.Rarity[won.Rarity] or Theme.Accent
 		Sounds.Reveal(won.Rarity)
@@ -432,10 +496,22 @@ function GachaMenu.Open(plot: number, penId: string?)
 			showChoice(won)
 			return
 		end
-		state = "Won"
 		if won.Sold then
+			-- Auto-released (Cam, 16 Dec): show it for a moment, then straight back to the
+			-- gacha, ready for another spin.
+			state = "Released"
 			Theme.CoinText(spin, ("Released  ·  +%s"):format(Economy.Format(won.Sold :: number)))
-		else
+			spin.BackgroundColor3 = Theme.Sun
+			spin.Position = UDim2.new(UDim.new(0.5, -165), BUTTON_Y)
+			close.Visible = false
+			task.wait(1.3)
+			if state == "Released" and popup.Gui.Parent then
+				backToReady()
+			end
+			return
+		end
+		state = "Won"
+		do
 			Theme.CoinText(spin, "Collect!", true)
 		end
 		spin.BackgroundColor3 = Theme.Sun

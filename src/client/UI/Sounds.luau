@@ -12,7 +12,13 @@ local PING = "rbxasset://sounds/electronicpingshort.wav"
 -- Major pentatonic steps (in semitones), so any run of notes sounds sweet together.
 local SCALE = { 0, 2, 4, 7, 9, 12, 14, 16, 19, 21 }
 
+local Players = game:GetService("Players")
+
 local function play(id: string, volume: number, speed: number, soften: number?)
+	-- Settings > Sound effects off: stay quiet.
+	if Players.LocalPlayer:GetAttribute("SfxOn") == false then
+		return
+	end
 	local s = Instance.new("Sound")
 	s.SoundId = id
 	s.Volume = volume

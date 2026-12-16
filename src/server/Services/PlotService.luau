@@ -1,7 +1,7 @@
 --!strict
 -- The enclosure plots (4 in the starter area, 4 more in each land area bought; see ZooAreas).
 -- Each plot has a little wooden sign on its path side, and its prompts are on that sign.
--- Empty plots show a "+" marker and a prompt to build; the player
+-- Empty plots show a sign and a prompt to build; the player
 -- picks one of PenCatalog.Choices(), pays for it, and it pops in. A built plot with room
 -- offers the animal gacha (GachaService, which also has gacha luck). Decor pieces are placed
 -- from the Build menu (UpgradeService).
@@ -110,15 +110,19 @@ function PlotService.UpdatePrompt(plot: number)
 end
 
 local function makeMarker(plot: number, parent: Instance)
-	local centre = ZooPlots.Centres[plot]
-	local marker = AssetLibrary.Get("PlotMarker_Plus")
-	if marker then
-		local m = marker:Clone()
-		m.Anchored = true
-		m.CFrame = CFrame.new(centre + Vector3.new(0, 3.438, 0))
-		m.Parent = parent
-	end
+	-- (The green "+" block that stood here is gone: Cam, 16 Dec. The wood sign says it all.)
+	local anchor = Instance.new("Part")
+	anchor.Name = "BuildHereAnchor"
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.new(1, 1, 1)
+	anchor.CFrame = CFrame.new(ZooPlots.Centres[plot] + Vector3.new(0, 3.438, 0))
+	anchor.Parent = parent
 	local sign = Instance.new("BillboardGui")
+	sign.Adornee = anchor
 	sign.Name = "BuildHereSign"
 	sign.Size = UDim2.new(0, 200, 0, 44)
 	sign.StudsOffsetWorldSpace = Vector3.new(0, 8, 0)
@@ -214,6 +218,49 @@ function PlotService.Frame(plot: number): CFrame
 	return CFrame.new(ZooPlots.Centres[plot]) * CFrame.Angles(0, math.rad(90 * ZooPlots.Turns[plot]), 0)
 end
 
+-- The enclosure fence stands just inside the plot's edge. Pieces on the outer ring of cells
+-- are trimmed back to its inner face, so the fence always shows in front of them (Cam, 16 Dec:
+-- hay bales on the fence line hid the fence).
+local FENCE_INSET = 0.95
+
+local function keepInsideFence(piece: Instance, frame: CFrame, cell: BasePart?)
+	local limit = ZooPlots.Size / 2 - FENCE_INSET
+	for _, part in piece:GetDescendants() do
+		if not part:IsA("BasePart") or part == cell then
+			continue
+		end
+		local rel = frame:ToObjectSpace(part.CFrame)
+		local axes = { rel.RightVector, rel.UpVector, -rel.LookVector }
+		local sizes = { part.Size.X, part.Size.Y, part.Size.Z }
+		local newSize = { part.Size.X, part.Size.Y, part.Size.Z }
+		local shift = Vector3.zero
+		for _, frameAxis in { Vector3.xAxis, Vector3.zAxis } do
+			-- The part's own axis that lies along this one of the plot's.
+			local best, bestDot = 1, 0
+			for i, a in axes do
+				local d = math.abs(a:Dot(frameAxis))
+				if d > bestDot then
+					best, bestDot = i, d
+				end
+			end
+			if bestDot < 0.99 then
+				continue -- not square to the plot (shouldn't happen): leave it
+			end
+			local centre = rel.Position:Dot(frameAxis)
+			local half = sizes[best] / 2
+			local lo, hi = math.max(centre - half, -limit), math.min(centre + half, limit)
+			if (lo > centre - half + 0.01 or hi < centre + half - 0.01) and hi - lo > 0.2 then
+				newSize[best] = hi - lo
+				shift += frameAxis * ((lo + hi) / 2 - centre)
+			end
+		end
+		if shift.Magnitude > 0 then
+			part.Size = Vector3.new(newSize[1], newSize[2], newSize[3])
+			part.CFrame = frame * (CFrame.new(shift) * rel)
+		end
+	end
+end
+
 -- (Re)builds the player's decor pieces in a plot's enclosure and tells the animals what to
 -- walk round. popItem makes that one piece bounce in.
 function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
@@ -259,6 +306,9 @@ function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
 		local placed = frame * DecorKit.LocalCFrame(info, item.X, item.Z, item.L, item.T)
 		piece:PivotTo(placed)
 		local pool = DecorKit.Pool(item.P)
+		if not pool then
+			keepInsideFence(piece, frame, cell)
+		end
 		if pool then
 			cell.CanQuery = true -- so pick up mode can click it
 			-- Mud walls on every side without another pool (turn 0 = +Z, 1 = +X, 2 = -Z, 3 = -X).

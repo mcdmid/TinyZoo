@@ -102,13 +102,6 @@ local function render(now: State, pop: boolean)
 		anchor.CFrame = CFrame.new(ground + Vector3.new(0, 3, 0))
 		anchor.Parent = model
 
-		local marker = AssetLibrary.Get("PlotMarker_Plus")
-		if marker then
-			local m = marker:Clone()
-			m.Anchored = true
-			m.CFrame = CFrame.new(ground + Vector3.new(0, 3.438, 0))
-			m.Parent = model
-		end
 		sign(anchor, ("Ticket office  ·  %d coins"):format(Config.TicketOffice.Cost))
 
 		local prompt = Instance.new("ProximityPrompt")

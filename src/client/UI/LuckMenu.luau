@@ -38,11 +38,8 @@ function LuckMenu.Open(plot: number, penId: string)
 	local about = Theme.Body(panel, ("Better odds for every %s spin."):format(pen.ZoneName), 17, UDim2.new(1, -60, 0, 24), UDim2.fromOffset(30, 30))
 	about.TextXAlignment = Enum.TextXAlignment.Left
 
-	local stars = Theme.Label(panel, "", UDim2.fromOffset(220, 40), UDim2.fromOffset(30, 58))
-	stars.TextXAlignment = Enum.TextXAlignment.Left
-	stars.TextColor3 = Theme.Coin
-	stars.TextStrokeColor3 = Theme.Text
-	stars.TextStrokeTransparency = 0.7
+	local stars, setStars = Theme.Stars(panel, 32, Luck.MaxLevel)
+	stars.Position = UDim2.fromOffset(30, 60)
 	local levelLabel = Theme.Label(panel, "", UDim2.fromOffset(240, 30), UDim2.new(1, -270, 0, 64))
 	levelLabel.TextXAlignment = Enum.TextXAlignment.Right
 	Theme.MaxText(levelLabel, 24)
@@ -69,7 +66,7 @@ function LuckMenu.Open(plot: number, penId: string)
 	local function refresh()
 		local level = LuckMenu.Level(pen.Zone)
 		levelLabel.Text = ("Level %d of %d"):format(level, Luck.MaxLevel)
-		stars.Text = string.rep("★", level) .. string.rep("☆", Luck.MaxLevel - level)
+		setStars(level)
 		local now = Luck.Weights(level)
 		local nextCost = Luck.NextCost(pen.Zone, level)
 		local after = if nextCost then Luck.Weights(level + 1) else nil

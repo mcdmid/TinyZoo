@@ -32,19 +32,17 @@ local Economy = require(Shared:WaitForChild("Economy"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local Amenities = require(Shared:WaitForChild("Amenities"))
 local VisitorLines = require(Shared:WaitForChild("VisitorLines"))
+local PathGrid = require(Shared:WaitForChild("PathGrid"))
+local MapLayout = require(Shared:WaitForChild("MapLayout"))
 
 local VisitorService = {}
 
 type Visitor = { Part: BasePart, Pos: Vector3, Heading: Vector3, Moving: boolean, Watching: boolean, Spot: Vector3? }
--- A point on the tour. Plot is set where visitors stop to watch that plot's enclosure.
--- From/To: the stretch of path alongside the plot; each visitor picks their own spot on it,
--- so they spread out along the fence instead of queueing for one spot.
-type Stop = { Pos: Vector3, Plot: number?, From: Vector3?, To: Vector3? }
 
 local visitors: { Visitor } = {}
 local rng = Random.new()
 local folder: Folder
-local tours: { [string]: { Stop } } = {} -- by the areas walked, e.g. "North,Starter"
+local grids: { [string]: PathGrid.Grid } = {} -- path cells, by the areas owned ("North,Starter")
 local mood: Amenities.Mood = Amenities.Mood({}, 0)
 local wishList: (data: PlayerData.Data) -> string?
 
@@ -119,59 +117,22 @@ local function pickLine(lines: { En: { string }, Tl: { string } }): string
 	return list[rng:NextInteger(1, #list)]
 end
 
--- The walk round some areas (ZooAreas.Tour), with a viewing stop added on the path at the
--- point nearest to each of their plots.
-local function buildTour(areas: { [string]: boolean }): { Stop }
-	local points = ZooAreas.Tour(areas)
-	-- Plots along this walk: those in the areas walked through.
-	local plots = {}
-	for plot, area in ZooPlots.Area do
-		if areas[area] then
-			table.insert(plots, plot)
-		end
+-- The path grid for the areas owned (rebuilt when land is bought: a new key).
+local function gridFor(data: PlayerData.Data): PathGrid.Grid
+	local ids = table.clone(data.Areas)
+	table.sort(ids)
+	local key = table.concat(ids, ",")
+	local grid = grids[key]
+	if not grid then
+		grid = PathGrid.Build(ZooAreas.Owned(data.Areas))
+		grids[key] = grid
 	end
-	-- For each plot, the nearest point on the path to the middle of its path-side edge.
-	type Extra = { T: number, Stop: Stop }
-	local extra: { [number]: { Extra } } = {}
-	for _, plot in plots do
-		local edge = Landmarks.PlotEdge(plot)
-		local bestDist, bestSeg, bestT, bestPos, bestFrom, bestTo = math.huge, 1, 0, points[1], points[1], points[1]
-		for i = 1, #points - 1 do
-			local a, b = points[i], points[i + 1]
-			local ab = b - a
-			local t = if ab.Magnitude > 0 then math.clamp((edge - a):Dot(ab) / ab:Dot(ab), 0, 1) else 0
-			local pos = a + ab * t
-			local d = (Vector3.new(edge.X, pos.Y, edge.Z) - pos).Magnitude
-			if d < bestDist - 0.01 then
-				-- The stretch of this path segment that runs alongside the plot's edge.
-				local reach = if ab.Magnitude > 0 then (ZooAreas.PlotSize / 2 - 2) / ab.Magnitude else 0
-				local from = a + ab * math.clamp(t - reach, 0, 1)
-				local to = a + ab * math.clamp(t + reach, 0, 1)
-				bestDist, bestSeg, bestT, bestPos, bestFrom, bestTo = d, i, t, pos, from, to
-			end
-		end
-		local list = extra[bestSeg] or {}
-		extra[bestSeg] = list
-		table.insert(list, { T = bestT, Stop = { Pos = bestPos, Plot = plot, From = bestFrom, To = bestTo } })
-	end
-	local result: { Stop } = {}
-	for i, p in points do
-		table.insert(result, { Pos = p })
-		local list = extra[i]
-		if list then
-			table.sort(list, function(x: Extra, y: Extra)
-				return x.T < y.T
-			end)
-			for _, e in list do
-				table.insert(result, e.Stop)
-			end
-		end
-	end
-	return result
+	return grid
 end
 
--- A walk for a new visitor: the starter area and up to ExtraAreasPerVisit other bought areas.
-local function pickTour(data: PlayerData.Data): { Stop }
+-- Which areas a new visitor wanders: the starter area and up to ExtraAreasPerVisit other
+-- bought areas, picked at random.
+local function pickAreas(data: PlayerData.Data): { [string]: boolean }
 	local others = {}
 	for _, id in data.Areas do
 		if id ~= "Starter" and ZooAreas.ById[id] then
@@ -179,20 +140,11 @@ local function pickTour(data: PlayerData.Data): { Stop }
 		end
 	end
 	local set: { [string]: boolean } = { Starter = true }
-	local ids: { string } = { "Starter" }
 	for _ = 1, math.min(Config.Visitors.ExtraAreasPerVisit, #others) do
 		local id = table.remove(others, rng:NextInteger(1, #others)) :: string
 		set[id] = true
-		table.insert(ids, id)
 	end
-	table.sort(ids)
-	local key = table.concat(ids, ",")
-	local tour = tours[key]
-	if not tour then
-		tour = buildTour(set)
-		tours[key] = tour
-	end
-	return tour
+	return set
 end
 
 local function setCFrame(v: Visitor, hop: number)
@@ -252,33 +204,6 @@ local function faceAndWait(v: Visitor, lookAt: Vector3, seconds: number)
 	task.wait(seconds)
 end
 
--- A free spot to stand on the path alongside a plot: anywhere along it, a little to one side,
--- and not right next to someone already watching.
-local function pickSpot(v: Visitor, stop: Stop): Vector3
-	local from, to = stop.From, stop.To
-	if not (from and to) or (to - from).Magnitude < 0.5 then
-		return stop.Pos
-	end
-	local along = (to - from).Unit
-	local side = Vector3.new(-along.Z, 0, along.X)
-	local best, bestGap = stop.Pos, -1
-	for _ = 1, 6 do
-		local spot = from:Lerp(to, rng:NextNumber()) + side * rng:NextNumber(-1.5, 1.5)
-		local gap = math.huge
-		for _, other in visitors do
-			if other ~= v and other.Spot then
-				gap = math.min(gap, ((other.Spot :: Vector3) - spot).Magnitude)
-			end
-		end
-		if gap > 3.5 then
-			return spot
-		elseif gap > bestGap then
-			best, bestGap = spot, gap
-		end
-	end
-	return best
-end
-
 -- Stops to watch a plot's animals (sometimes saying something about them first), then pays
 -- the viewing fee for each one.
 local function watchPlot(v: Visitor, plot: number)
@@ -314,7 +239,76 @@ local function watchPlot(v: Visitor, plot: number)
 	payOwner(fee, v.Part, "ViewFee", true)
 end
 
-local function runVisitor(v: Visitor, tour: { Stop })
+-- Walks a cell route, smoothed so they cut corners and keep off the grid lines, each
+-- waypoint nudged a little to one side so visitors don't walk in single file.
+local function walkRoute(v: Visitor, grid: PathGrid.Grid, route: { Vector3 })
+	local smooth = PathGrid.Smooth(grid, route)
+	for i = 2, #smooth do
+		local p = smooth[i]
+		if i < #smooth then
+			p += Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))
+		end
+		walkTo(v, p)
+	end
+end
+
+-- Placed amenities of one need (Food, Drink), with where they stand.
+local function stallsFor(data: PlayerData.Data, need: string): { Vector3 }
+	local list = {}
+	for _, item in data.Amenities do
+		local kind = Amenities.ById[item.K]
+		if kind and kind.Need == need then
+			table.insert(list, Amenities.CFrame(kind, item.X, item.Z, item.T, MapLayout.GroundHeight).Position)
+		end
+	end
+	return list
+end
+
+local TREATS = {
+	{ Need = "Food", Share = "SnackShare", Fees = "SnackInViewFees", Reason = "Snack", Icon = "😋" },
+	{ Need = "Drink", Share = "DrinkShare", Fees = "DrinkInViewFees", Reason = "Drink", Icon = "🥤" },
+}
+
+-- A hungry or thirsty visitor walks to a stall (the nearest one, or only one close by when
+-- nearby is set), stops at its counter and buys something: a few coins for the owner (Cam,
+-- 16 Dec). Returns true if they bought one.
+local function visitStall(v: Visitor, grid: PathGrid.Grid, data: PlayerData.Data, treat: typeof(TREATS[1]), nearby: boolean): boolean
+	local best, bestD = nil, if nearby then 18 else math.huge
+	for _, at in stallsFor(data, treat.Need) do
+		local d = (Vector3.new(at.X, v.Pos.Y, at.Z) - v.Pos).Magnitude
+		if d < bestD then
+			best, bestD = at, d
+		end
+	end
+	if not best then
+		return false
+	end
+	local stall = best :: Vector3
+	local here = PathGrid.Nearest(grid, v.Pos)
+	local counter = PathGrid.Nearest(grid, stall)
+	if here and counter then
+		local route = PathGrid.RouteTo(grid, PathGrid.Reach(grid, here), counter)
+		if not route then
+			return false
+		end
+		walkRoute(v, grid, route)
+		-- Step up to the stall's edge of the path.
+		local toward = Vector3.new(stall.X - counter.X, 0, stall.Z - counter.Z)
+		if toward.Magnitude > 0.1 then
+			walkTo(v, counter + toward.Unit * math.min(2, toward.Magnitude))
+		end
+	end
+	faceAndWait(v, Vector3.new(stall.X, v.Pos.Y, stall.Z), 1.2)
+	if rng:NextNumber() < 0.5 then
+		say(v.Part, treat.Icon)
+	end
+	local price = Economy.Nice((Config.Amenities :: any)[treat.Fees] * Economy.ViewFee("Common", topZone()))
+	payOwner(price, v.Part, treat.Reason)
+	task.wait(0.6)
+	return true
+end
+
+local function runVisitor(v: Visitor, areas: { [string]: boolean })
 	-- In: car park to the ticket window, pay the entrance fee (more for a zoo with more
 	-- animals), then through the turnstile.
 	for _, p in Landmarks.VisitorIn do
@@ -333,30 +327,110 @@ local function runVisitor(v: Visitor, tour: { Stop })
 	for _, p in Landmarks.ThroughGate do
 		walkTo(v, p)
 	end
+	for _, p in ZooAreas.TourStart do
+		walkTo(v, p)
+	end
+	if not data then
+		return
+	end
+	local grid = gridFor(data)
 
-	-- Round the zoo and out, stopping at each enclosure. Halfway round, if there's a snack
-	-- stall or ice cream cart free, they buy a treat.
-	local snackAt = math.max(1, math.floor(#tour / 2))
-	for i, stop in tour do
-		if stop.Plot and #AnimalService.GetPenAnimals(stop.Plot) > 0 then
-			local spot = pickSpot(v, stop)
-			v.Spot = spot
-			walkTo(v, spot)
-			v.Watching = true
-			watchPlot(v, stop.Plot)
-			v.Watching = false
-			v.Spot = nil
-		elseif not stop.Plot then
-			walkTo(v, stop.Pos)
+	-- Round the zoo their own way (Cam, 16 Dec): from wherever they are, on to one of the
+	-- nearest enclosures they haven't seen yet, watching from whichever bit of path beside it
+	-- is least crowded. Rarely the very nearest every time, so no two visitors walk the same loop.
+	local toSee: { number } = {}
+	for plot, area in ZooPlots.Area do
+		if areas[area] and data.Plots[tostring(plot)] then
+			table.insert(toSee, plot)
 		end
-		if i == snackAt and rng:NextNumber() < mood.SnackShare then
-			local price = Economy.Nice(Config.Amenities.SnackInViewFees * Economy.ViewFee("Common", topZone()))
-			payOwner(price, v.Part, "Snack")
+	end
+	local bought = { Food = false, Drink = false }
+	while #toSee > 0 do
+		local here = PathGrid.Nearest(grid, v.Pos)
+		if not here then
+			break
 		end
+		local reach = PathGrid.Reach(grid, here)
+		-- Each plot's nearest viewing cell, and how far it is.
+		type Option = { Index: number, Plot: number, Dist: number }
+		local options: { Option } = {}
+		for i, plot in toSee do
+			local best = math.huge
+			for _, cell in PathGrid.ViewCells(grid, ZooPlots.Centres[plot], ZooPlots.Size) do
+				best = math.min(best, PathGrid.Distance(reach, cell.Pos) or math.huge)
+			end
+			table.insert(options, { Index = i, Plot = plot, Dist = best })
+		end
+		table.sort(options, function(a: Option, b: Option)
+			return a.Dist < b.Dist
+		end)
+		local pick = options[1]
+		if #options > 1 and rng:NextNumber() < 0.35 then
+			pick = options[2]
+		end
+		table.remove(toSee, pick.Index)
+		if pick.Dist == math.huge or #AnimalService.GetPenAnimals(pick.Plot) == 0 then
+			continue
+		end
+		-- Where to stand: near, and away from anyone already watching.
+		local centre = ZooPlots.Centres[pick.Plot]
+		local bestCell, bestScore = nil, math.huge
+		for _, cell in PathGrid.ViewCells(grid, centre, ZooPlots.Size) do
+			local d = PathGrid.Distance(reach, cell.Pos)
+			if d then
+				local score = d + rng:NextNumber(0, 4)
+				for _, other in visitors do
+					if other ~= v and other.Spot and ((other.Spot :: Vector3) - cell.Pos).Magnitude < 4 then
+						score += 12
+					end
+				end
+				if score < bestScore then
+					bestCell, bestScore = cell, score
+				end
+			end
+		end
+		if bestCell then
+			local route = PathGrid.RouteTo(grid, reach, bestCell.Pos)
+			if route then
+				local along = Vector3.new(-bestCell.Toward.Z, 0, bestCell.Toward.X)
+				local spot = bestCell.Pos + bestCell.Toward * rng:NextNumber(0.6, 1.6) + along * rng:NextNumber(-1.6, 1.6)
+				v.Spot = spot
+				walkRoute(v, grid, route)
+				walkTo(v, spot)
+				v.Watching = true
+				watchPlot(v, pick.Plot)
+				v.Watching = false
+				v.Spot = nil
+			end
+		end
+		-- Fancy a snack or a drink? Only from a stall close by, mid-visit.
+		for _, treat in TREATS do
+			if not bought[treat.Need] and rng:NextNumber() < (mood :: any)[treat.Share] * 0.4 then
+				bought[treat.Need] = visitStall(v, grid, data, treat, true)
+			end
+		end
+	end
+	-- Still hungry or thirsty on the way out: the nearest stall, wherever it is.
+	for _, treat in TREATS do
+		if not bought[treat.Need] and rng:NextNumber() < (mood :: any)[treat.Share] * 0.5 then
+			visitStall(v, grid, data, treat, false)
+		end
+	end
+	-- Out: back along the paths to the exit turnstile.
+	local here = PathGrid.Nearest(grid, v.Pos)
+	local exit = PathGrid.Nearest(grid, ZooAreas.TourEnd[1])
+	if here and exit then
+		local route = PathGrid.RouteTo(grid, PathGrid.Reach(grid, here), exit)
+		if route then
+			walkRoute(v, grid, route)
+		end
+	end
+	for _, p in ZooAreas.TourEnd do
+		walkTo(v, p)
 	end
 end
 
-local function spawnVisitor(template: BasePart, tour: { Stop })
+local function spawnVisitor(template: BasePart, areas: { [string]: boolean })
 	local part = template:Clone()
 	part.Anchored = true
 	part.CanCollide = false
@@ -385,7 +459,7 @@ local function spawnVisitor(template: BasePart, tour: { Stop })
 	end
 	EconomyLog.SetVisitorsNow(#visitors)
 	task.spawn(function()
-		local ok, err = pcall(runVisitor, v, tour)
+		local ok, err = pcall(runVisitor, v, areas)
 		if not ok then
 			warn("[VisitorService] " .. tostring(err))
 		end
@@ -419,6 +493,9 @@ function wishList(data: PlayerData.Data): string?
 		if info then
 			table.insert(lines, ("%s|%s (%d%% happy)"):format(info.Icon, info.Wish, math.floor(n.Met * 100)))
 		end
+	end
+	if #needs > 0 then
+		table.insert(lines, "📣|Happier visitors tell their friends, so more of them come")
 	end
 	local enclosures, animals, room = 0, 0, 0
 	local zones: { [string]: boolean } = {}
@@ -489,12 +566,21 @@ function VisitorService.Start()
 			if owner and owner:GetAttribute("VisitorWishes") ~= wishes then
 				owner:SetAttribute("VisitorWishes", wishes)
 			end
-			due = math.min(due + ZooRating.Compute(data) / 60 * TICK, 2)
+			-- Happy visitors tell their friends: more arrive, and more fit in the zoo.
+			local word = Config.Visitors.WordOfMouth
+			local h = mood.Happiness
+			local rate = word.RateAtZero + (word.RateAtFull - word.RateAtZero) * h
+			due = math.min(due + ZooRating.Compute(data) * rate / 60 * TICK, 2)
 			local enclosures = 0
 			for _ in data.Plots do
 				enclosures += 1
 			end
-			if due < 1 or #visitors >= Economy.VisitorCap(enclosures, #data.Areas) then
+			local cap = Economy.VisitorCap(enclosures, #data.Areas)
+			cap = math.max(4, math.floor(cap * (word.CapAtZero + (1 - word.CapAtZero) * h) + 0.5))
+			if owner and owner:GetAttribute("VisitorCap") ~= cap then
+				owner:SetAttribute("VisitorCap", cap)
+			end
+			if due < 1 or #visitors >= cap then
 				continue
 			end
 			-- Only start a new visitor when the car park entrance is clear.
@@ -507,7 +593,7 @@ function VisitorService.Start()
 			end
 			if clear then
 				due -= 1
-				spawnVisitor(template :: BasePart, pickTour(data))
+				spawnVisitor(template :: BasePart, pickAreas(data))
 			end
 		end
 	end)

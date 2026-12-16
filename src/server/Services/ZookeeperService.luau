@@ -85,7 +85,8 @@ local VOXELS: { { any } } = {
 	{ 1, 4, 7, 2, 13, 13, HAIR }, { 14, 4, 7, 15, 13, 13, HAIR }, { 2, 13, 7, 14, 14, 13, HAIR },
 	-- face, one voxel proud
 	{ 4, 2, 9, 6, 3, 11, DARK }, { 10, 2, 9, 12, 3, 11, DARK },
-	{ 5, 2, 10, 6, 3, 11, WHITE }, { 11, 2, 10, 12, 3, 11, WHITE },
+	-- eye shines sit a hair in front of the eyes (sharing the same space made them flicker)
+	{ 5, 1.9, 10, 6, 2.9, 11, WHITE }, { 11, 1.9, 10, 12, 2.9, 11, WHITE },
 	{ 3, 2, 8, 4, 3, 9, BLUSH }, { 12, 2, 8, 13, 3, 9, BLUSH },
 	{ 7, 2, 8, 9, 3, 9, Color3.fromRGB(160, 90, 70) },
 	-- shirt pocket and gold name badge

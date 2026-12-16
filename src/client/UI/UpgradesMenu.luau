@@ -191,11 +191,8 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 
 	local about = Theme.Body(column, ("Better odds for every %s spin."):format(pen.ZoneName), 16, UDim2.new(1, 0, 0, 22), UDim2.new())
 	about.TextXAlignment = Enum.TextXAlignment.Left
-	local stars = Theme.Label(column, "", UDim2.fromOffset(240, 40), UDim2.fromOffset(0, 26))
-	stars.TextXAlignment = Enum.TextXAlignment.Left
-	stars.TextColor3 = Theme.Coin
-	stars.TextStrokeColor3 = Theme.Text
-	stars.TextStrokeTransparency = 0.7
+	local stars, setStars = Theme.Stars(column, 30, Luck.MaxLevel)
+	stars.Position = UDim2.fromOffset(0, 30)
 	local levelLabel = Theme.Label(column, "", UDim2.fromOffset(300, 30), UDim2.new(1, -300, 0, 32))
 	levelLabel.TextXAlignment = Enum.TextXAlignment.Right
 	Theme.MaxText(levelLabel, 26)
@@ -221,7 +218,7 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 	local function refreshLuck()
 		local level = luckLevel(player, pen.Zone)
 		levelLabel.Text = ("Level %d of %d"):format(level, Luck.MaxLevel)
-		stars.Text = string.rep("★", level) .. string.rep("☆", Luck.MaxLevel - level)
+		setStars(level)
 		local now = Luck.Weights(level)
 		local nextCost = Luck.NextCost(pen.Zone, level)
 		local after = if nextCost then Luck.Weights(level + 1) else nil

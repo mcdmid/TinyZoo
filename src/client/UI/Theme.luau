@@ -252,6 +252,112 @@ function Theme.CoinIcon(parent: Instance, size: number): Frame
 	return coin
 end
 
+-- A soft, chubby star, drawn (no font glyph): five rounded rays round a round middle, with a
+-- darker copy a little below it as its shadow lip, like the buttons. Lit stars are sunny gold,
+-- unlit ones a pale biscuit. Returns the star; call Theme.SetStar to light it.
+local STAR_LIT, STAR_LIT_LIP = Color3.fromRGB(255, 206, 84), Color3.fromRGB(222, 160, 60)
+local STAR_DIM, STAR_DIM_LIP = Color3.fromRGB(247, 232, 204), Color3.fromRGB(218, 196, 160)
+
+local function starShape(parent: Instance, size: number, name: string, y: number): Frame
+	local holder = Instance.new("Frame")
+	holder.Name = name
+	holder.BackgroundTransparency = 1
+	holder.Size = UDim2.fromScale(1, 1)
+	holder.Position = UDim2.fromOffset(0, y)
+	holder.Parent = parent
+	local middle = Instance.new("Frame")
+	middle.Name = "Part"
+	middle.AnchorPoint = Vector2.new(0.5, 0.5)
+	middle.Position = UDim2.fromScale(0.5, 0.54)
+	middle.Size = UDim2.fromOffset(size * 0.46, size * 0.46)
+	middle.BorderSizePixel = 0
+	middle.Parent = holder
+	Theme.Round(middle, 999)
+	for i = 0, 4 do
+		local angle = math.rad(i * 72)
+		local ray = Instance.new("Frame")
+		ray.Name = "Part"
+		ray.AnchorPoint = Vector2.new(0.5, 0.5)
+		ray.Size = UDim2.fromOffset(size * 0.3, size * 0.5)
+		ray.Position = UDim2.new(0.5, math.sin(angle) * size * 0.22, 0.54, -math.cos(angle) * size * 0.22)
+		ray.Rotation = i * 72
+		ray.BorderSizePixel = 0
+		ray.Parent = holder
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.5, 0)
+		corner.Parent = ray
+	end
+	return holder
+end
+
+local function paint(holder: Instance, color: Color3)
+	for _, part in holder:GetChildren() do
+		if part:IsA("Frame") then
+			part.BackgroundColor3 = color
+		end
+	end
+end
+
+function Theme.SetStar(star: Frame, lit: boolean)
+	paint(star:FindFirstChild("Lip") :: Frame, if lit then STAR_LIT_LIP else STAR_DIM_LIP)
+	paint(star:FindFirstChild("Face") :: Frame, if lit then STAR_LIT else STAR_DIM)
+	star:SetAttribute("Lit", lit)
+end
+
+function Theme.Star(parent: Instance, size: number, lit: boolean?): Frame
+	local star = Instance.new("Frame")
+	star.Name = "Star"
+	star.BackgroundTransparency = 1
+	star.Size = UDim2.fromOffset(size, size)
+	star.Parent = parent
+	starShape(star, size, "Lip", math.max(2, size / 12))
+	starShape(star, size, "Face", 0)
+	Theme.SetStar(star, lit == true)
+	return star
+end
+
+-- A row of stars (e.g. luck level 2 of 5). Returns the row and a function to set how many are lit;
+-- a newly lit star gives a little bounce.
+function Theme.Stars(parent: Instance, size: number, count: number): (Frame, (number) -> ())
+	local row = Instance.new("Frame")
+	row.Name = "Stars"
+	row.BackgroundTransparency = 1
+	row.Size = UDim2.fromOffset(count * size + (count - 1) * 4, size + 4)
+	row.Parent = parent
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.Padding = UDim.new(0, 4)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = row
+	local stars = {}
+	for i = 1, count do
+		local star = Theme.Star(row, size, false)
+		star.LayoutOrder = i
+		stars[i] = star
+	end
+	local first = true
+	local function set(level: number)
+		for i, star in stars do
+			local lit = i <= level
+			local was = star:GetAttribute("Lit")
+			Theme.SetStar(star, lit)
+			if lit and not was and not first then
+				local scale = Instance.new("UIScale")
+				scale.Scale = 1.5
+				scale.Parent = star
+				local tween = TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 })
+				tween.Completed:Once(function()
+					scale:Destroy()
+				end)
+				tween:Play()
+			end
+		end
+		first = false
+	end
+	return row, set
+end
+
 -- Puts "text" and a coin icon (centred, side by side) on a button, e.g. "Release for 15 (coin)".
 -- noCoin leaves the coin off. Call again to change the text.
 function Theme.CoinText(button: TextButton, text: string, noCoin: boolean?)

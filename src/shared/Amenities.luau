@@ -141,7 +141,8 @@ end
 export type Mood = {
 	Happiness: number, -- 0-1
 	Pay: number, -- multiplier for what visitors pay
-	SnackShare: number, -- share of visitors who can buy a snack on the way out
+	SnackShare: number, -- share of visitors who can buy a snack (food stalls' room for them)
+	DrinkShare: number, -- the same for drinks
 	Wants: string?, -- the need that's least met right now, if any
 	Met: { [string]: number }, -- 0-1 for each need that has started
 }
@@ -172,7 +173,8 @@ function Amenities.Mood(placed: { Item }, visitorsNow: number): Mood
 	local happiness = if count > 0 then total / count else 1
 	local pay = Config.Amenities.PayAtZero + (Config.Amenities.PayAtFull - Config.Amenities.PayAtZero) * happiness
 	local snack = math.min(1, (serves.Food or 0) / math.max(1, visitorsNow))
-	return { Happiness = happiness, Pay = pay, SnackShare = snack, Wants = worst, Met = met }
+	local drink = math.min(1, (serves.Drink or 0) / math.max(1, visitorsNow))
+	return { Happiness = happiness, Pay = pay, SnackShare = snack, DrinkShare = drink, Wants = worst, Met = met }
 end
 
 function Amenities.NeedInfo(id: string): { Id: string, Name: string, Icon: string, StartAt: number, Wish: string }?
