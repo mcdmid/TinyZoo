@@ -46,6 +46,14 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 		return
 	end
 	local touch = inputType == Enum.ProximityPromptInputType.Touch
+	-- Some prompts read differently for visitors from other zoos (e.g. bronze tokens).
+	local plots = Workspace:FindFirstChild("ZooPlots")
+	local ownerId = if plots then plots:GetAttribute("OwnerId") else nil
+	local guest = type(ownerId) == "number" and ownerId ~= 0 and ownerId ~= player.UserId
+	local guestAction = prompt:GetAttribute("GuestAction")
+	local guestObject = prompt:GetAttribute("GuestObject")
+	local actionText = if guest and type(guestAction) == "string" then guestAction else prompt.ActionText
+	local objectText = if guest and type(guestObject) == "string" then guestObject else prompt.ObjectText
 
 	local board = Instance.new("BillboardGui")
 	board.Name = "Prompt"
@@ -110,7 +118,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = words
-	if prompt.ObjectText ~= "" then
+	if objectText ~= "" then
 		local object = Instance.new("TextLabel")
 		object.BackgroundTransparency = 1
 		object.AutomaticSize = Enum.AutomaticSize.X
@@ -119,7 +127,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 		object.TextSize = 15
 		object.TextColor3 = Theme.TextSoft
 		object.TextXAlignment = Enum.TextXAlignment.Left
-		object.Text = prompt.ObjectText
+		object.Text = objectText
 		object.LayoutOrder = 1
 		object.Parent = words
 	end
@@ -131,7 +139,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	action.TextSize = 26
 	action.TextColor3 = Theme.Text
 	action.TextXAlignment = Enum.TextXAlignment.Left
-	action.Text = if prompt.ActionText ~= "" then prompt.ActionText else "Use"
+	action.Text = if actionText ~= "" then actionText else "Use"
 	action.LayoutOrder = 2
 	action.Parent = words
 

@@ -47,11 +47,15 @@ export type Data = {
 	PathStyle: { [string]: string }, -- style of each path tile ("cx,cz" -> style id); missing = Config.Land.DefaultPathStyle
 	ZooDecor: { { P: string, X: number, Z: number, R: number } }, -- trees, benches... placed freely (ZooLand)
 	LandV: number, -- save layout version (2 = free-build land)
-	BoostDay: string, -- UTC date ("2026-12-15") this player last gave a Boost Ticket (visiting)
-	Boost: { Plot: number, Until: number }?, -- the running boost on this zoo (Plot 0 = whole zoo; Until is os.time())
+	BoostDay: string, -- old (daily boost ticket), unused
+	Boost: { Plot: number, Until: number }?, -- old, unused
+	Boosts: { [string]: number }, -- bronze-token boosts on this zoo's enclosures: plot -> os.time() it ends
+	PendingBoosts: { [string]: number }, -- tokens spent while the owner was away: plot -> minutes waiting
+	Tokens: { [string]: string }, -- bronze tokens this player spent: zoo owner UserId -> UTC date
 	ZooCode: string, -- this zoo's permanent visiting code ("" until one is claimed)
 	Liked: { [string]: number }, -- zoos this player liked: owner UserId -> week number
 	Likes: number, -- likes this zoo has had from visitors
+	Photo: { number }, -- the billboard photo camera: position x,y,z + look x,y,z (empty = default view)
 	Settings: { Music: boolean, Sfx: boolean? }, -- the player's Settings menu choices
 }
 
@@ -81,9 +85,13 @@ local function defaultData(): Data
 		LandV = 2,
 		BoostDay = "",
 		Boost = nil,
+		Boosts = {},
+		PendingBoosts = {},
+		Tokens = {},
 		ZooCode = "",
 		Liked = {},
 		Likes = 0,
+		Photo = {},
 		Settings = { Music = true },
 	}
 end
@@ -194,8 +202,6 @@ local function mirror(player: Player)
 	player:SetAttribute("Likes", data.Likes)
 	player:SetAttribute("MusicOn", data.Settings.Music ~= false)
 	player:SetAttribute("SfxOn", data.Settings.Sfx ~= false)
-	player:SetAttribute("BoostPlot", if data.Boost then data.Boost.Plot else nil)
-	player:SetAttribute("BoostUntil", if data.Boost then data.Boost.Until else nil)
 	for zone, level in data.Luck do
 		player:SetAttribute("Luck_" .. zone, level)
 	end

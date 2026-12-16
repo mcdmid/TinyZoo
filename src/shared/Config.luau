@@ -222,9 +222,10 @@ Config.Storage = {
 	Max = 10,
 }
 
--- Boost Tickets (Cam, 15 Dec): one a day, and you can only give it to someone else's zoo while
--- visiting. It makes that whole zoo's visitors pay xMultiplier for Minutes; more tickets add
--- time, up to MaxMinutes.
+-- Bronze tokens (Cam, 16 Dec): every visitor to someone else's zoo gets one bronze token per
+-- zoo per day, to spend on an enclosure of their choice. That enclosure earns xMultiplier for
+-- Minutes; another token on the same enclosure adds Minutes more (up to MaxMinutes). A token
+-- spent while the owner is offline waits until they're back, then its timer runs normally.
 Config.Boost = {
 	Multiplier = 2,
 	Minutes = 10,
@@ -237,6 +238,11 @@ Config.Visiting = {
 	CodeChars = "BCDFGHJKLMNPQRSTVWXZ23456789", -- no vowels (no accidental words), no 0/O 1/I
 	MinAccountDays = 3, -- Boost Tickets and Likes need an account at least this old (no alt farming)
 	OnlineSeconds = 150, -- an open zoo re-registers itself every minute; it's gone this long after
+	HubZoos = 16, -- billboards on Zoo Island (10-20, Cam)
+	HubPlayers = 20, -- a hub server takes this many before a new one opens
+	-- The default billboard photo (isometric): camera direction from the zoo's middle.
+	PhotoYaw = 45,
+	PhotoPitch = 35,
 }
 
 -- Background music (client/World/Music.luau): Cam's royalty-free pack "Towball's Crossing
@@ -315,6 +321,8 @@ Config.Dev = {
 	AllEnclosures = false,
 	-- Lines up every animal beside the zoo (Studio only) so you can walk round and inspect them.
 	AnimalShowcase = false,
+	-- Studio only: start the test as Zoo Island (the visiting hub) instead of your zoo.
+	HubInStudio = false,
 }
 
 return Config

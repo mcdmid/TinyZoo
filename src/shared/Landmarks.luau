@@ -48,6 +48,11 @@ Landmarks.ThroughGate = {
 -- Visitors pay at the window here (the last point of their walk in).
 Landmarks.TicketWindow = Landmarks.VisitorIn[#Landmarks.VisitorIn]
 
+-- The airplane (Zoo Island travel) parks in the car park's right-hand corner, nose to the
+-- zoo. Cars that would sit under its wings aren't parked (AirplaneClear).
+Landmarks.Airplane = CFrame.new(31, ground, 50)
+Landmarks.AirplaneClear = { MinX = 21, MaxX = 41, MinZ = 40.5, MaxZ = 66 }
+
 -- The middle of a plot's edge on the visitors' path side, at ground level.
 function Landmarks.PlotEdge(plot: number): Vector3
 	local centre, turn = ZooPlots.Centres[plot] or ZooAreas.Plots[1].Centre, ZooPlots.Turns[plot] or 0

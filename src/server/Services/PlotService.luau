@@ -117,6 +117,8 @@ function PlotService.UpdatePrompt(plot: number)
 	local saved = PlotService.GetPlot(plot)
 	local sign = signs[plot]
 	if not saved then
+		prompt:SetAttribute("GuestAction", nil)
+		prompt:SetAttribute("GuestObject", nil)
 		prompt.ObjectText = "Empty plot"
 		prompt.ActionText = "Build an enclosure"
 		prompt.Enabled = true
@@ -131,6 +133,9 @@ function PlotService.UpdatePrompt(plot: number)
 		WoodSign.SetText(sign, if pen then pen.ZoneName else "Enclosure", ("%d of %d animals"):format(count, Config.MaxAnimalsPerPen))
 	end
 	prompt.ObjectText = ("%s (%d/%d)"):format(if pen then pen.Name else "Enclosure", count, Config.MaxAnimalsPerPen)
+	-- What visitors from other zoos see instead (client Prompts reads these).
+	prompt:SetAttribute("GuestAction", "Use bronze token 🥉")
+	prompt:SetAttribute("GuestObject", ("%s  ·  x%d for %d min"):format(if pen then pen.Name else "Enclosure", Config.Boost.Multiplier, Config.Boost.Minutes))
 	prompt.ActionText = "Add an animal"
 	prompt.Enabled = true -- a full enclosure can still spin: the new animal is sold or swapped in
 	if count >= Config.MaxAnimalsPerPen then
@@ -583,8 +588,18 @@ function PlotService.OnLandChanged(fn: () -> ())
 	table.insert(landChanged, fn)
 end
 
+-- Visitors from other zoos use an enclosure's sign to spend their bronze token (VisitService).
+local guestPrompt: ((Player, number) -> ())? = nil
+function PlotService.SetGuestPrompt(fn: (Player, number) -> ())
+	guestPrompt = fn
+end
+
 function PlotService.OnPrompt(player: Player, plot: number)
 	if player ~= owner then
+		if owner and guestPrompt and PlotService.GetPlot(plot) then
+			guestPrompt(player, plot)
+			return
+		end
 		PlotService.Notify(player, if owner then ("This is %s's zoo."):format(owner.DisplayName) else "Loading the zoo...")
 		return
 	end

@@ -55,11 +55,11 @@ function UpgradeService.Today(): string
 	return os.date("!%Y-%m-%d") :: string
 end
 
--- Is this plot boosted right now? (VisitorService doubles its viewing fees.) A Boost Ticket
--- from a visitor boosts the whole zoo (Plot 0).
+-- Is this plot boosted right now? (VisitorService doubles its viewing fees.) Visitors' bronze
+-- tokens boost one enclosure each.
 function UpgradeService.BoostFor(data: PlayerData.Data, plot: number): number
-	local boost = data.Boost
-	if boost and (boost.Plot == 0 or boost.Plot == plot) and os.time() < boost.Until then
+	local untilTime = data.Boosts[tostring(plot)]
+	if untilTime and os.time() < untilTime then
 		return Config.Boost.Multiplier
 	end
 	return 1
@@ -71,8 +71,12 @@ local function sparkle(plot: number, seconds: number)
 	if not centre or seconds <= 0 then
 		return
 	end
+	local old = Workspace:FindFirstChild("BoostSparkles_" .. plot)
+	if old then
+		old:Destroy()
+	end
 	local part = Instance.new("Part")
-	part.Name = "BoostSparkles"
+	part.Name = "BoostSparkles_" .. plot
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
@@ -95,11 +99,9 @@ local function sparkle(plot: number, seconds: number)
 	end)
 end
 
--- Sparkles over every enclosure in the zoo for a while (a visitor's Boost Ticket).
-function UpgradeService.SparkleZoo(plots: { number }, seconds: number)
-	for _, plot in plots do
-		sparkle(plot, seconds)
-	end
+-- Sparkles over a boosted enclosure until its boost ends (replacing any already there).
+function UpgradeService.Sparkle(plot: number, seconds: number)
+	sparkle(plot, seconds)
 end
 
 local function free(v: unknown): number?

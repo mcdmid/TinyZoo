@@ -120,6 +120,12 @@ function MapBuilder.Start()
 			skipped += 1
 			continue
 		end
+		local clear = Landmarks.AirplaneClear
+		if string.sub(name, 1, 4) == "Car_" and position.X > clear.MinX and position.X < clear.MaxX
+			and position.Z > clear.MinZ and position.Z < clear.MaxZ then
+			skipped += 1 -- the airplane parks here
+			continue
+		end
 		if name == "Turnstile" then
 			-- Moved into the gateway beside the ticket office (Landmarks.Turnstiles).
 			turnstiles += 1
