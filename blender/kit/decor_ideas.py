@@ -1,0 +1,480 @@
+"""Zoo decoration ideas (Cam, 16 Dec: "significantly more decoration suggestions").
+
+Voxel concepts in the cosy building style (16 voxels = 1 block = 5 studs, z up, front -y).
+Rendered as a labelled sheet by blender/render_decor_ideas.py. Once Cam picks favourites
+they can join Config.ZooDecor (same builders, exported like the buildings).
+"""
+import math
+from lib import Vox, hexc as H
+from buildings import C, box, rbox
+
+X = {k: H(v) for k, v in dict(
+    blossom='#ffc2d6', blossom_d='#f59ab8', maple='#f6a65a', maple_d='#e2803c',
+    palm='#7cc66a', palm_d='#5fa852', bark='#b98256', coconut='#8a5a3c',
+    moss='#9fcf7a', rock='#c9c3bb', rock_d='#a9a29a', bamboo='#9ad37a', bamboo_d='#79b85e',
+    water='#8fd3ee', water_d='#6cbfe0', lily='#7ccf7a', shroom='#f2746b', hay='#f2d27a', hay_d='#dcb558',
+    bulb1='#ffe27a', bulb2='#ff9ec0', bulb3='#9fd8ff', bulb4='#b8f0a0', lantern='#ff9a7a', lantern2='#ffd66b',
+    balloon1='#ff8fb1', balloon2='#9cc4ff', balloon3='#ffe066', balloon4='#b8e986', bin='#7cc8a6', bin_d='#5fae8c',
+    panda='#ffffff', panda_d='#4a3b45', berry='#f0829f',
+).items()}
+
+
+def ball(v, cx, cy, cz, r, col, sz=1.0):
+    ri = int(math.ceil(r)) + 1
+    for x in range(int(cx) - ri, int(cx) + ri + 1):
+        for y in range(int(cy) - ri, int(cy) + ri + 1):
+            for z in range(int(cz - r * sz) - 1, int(cz + r * sz) + 2):
+                dx, dy, dz = x + 0.5 - cx, y + 0.5 - cy, (z + 0.5 - cz) / sz
+                if dx * dx + dy * dy + dz * dz <= r * r:
+                    v.d[(x, y, z)] = col(x, y, z) if callable(col) else col
+
+
+def cyl(v, cx, cy, z0, z1, r, col):
+    ri = int(math.ceil(r)) + 1
+    for x in range(int(cx) - ri, int(cx) + ri + 1):
+        for y in range(int(cy) - ri, int(cy) + ri + 1):
+            if (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r:
+                for z in range(z0, z1):
+                    v.d[(x, y, z)] = col(x, y, z) if callable(col) else col
+
+
+def shade(top, bottom, zsplit):
+    return lambda x, y, z: top if z >= zsplit else bottom
+
+
+def speckle(base, dot, every=7, seed=1):
+    def col(x, y, z):
+        if ((x * 7 + y * 13 + z * 5 + seed) % every) == 0:
+            return dot
+        return base(x, y, z) if callable(base) else base
+    return col
+
+
+# ------------------------------------------------------------------ nature
+
+def blossom_tree():
+    v = Vox()
+    cyl(v, 16, 16, 0, 22, 2.2, C['wood'])
+    for (x, y, z, r) in ((16, 16, 30, 11), (8, 14, 26, 7), (24, 18, 27, 7), (15, 22, 34, 6)):
+        ball(v, x, y, z, r, speckle(shade(X['blossom'], X['blossom_d'], 24), C['white'], 9))
+    return v
+
+
+def maple_tree():
+    v = Vox()
+    cyl(v, 16, 16, 0, 20, 2.2, C['wood_d'])
+    for (x, y, z, r) in ((16, 16, 28, 10), (9, 16, 22, 6), (23, 15, 23, 6)):
+        ball(v, x, y, z, r, speckle(shade(X['maple'], X['maple_d'], 24), C['sun'], 11), 0.9)
+    return v
+
+
+def palm_tree():
+    v = Vox()
+    for z in range(0, 34):
+        off = int((z / 34.0) ** 2 * 6)
+        cyl(v, 16 + off, 16, z, z + 1, 2.0, X['bark'] if (z // 3) % 2 else C['wood_l'])
+    top = (22, 16, 34)
+    for ang in range(0, 360, 60):
+        a = math.radians(ang)
+        for t in range(1, 13):
+            x = top[0] + math.cos(a) * t
+            y = top[1] + math.sin(a) * t
+            z = top[2] + 2 - (t * t) / 18.0
+            for w in (-1, 0, 1):
+                v.d[(int(x - math.sin(a) * w), int(y + math.cos(a) * w), int(z))] = X['palm'] if w == 0 else X['palm_d']
+    for dx, dy in ((-2, -1), (1, 2), (2, -2)):
+        ball(v, top[0] + dx, top[1] + dy, top[2] - 2, 1.5, X['coconut'])
+    return v
+
+
+def flower_bush():
+    v = Vox()
+    ball(v, 12, 12, 9, 9.5, speckle(shade(C['leaf_l'], C['leaf'], 8), C['flower_p'], 6, 3), 0.85)
+    return v
+
+
+def sunflowers():
+    v = Vox()
+    for i, (x, h) in enumerate(((5, 22), (13, 28), (21, 19))):
+        box(v, x, 8, 0, x + 1, 9, h, C['leaf_d'])
+        box(v, x - 3, 8, h // 2, x, 9, h // 2 + 2, C['leaf'])
+        for dx in range(-4, 5):
+            for dz in range(-4, 5):
+                d = math.hypot(dx, dz)
+                if d <= 4.4:
+                    v.d[(x + dx, 7, h + dz)] = C['choc'] if d <= 2 else C['sun']
+    box(v, 0, 4, 0, 26, 13, 3, C['wood'])
+    return v
+
+
+def mushrooms():
+    v = Vox()
+    for (x, y, h, r) in ((8, 10, 10, 6), (17, 14, 7, 4.5), (13, 5, 5, 3.5)):
+        cyl(v, x, y, 0, h, 1.8, C['cream'])
+        for z in range(h, h + int(r)):
+            cyl(v, x, y, z, z + 1, r * math.sqrt(1 - ((z - h) / r) ** 2) + 0.6,
+                lambda xx, yy, zz: C['white'] if (xx * 5 + yy * 3 + zz * 7) % 9 == 0 else X['shroom'])
+    return v
+
+
+def mossy_rocks():
+    v = Vox()
+    for (x, y, z, r) in ((10, 12, 4, 7), (19, 10, 3, 5), (14, 18, 2, 4)):
+        ball(v, x, y, z, r, lambda xx, yy, zz, z0=z: X['moss'] if zz >= z0 + 2 else (X['rock'] if (xx + zz) % 4 else X['rock_d']), 0.8)
+    v.erase(-20, -20, -20, 60, 60, 0)
+    return v
+
+
+def bamboo():
+    v = Vox()
+    for (x, y, h) in ((6, 8, 40), (12, 12, 46), (17, 7, 36), (9, 16, 32), (19, 15, 42)):
+        for z in range(0, h):
+            cyl(v, x, y, z, z + 1, 1.5, X['bamboo_d'] if z % 8 == 0 else X['bamboo'])
+        for t in range(1, 6):
+            v.d[(x + t, y, h - 6 + t // 2)] = C['leaf']
+            v.d[(x - t, y + 1, h - 10 + t // 2)] = C['leaf']
+    box(v, 2, 3, 0, 24, 21, 2, C['stone'])
+    return v
+
+
+# ------------------------------------------------------------------ seats and tables
+
+def picnic_table():
+    v = Vox()
+    box(v, 0, 10, 10, 32, 22, 12, C['plank'])
+    for x in (3, 27):
+        box(v, x, 12, 0, x + 2, 20, 10, C['wood'])
+    for y in (3, 25):
+        box(v, 0, y, 6, 32, y + 4, 8, C['wood_l'])
+        for x in (3, 27):
+            box(v, x, y + 1, 0, x + 2, y + 3, 6, C['wood_d'])
+    box(v, 12, 13, 12, 20, 19, 13, C['coral'])  # checked cloth
+    box(v, 14, 15, 13, 18, 17, 15, C['red'])  # picnic basket
+    return v
+
+
+def log_bench():
+    v = Vox()
+    for x in range(0, 30):
+        for y in range(0, 12):
+            for z in range(6, 14):
+                d = math.hypot(y - 5.5, z - 9.5)
+                if d <= 4.6 and z <= 11:
+                    v.d[(x, y, z)] = C['wood_l'] if (x in (0, 29)) else (C['wood'] if d > 3.6 else C['plank'])
+    for x in (3, 23):
+        cyl(v, x + 2, 6, 0, 7, 3, C['wood_d'])
+    return v
+
+
+def parasol_table():
+    v = Vox()
+    cyl(v, 16, 16, 0, 10, 1.2, C['dark'])
+    cyl(v, 16, 16, 10, 12, 9, C['white'])
+    cyl(v, 16, 16, 12, 30, 0.8, C['wood'])
+    for z in range(30, 36):
+        r = 15 - (z - 30) * 2.4
+        cyl(v, 16, 16, z, z + 1, r, lambda x, y, zz: C['coral'] if (int(math.degrees(math.atan2(y - 16, x - 16)) + 360) // 45) % 2 else C['white'])
+    for x in (2, 28):
+        cyl(v, x + 1, 16, 0, 7, 3, C['wood_l'])
+    return v
+
+
+def hay_bales():
+    v = Vox()
+    for (x0, y0, z0) in ((0, 4, 0), (14, 4, 0), (7, 4, 10)):
+        box(v, x0, y0, z0, x0 + 14, y0 + 12, z0 + 10, lambda x, y, z: X['hay_d'] if (x + z) % 5 == 0 else X['hay'])
+        box(v, x0 + 3, y0 - 1, z0, x0 + 4, y0, z0 + 10, C['wood_d'])
+        box(v, x0 + 10, y0 - 1, z0, x0 + 11, y0, z0 + 10, C['wood_d'])
+    return v
+
+
+# ------------------------------------------------------------------ signs and fun
+
+def signpost():
+    v = Vox()
+    box(v, 15, 15, 0, 18, 18, 40, C['wood'])
+    for i, (col, direction) in enumerate(((C['coral'], 1), (C['sky'], -1), (C['leaf_l'], 1))):
+        z = 34 - i * 7
+        x0 = 18 if direction > 0 else 2
+        box(v, x0, 15, z, x0 + 13, 18, z + 5, col)
+        tip = x0 + 13 if direction > 0 else x0 - 1
+        for k in range(3):
+            box(v, tip + direction * k, 15, z + k, tip + direction * k + 1, 18, z + 5 - k, col)
+        box(v, x0 + 3, 14, z + 2, x0 + 10, 15, z + 3, C['white'])
+    ball(v, 16.5, 16.5, 41, 2.2, C['sun'])
+    return v
+
+
+def bunny_topiary():
+    v = Vox()
+    box(v, 4, 4, 0, 24, 24, 8, C['coral'])
+    box(v, 3, 3, 7, 25, 25, 9, C['coral_d'])
+    lf = speckle(C['leaf'], C['leaf_d'], 5)
+    ball(v, 14, 14, 17, 8, lf)
+    ball(v, 14, 10, 28, 5.5, lf)
+    for x in (11, 17):
+        for z in range(32, 42):
+            ball(v, x, 11, z, 1.8, lf)
+    v.d[(12, 5, 29)] = C['dark']; v.d[(16, 5, 29)] = C['dark']
+    ball(v, 14, 22, 13, 3, C['white'])  # tail
+    return v
+
+
+def info_board():
+    v = Vox()
+    for x in (2, 28):
+        box(v, x, 14, 0, x + 3, 17, 30, C['wood'])
+    box(v, 1, 14, 12, 34, 17, 32, C['wood_d'])
+    box(v, 3, 13, 14, 32, 14, 30, C['cream'])
+    # a paw and some "text" lines
+    for (dx, dz, r) in ((9, 22, 3), (5, 27, 1.4), (9, 28, 1.4), (13, 27, 1.4)):
+        for x in range(-4, 5):
+            for z in range(-4, 5):
+                if math.hypot(x, z) <= r:
+                    v.d[(int(dx + x), 12, int(dz + z))] = C['choc']
+    for z in (26, 23, 20, 17):
+        box(v, 17, 12, z, 30 if z != 17 else 25, 13, z + 1, C['grey'])
+    box(v, 0, 13, 32, 35, 18, 35, C['coral'])
+    return v
+
+
+def photo_board():
+    v = Vox()
+    for x in (6, 26):
+        box(v, x, 18, 0, x + 2, 20, 18, C['wood_d'])
+    for x in range(0, 34):
+        for z in range(10, 42):
+            d = math.hypot(x - 16.5, (z - 26) * 1.05)
+            if d <= 16:
+                hole = math.hypot(x - 16.5, z - 26) <= 5.5
+                if hole:
+                    continue
+                col = X['panda']
+                if math.hypot(x - 9.5, z - 29) <= 4.2 or math.hypot(x - 23.5, z - 29) <= 4.2:
+                    col = X['panda_d']
+                v.d[(x, 16, z)] = col
+                v.d[(x, 17, z)] = col
+    for ex in (4.5, 28.5):
+        ball(v, ex, 16.5, 40, 4.5, X['panda_d'])
+    for x in range(12, 22):
+        v.d[(x, 15, 13)] = X['berry']
+    return v
+
+
+# ------------------------------------------------------------------ water and lights
+
+def bird_bath():
+    v = Vox()
+    cyl(v, 12, 12, 0, 3, 6, C['stone_d'])
+    cyl(v, 12, 12, 3, 14, 2.5, C['stone'])
+    cyl(v, 12, 12, 14, 17, 9, C['stone'])
+    cyl(v, 12, 12, 16, 17, 7.6, X['water'])
+    ball(v, 16, 10, 19, 2.2, C['sky'])  # little bird
+    ball(v, 17, 8.5, 21, 1.6, C['sky'])
+    v.d[(17, 7, 21)] = C['sun']
+    return v
+
+
+def lily_pond():
+    v = Vox()
+    for x in range(0, 40):
+        for y in range(0, 30):
+            d = math.hypot((x - 19.5) / 19.5, (y - 14.5) / 14.5)
+            if d <= 1.0:
+                if d > 0.82:
+                    v.d[(x, y, 0)] = C['stone']
+                    v.d[(x, y, 1)] = C['stone_d'] if (x + y) % 3 else C['stone']
+                else:
+                    v.d[(x, y, 0)] = X['water_d'] if (x * 3 + y) % 11 == 0 else X['water']
+    for (px, py) in ((12, 10), (24, 18), (28, 9)):
+        cyl(v, px, py, 1, 2, 3, X['lily'])
+    ball(v, 24, 18, 3, 1.6, C['flower_p'])
+    return v
+
+
+def string_lights():
+    v = Vox()
+    for x in (0, 44):
+        box(v, x, 6, 0, x + 3, 9, 34, C['wood'])
+    cols = [X['bulb1'], X['bulb2'], X['bulb3'], X['bulb4']]
+    for x in range(3, 44):
+        t = (x - 3) / 41.0
+        z = int(32 - 7 * math.sin(math.pi * t))
+        v.d[(x, 7, z)] = C['dark']
+        if x % 5 == 0:
+            ball(v, x + 0.5, 7.5, z - 1.6, 1.4, cols[(x // 5) % 4])
+    return v
+
+
+def lantern_post():
+    v = Vox()
+    box(v, 10, 10, 0, 14, 14, 36, C['wood_d'])
+    box(v, 4, 10, 34, 30, 14, 37, C['wood'])
+    for i, x in enumerate((6, 16, 26)):
+        box(v, x, 11, 30, x + 1, 13, 34, C['dark'])
+        ball(v, x + 0.5, 12, 26.5, 3.4, X['lantern'] if i % 2 == 0 else X['lantern2'], 1.25)
+        box(v, x - 1, 11, 30, x + 2, 13, 31, C['wood_d'])
+    box(v, 7, 7, 0, 17, 17, 2, C['stone'])
+    return v
+
+
+def balloon_cart():
+    v = Vox()
+    rbox(v, 2, 6, 6, 22, 18, 16, C['sky'], 2)
+    box(v, 1, 5, 16, 23, 19, 18, C['white'])
+    for (wx, wy) in ((4, 5), (4, 18), (19, 5), (19, 18)):  # little wheels
+        for z in range(0, 6):
+            for k in range(-3, 4):
+                if math.hypot(k, z - 2.5) <= 2.8:
+                    v.d[(wx + k, wy, z)] = C['hub'] if abs(k) <= 1 and abs(z - 2.5) <= 1 else C['tyre']
+    cols = [X['balloon1'], X['balloon2'], X['balloon3'], X['balloon4'], C['lilac'] if 'lilac' in C else X['balloon2']]
+    for i, (bx, by, bz) in enumerate(((6, 10, 36), (12, 12, 40), (18, 11, 35), (9, 14, 30), (15, 8, 31))):
+        for z in range(18, bz - 3):
+            v.d[(int(12 + (bx - 12) * (z - 18) / (bz - 21)), int(12 + (by - 12) * (z - 18) / (bz - 21)), z)] = C['dark']
+        ball(v, bx, by, bz, 3.4, cols[i % len(cols)], 1.2)
+    return v
+
+
+def flower_arch():
+    v = Vox()
+    for x in (0, 30):
+        box(v, x, 6, 0, x + 3, 9, 26, C['white'])
+    for x in range(0, 33):
+        for z in range(24, 40):
+            d = math.hypot(x - 16.5, (z - 24) * 1.0)
+            if 14.5 <= d <= 17.5:
+                v.d[(x, 7, z)] = C['white']
+                v.d[(x, 6, z)] = C['leaf'] if (x + z) % 3 else C['flower_p']
+                v.d[(x, 8, z)] = C['leaf'] if (x * 2 + z) % 4 else C['flower_y']
+    for z in range(2, 26, 3):
+        for x in (-1, 3, 29, 33):
+            v.d[(x, 7, z)] = C['leaf'] if (x + z) % 2 else C['flower_p']
+    return v
+
+
+def bunting():
+    v = Vox()
+    for x in (0, 46):
+        box(v, x, 6, 0, x + 2, 8, 30, C['wood'])
+        ball(v, x + 1, 7, 31, 1.6, C['sun'])
+    cols = [C['coral'], C['sun'], C['sky'], C['leaf_l'], C['pink']]
+    for x in range(2, 46):
+        t = (x - 2) / 44.0
+        z = int(28 - 5 * math.sin(math.pi * t))
+        v.d[(x, 7, z)] = C['white']
+    for i, x0 in enumerate(range(4, 43, 5)):
+        t = (x0 + 2 - 2) / 44.0
+        z = int(28 - 5 * math.sin(math.pi * t))
+        for k in range(5):
+            w = 2 - abs(k - 2) * 0
+            for dz in range(0, 5 - abs(k - 2) * 2 + 1):
+                v.d[(x0 + k, 7, z - 1 - dz)] = cols[i % len(cols)]
+    return v
+
+
+def zoo_bin():
+    v = Vox()
+    cyl(v, 8, 8, 0, 14, 6, lambda x, y, z: X['bin_d'] if z % 5 == 0 else X['bin'])
+    cyl(v, 8, 8, 14, 16, 7, X['bin_d'])
+    ball(v, 8, 8, 17, 2, C['sun'])
+    for (dx, dz) in ((0, 0), (-1, 1), (1, 1), (0, 2), (0, -1)):
+        v.d[(8 + dx, 1, 8 + dz)] = C['white']
+    return v
+
+
+def viewer():
+    v = Vox()
+    cyl(v, 10, 10, 0, 2, 5, C['stone'])
+    cyl(v, 10, 10, 2, 18, 1.5, C['grey_d'])
+    rbox(v, 4, 7, 18, 16, 14, 25, C['teal'], 2)
+    for x in (6, 12):
+        cyl(v, x + 1, 6, 20, 24, 1.8, C['dark'])
+        v.d[(x + 1, 5, 22)] = C['glass']
+    box(v, 9, 14, 20, 11, 17, 22, C['teal_d'])
+    return v
+
+
+def pinwheels():
+    v = Vox()
+    box(v, 0, 4, 0, 30, 14, 4, C['wood'])
+    box(v, 1, 5, 4, 29, 13, 5, C['leaf'])
+    for i, (x, h) in enumerate(((6, 20), (15, 26), (24, 18))):
+        box(v, x, 8, 5, x + 1, 9, h, C['white'])
+        cols = [(C['coral'], C['sun']), (C['sky'], C['pink']), (C['leaf_l'], C['lilac'] if 'lilac' in C else C['sky'])][i]
+        for k in range(4):
+            a = math.radians(k * 90 + 20)
+            for t in range(1, 6):
+                for w in range(0, 3):
+                    px = x + math.cos(a) * t - math.sin(a) * w * 0.7
+                    pz = h + math.sin(a) * t + math.cos(a) * w * 0.7
+                    v.d[(int(round(px)), 7, int(round(pz)))] = cols[k % 2]
+        v.d[(x, 6, h)] = C['sun']
+    return v
+
+
+def picket_fence():
+    v = Vox()
+    for x in range(0, 40, 5):
+        box(v, x, 8, 0, x + 3, 10, 16, C['white'])
+        box(v, x + 1, 8, 16, x + 2, 10, 18, C['white'])
+    for z in (5, 12):
+        box(v, 0, 10, z, 38, 11, z + 2, C['cream_d'])
+    for x in range(1, 38, 3):
+        ball(v, x, 5, 3, 2.2, C['leaf'])
+        v.d[(x, 3, 5)] = (C['flower_p'], C['flower_y'], C['flower_b'])[x % 3]
+    return v
+
+
+def wishing_well():
+    v = Vox()
+    for x in range(0, 26):
+        for y in range(0, 26):
+            d = math.hypot(x - 12.5, y - 12.5)
+            if d <= 12.5:
+                for z in range(0, 10):
+                    if d >= 9.5:
+                        v.d[(x, y, z)] = C['stone'] if (x + y + z) % 4 else C['stone_d']
+                    elif z == 6:
+                        v.d[(x, y, z)] = X['water']
+    for x in (1, 22):
+        box(v, x, 11, 10, x + 3, 14, 30, C['wood'])
+    box(v, 0, 11, 26, 26, 14, 28, C['wood_d'])
+    for z in range(28, 36):
+        k = z - 28
+        box(v, -2 + k, 6, z, 28 - k, 19, z + 1, C['coral'] if k % 2 == 0 else C['coral_d'])
+    box(v, 11, 11, 14, 15, 14, 18, C['wood_l'])  # bucket
+    box(v, 12, 12, 18, 14, 13, 26, C['dark'])
+    return v
+
+
+# (title, builder, price idea, group)
+IDEAS = [
+    ('Blossom tree', blossom_tree, 40, 'Nature'),
+    ('Autumn maple', maple_tree, 40, 'Nature'),
+    ('Palm tree', palm_tree, 60, 'Nature'),
+    ('Flowering bush', flower_bush, 15, 'Nature'),
+    ('Sunflower box', sunflowers, 30, 'Nature'),
+    ('Toadstools', mushrooms, 20, 'Nature'),
+    ('Mossy rocks', mossy_rocks, 15, 'Nature'),
+    ('Bamboo clump', bamboo, 50, 'Nature'),
+    ('Picnic table', picnic_table, 60, 'Seats'),
+    ('Log bench', log_bench, 25, 'Seats'),
+    ('Parasol table', parasol_table, 80, 'Seats'),
+    ('Hay bales', hay_bales, 20, 'Seats'),
+    ('Signpost', signpost, 30, 'Signs & fun'),
+    ('Bunny topiary', bunny_topiary, 120, 'Signs & fun'),
+    ('Animal fact board', info_board, 45, 'Signs & fun'),
+    ('Panda photo board', photo_board, 90, 'Signs & fun'),
+    ('Balloon cart', balloon_cart, 150, 'Signs & fun'),
+    ('Coin viewer', viewer, 70, 'Signs & fun'),
+    ('Bird bath', bird_bath, 45, 'Water & lights'),
+    ('Lily pond', lily_pond, 100, 'Water & lights'),
+    ('Wishing well', wishing_well, 200, 'Water & lights'),
+    ('String lights', string_lights, 60, 'Water & lights'),
+    ('Paper lanterns', lantern_post, 55, 'Water & lights'),
+    ('Bunting', bunting, 35, 'Water & lights'),
+    ('Flower arch', flower_arch, 140, 'Garden'),
+    ('Picket fence', picket_fence, 10, 'Garden'),
+    ('Pinwheel bed', pinwheels, 30, 'Garden'),
+    ('Zoo bin', zoo_bin, 15, 'Garden'),
+]
