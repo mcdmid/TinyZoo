@@ -72,6 +72,12 @@
           "$path": "src/client"
         }
       }
+    },
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "StudioTools": {
+        "$path": "tools/studio"
+      }
     }
   }
 }
