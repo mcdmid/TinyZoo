@@ -161,18 +161,19 @@ local function summary(player: Player, s: Session): string
 end
 
 -- Longest waits between purchases (seconds), biggest first: where saving up dragged.
-local function longestWaits(s: Session): { { From: number, Wait: number, Next: string } }
-	local waits: { { From: number, Wait: number, Next: string } } = {}
+type Wait = { From: number, Wait: number, Next: string }
+local function longestWaits(s: Session): { Wait }
+	local waits: { Wait } = {}
 	local last = 0
 	for _, buy in s.Buys do
 		table.insert(waits, { From = last, Wait = math.floor(buy.T - last), Next = buy.R })
 		last = buy.T
 	end
 	table.insert(waits, { From = last, Wait = math.floor(elapsed(s) - last), Next = "(end of session)" })
-	table.sort(waits, function(a, b)
+	table.sort(waits, function(a: Wait, b: Wait): boolean
 		return a.Wait > b.Wait
 	end)
-	local top = {}
+	local top: { Wait } = {}
 	for i = 1, math.min(5, #waits) do
 		top[i] = waits[i]
 	end
