@@ -97,6 +97,20 @@ local function onStarterGrass(x: number, z: number): boolean
 	return false
 end
 
+-- The starter map's cobble cells (decor may stand on them), minus the gateway where the
+-- ticket office and turnstiles sit.
+local starterPath: { [string]: boolean } = {}
+for _, item in MapLayout.Items do
+	local p = item.Position
+	if string.sub(item.Name, 1, 11) == "Tile_Cobble" and p.Z < 25 and not (math.abs(p.X) < 10 and p.Z > 5) then
+		starterPath[ZooLand.Key(math.floor(p.X / CELL), math.floor(p.Z / CELL))] = true
+	end
+end
+
+local function onStarterPath(x: number, z: number): boolean
+	return starterPath[ZooLand.Key(math.floor(x / CELL), math.floor(z / CELL))] == true
+end
+
 -- Enclosures --------------------------------------------------------------------------------
 
 function ZooLand.PlotCentre(at: PlotAt): Vector3
@@ -294,12 +308,9 @@ function ZooLand.CheckDecor(state: State, info: DecorInfo, x: number, z: number,
 	if #state.Decor >= Config.ZooDecor.MaxPlaced and skip == nil then
 		return false, "That's as much decor as the zoo can hold."
 	end
-	if not (ZooLand.AreaAt(state.Owned, x, z) or onStarterGrass(x, z)) then
-		return false, "Decor goes on your zoo's grass."
-	end
-	local cx, cz = ZooLand.CellOf(x, z)
-	if state.Paths[ZooLand.Key(cx, cz)] then
-		return false, "Keep the paths clear for visitors."
+	-- Decor can sit on grass or on paths (Cam, 16 Dec).
+	if not (ZooLand.AreaAt(state.Owned, x, z) or onStarterGrass(x, z) or onStarterPath(x, z)) then
+		return false, "Decor goes inside your zoo."
 	end
 	if nearPlot(state, x, z, info.Radius * 0.5) then
 		return false, "Too close to an enclosure."
