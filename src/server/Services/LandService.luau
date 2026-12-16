@@ -192,8 +192,24 @@ local function buildFields()
 	fieldsFolder.Name = "Fields"
 	local w, d = WORLD.MaxX - WORLD.MinX, WORLD.MaxZ - WORLD.MinZ
 	local cx, cz = (WORLD.MinX + WORLD.MaxX) / 2, (WORLD.MinZ + WORLD.MaxZ) / 2
-	-- Meadow grass under everything (a hair below the zoo's tiles), and one big floor to walk on.
-	block(fieldsFolder, "Meadow", Vector3.new(w, 2, d), CFrame.new(cx, GROUND - 1.05, cz), COLORS.Grass)
+	-- Meadow grass round the zoo (a hair below ground level), and one big floor to walk on.
+	-- Inside the zoo's footprint the meadow sits lower, under the path grout (the dark gaps
+	-- between the bricks sit 0.31 studs down), so it can't show through the paths (Cam, 16 Dec).
+	local function meadow(minX: number, maxX: number, minZ: number, maxZ: number, top: number)
+		if maxX > minX and maxZ > minZ then
+			block(fieldsFolder, "Meadow", Vector3.new(maxX - minX, 2, maxZ - minZ), CFrame.new((minX + maxX) / 2, top - 1, (minZ + maxZ) / 2), COLORS.Grass)
+		end
+	end
+	-- Low inside the hedge (x +-212.5, z -137.5..27.5) and under the car park (x +-40, z 27.5..65).
+	local high, low = GROUND - 0.05, GROUND - 0.45
+	meadow(WORLD.MinX, WORLD.MaxX, WORLD.MinZ, -137.5, high)
+	meadow(WORLD.MinX, WORLD.MaxX, 65, WORLD.MaxZ, high)
+	meadow(WORLD.MinX, -212.5, -137.5, 27.5, high)
+	meadow(212.5, WORLD.MaxX, -137.5, 27.5, high)
+	meadow(WORLD.MinX, -40, 27.5, 65, high)
+	meadow(40, WORLD.MaxX, 27.5, 65, high)
+	meadow(-212.5, 212.5, -137.5, 27.5, low)
+	meadow(-40, 40, 27.5, 65, low)
 	local floor = block(fieldsFolder, "FieldFloor", Vector3.new(w, 1, d), CFrame.new(cx, GROUND - 0.5, cz), COLORS.Grass, true)
 	floor.Transparency = 1
 	-- Invisible walls at the edge of the world.
