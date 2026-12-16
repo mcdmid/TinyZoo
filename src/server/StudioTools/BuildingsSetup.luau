@@ -17,6 +17,7 @@ return function()
 		["Bld_Lemonade"] = { Size = Vector3.new(5, 6.875, 4.6875), Collide = true, Precise = false, Transparency = 0.0 },
 		["Bld_CleanerShed"] = { Size = Vector3.new(5, 7.5, 4.6875), Collide = true, Precise = false, Transparency = 0.0 },
 		["Bld_AnimalHouse"] = { Size = Vector3.new(10, 11.25, 10), Collide = true, Precise = false, Transparency = 0.0 },
+		["Bld_Airplane"] = { Size = Vector3.new(18.75, 10.9375, 15.625), Collide = true, Precise = false, Transparency = 0.0 },
 		["CarB_Mint"] = { Size = Vector3.new(5, 5, 10), Collide = true, Precise = false, Transparency = 0.0 },
 		["CarB_Coral"] = { Size = Vector3.new(5, 5, 10), Collide = true, Precise = false, Transparency = 0.0 },
 		["CarB_Sunny"] = { Size = Vector3.new(5, 5, 10), Collide = true, Precise = false, Transparency = 0.0 },

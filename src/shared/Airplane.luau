@@ -3,6 +3,8 @@
 -- and on Zoo Island's runway. Walk up to it to travel. Pivot: middle of its wheels on the
 -- ground, nose facing -Z.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local Airplane = {}
 
 local function rgb(hex: string): Color3
@@ -35,7 +37,46 @@ local function box(model: Model, size: Vector3, at: Vector3, colour: Color3, sha
 	return part
 end
 
+-- The cosy Blender plane (blender/kit/buildings.py airplane(), Cam 16 Dec: squashed and cute),
+-- once Buildings_All.fbx with Bld_Airplane is imported into ReplicatedStorage.Assets.Buildings.
+-- Its mesh centre sits this far from the pivot (wheels' middle on the ground, nose -Z).
+local MESH_OFFSET = Vector3.new(0, 5.47, -0.31)
+local MESH_TURN = 0 -- degrees, in case the imported mesh faces the wrong way
+
+local function meshPlane(): (Model?, BasePart?)
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local folder = assets and assets:FindFirstChild("Buildings")
+	local source = folder and folder:FindFirstChild("Bld_Airplane", true)
+	if not source or not source:IsA("MeshPart") or source.MeshId == "" then
+		return nil, nil
+	end
+	local model = Instance.new("Model")
+	model.Name = "Airplane"
+	local mesh = source:Clone()
+	mesh.Anchored = true
+	mesh.CFrame = CFrame.new(MESH_OFFSET) * CFrame.Angles(0, math.rad(MESH_TURN), 0)
+	mesh.Parent = model
+	model.PrimaryPart = mesh
+	model.WorldPivot = CFrame.new(0, 0, 0)
+	-- The prompt anchor, by the round door on the left side.
+	local door = Instance.new("Part")
+	door.Name = "Door"
+	door.Anchored = true
+	door.CanCollide = false
+	door.CanQuery = false
+	door.CanTouch = false
+	door.Transparency = 1
+	door.Size = Vector3.new(0.4, 3, 1.8)
+	door.CFrame = CFrame.new(-4.1, 4.4, 5.4)
+	door.Parent = model
+	return model, door
+end
+
 function Airplane.Build(): (Model, BasePart)
+	local cosy, cosyDoor = meshPlane()
+	if cosy and cosyDoor then
+		return cosy, cosyDoor
+	end
 	local model = Instance.new("Model")
 	model.Name = "Airplane"
 	-- Round body: a fat cylinder along Z with a rounded nose and a tapering tail.

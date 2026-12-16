@@ -489,6 +489,90 @@ def car(body, body_d, roof=None):
     return v
 
 
+def airplane():
+    """Chubby toy airplane (Cam, 16 Dec: much more squashed, cute and cosy). Nose at HIGH y
+    (it becomes -Z in Roblox, like the old block plane), wheels on z = 0, centred on x = 32.
+    A round cream bean of a body with a sky stripe, a big smiley windscreen, portholes,
+    short rounded coral wings, a heart on the tail fin and a sunny two-blade propeller."""
+    v = Vox()
+    cx, cy, cz = 32, 24, 15
+    a, b, c = 12.5, 22.0, 11.0
+    glass, frame = C['glass'], C['white']
+    ports = [(12, cz + 2), (18, cz + 2), (24, cz + 2)]
+
+    def body_col(x, y, z):
+        dx, dy, dz = (x + 0.5 - cx) / a, (y + 0.5 - cy) / b, (z + 0.5 - cz) / c
+        # a squashed super-ellipsoid: fuller than a plain egg, so it reads chubby
+        if abs(dx) ** 2.4 + abs(dy) ** 2.2 + abs(dz) ** 2.4 > 1.0:
+            return None
+        if 0.38 < dy < 0.74 and 0.14 < dz < 0.7 and abs(dx) < 0.72:  # windscreen on the front top
+            edge = dy < 0.43 or dy > 0.69 or dz < 0.2 or abs(dx) > 0.64
+            shine = abs((dx * 3) - (dz * 2) + 0.3) < 0.18
+            return C['sky_d'] if edge else (frame if shine else C['glass_d'])
+        if dy > 0.87:
+            return C['coral']  # rosy nose cap
+        for py, pz in ports:
+            if abs(dx) > 0.7:
+                r = math.hypot(y + 0.5 - py, z + 0.5 - pz)
+                if r <= 2.0:
+                    return C['glass_d']
+                if r <= 2.9:
+                    return C['sky_d']
+        if -0.2 <= dz <= 0.02:
+            return C['sky']  # stripe
+        return C['cream'] if dz > -0.45 else C['cream_d']
+
+    v.box(cx - 13, cy - 23, cz - 12, cx + 14, cy + 23, cz + 12, body_col)
+    # door on the left (low x) side, a rounded coral outline with a porthole
+    for y in range(4, 10):
+        for z in range(cz - 6, cz + 4):
+            top = z >= cz + 2 and (y in (4, 9))
+            edge = y in (4, 9) or z in (cz - 6, cz + 3)
+            for x in range(cx - 14, cx - 9):
+                if (x, y, z) in v.d and (x - 1, y, z) not in v.d and not top:
+                    v.d[(x, y, z)] = C['coral_d'] if edge else C['coral']
+    # stubby rounded wings through the body, with a darker trailing edge
+    rbox(v, 2, 22, cz - 3, 62, 35, cz + 1, lambda x, y, z: C['coral_d'] if y < 24 else C['coral'], 6)
+    # little tail wings and a round fin with a heart on each side
+    rbox(v, cx - 12, 1, cz + 3, cx + 13, 9, cz + 6, lambda x, y, z: C['coral_d'] if y < 3 else C['coral'], 4)
+    for x in range(cx - 1, cx + 2):
+        for y in range(0, 12):
+            for z in range(cz + 4, cz + 20):
+                if math.hypot(y - 5.5, max(0, z - (cz + 14))) <= 6.0 and y <= 10 - max(0, (z - cz - 6)) // 3 + 4:
+                    v.d[(x, y, z)] = C['coral']
+    heart = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...']
+    for i, row in enumerate(heart):
+        for j, ch in enumerate(row):
+            if ch == '#':
+                for x in (cx - 2, cx + 2):
+                    v.d[(x, 2 + j, cz + 16 - i)] = C['white']
+    # propeller: dark nose button and two chunky sun-yellow blades
+    for x in range(cx - 2, cx + 3):
+        for z in range(cz - 2, cz + 3):
+            for y in range(cy + 22, cy + 25):
+                if math.hypot(x - cx, z - cz) <= 2.4:
+                    v.d[(x, y, z)] = C['dark']
+    for y in range(cy + 24, cy + 26):
+        for z in range(cz - 10, cz + 11):
+            w = 2 if abs(z - cz) > 7 else 1
+            for x in range(cx - w, cx + w + 1):
+                v.d[(x, y, z)] = C['sun'] if abs(z - cz) > 2 else C['dark']
+    # chunky wheels in rounded "trousers" under the wings, and a tiny tail wheel
+    def wheel(x0, y0, r):
+        for x in range(x0, x0 + 3):
+            for y in range(y0 - r, y0 + r + 1):
+                for z in range(0, 2 * r + 1):
+                    d = math.hypot(y - y0, z - r)
+                    if d <= r + 0.3:
+                        v.d[(x, y, z)] = C['hub'] if d <= r * 0.45 and x in (x0, x0 + 2) else C['tyre']
+    for x0 in (cx - 11, cx + 9):
+        wheel(x0, 28, 3)
+        rbox(v, x0 - 1, 25, 5, x0 + 4, 32, cz - 2, C['coral'], 2)
+    wheel(cx - 1, 6, 2)
+    box(v, cx - 1, 5, 4, cx + 2, 8, cz - 4, C['grey'])
+    return v
+
+
 CAR_COLOURS = [
     ('Mint', '#8fdcc2', '#6fc6aa'),
     ('Coral', '#ff9e8c', '#ec8170'),
@@ -507,4 +591,5 @@ BUILDINGS = [
     ('Bld_Lemonade', lemonade_cart, 'box'),
     ('Bld_CleanerShed', cleaner_shed, 'box'),
     ('Bld_AnimalHouse', animal_house, 'box'),
+    ('Bld_Airplane', airplane, 'box'),
 ]
