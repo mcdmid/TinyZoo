@@ -31,6 +31,7 @@ RATING_PER_ENCLOSURE = 2
 RATING_PER_ANIMAL = {"Common": 1, "Uncommon": 2, "Rare": 4, "Epic": 7, "Legendary": 12}
 RANK = {"Common": 0, "Uncommon": 1, "Rare": 2, "Epic": 3, "Legendary": 4}
 ENCLOSURE_FIRST, ENCLOSURE_SECOND, ENCLOSURE_GROWTH = 10, 300, 1.9
+ENCLOSURE_LATE_FROM, ENCLOSURE_LATE_GROWTH = 11, 2.4
 SPIN_FIRST, SPIN_SECOND, SPIN_GROWTH = 60, 150, 1.6
 VIEW_GROWTH = 1.5
 RELEASE = {"Common": 15, "Uncommon": 25, "Rare": 50, "Epic": 100, "Legendary": 200}
@@ -48,11 +49,11 @@ AREAS = [
     ("West Field", 4, 240, 100_000),
     ("East Field", 4, 240, 880_000),
     ("Orchard", 4, 240, 6_200_000),
-    ("Sunny Slope", 4, 240, 37_000_000),
-    ("Far West Woods", 4, 170, 100_000_000),
-    ("Far East Woods", 4, 170, 220_000_000),
-    ("Bluebell Wood", 4, 170, 370_000_000),
-    ("Hilltop", 4, 170, 540_000_000),
+    ("Sunny Slope", 4, 240, 30_000_000),
+    ("Far West Woods", 4, 170, 40_000_000),
+    ("Far East Woods", 4, 170, 50_000_000),
+    ("Bluebell Wood", 4, 170, 65_000_000),
+    ("Hilltop", 4, 170, 80_000_000),
 ]
 STARTER_STUDS = 200      # car park -> ticket office -> round the starter plots -> out
 WALK_FACTOR = 1.3        # queueing, turning and slowing (16 Dec log: ~16 visitors/min at cap 15)
@@ -73,6 +74,9 @@ def zone_price(first, second, growth, z):
 
 
 def enclosure_cost(z):
+    if z > ENCLOSURE_LATE_FROM:
+        return nice(ENCLOSURE_SECOND * ENCLOSURE_GROWTH ** (ENCLOSURE_LATE_FROM - 2)
+                    * ENCLOSURE_LATE_GROWTH ** (z - ENCLOSURE_LATE_FROM))
     return zone_price(ENCLOSURE_FIRST, ENCLOSURE_SECOND, ENCLOSURE_GROWTH, z)
 
 
@@ -139,15 +143,17 @@ def run(hours, seed, round3, happiness):
                     mark(f"Zone {open_pen[0]:2d} enclosure full")
                 continue
             target = None
-            if len(pens) < plots and next_zone <= ZONES:
-                target = enclosure_cost(next_zone)
+            if len(pens) < plots:
+                # Extra plots after zone 20: players pick a cheaper zone they like.
+                zone = 15 if next_zone > ZONES else next_zone
+                target = enclosure_cost(zone)
                 if coins >= target:
                     coins -= target
-                    pens.append([next_zone, []])
-                    mark(f"Zone {next_zone:2d} enclosure built ({target:,})")
+                    pens.append([zone, []])
+                    mark(f"Zone {zone:2d} enclosure built ({target:,})")
                     next_zone += 1
                     continue
-            elif areas < len(AREAS) and next_zone <= ZONES:
+            elif areas < len(AREAS):
                 name, _, _, target = AREAS[areas]
                 if coins >= target:
                     coins -= target
