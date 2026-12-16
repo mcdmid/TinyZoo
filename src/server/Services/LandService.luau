@@ -1,8 +1,9 @@
 --!strict
 -- The land round the zoo. Fields stretch out on every side (crops, trees, hay), and five areas
 -- next to the zoo are for sale (ZooAreas, prices in Config.Areas). A field for sale has a
--- wooden fence round it and a For Sale sign at its gate; buying it lays paths, lawn plots
--- and grass, opens a gap in the zoo's edge, and adds four enclosure plots (PlotService).
+-- wooden fence round it and a For Sale sign at its gate; buying it lays plain zoo grass and
+-- opens a gap in the zoo's edge. After that the player builds on it freely (ZooLand): the
+-- path tiles they lay, and the lawn under placed enclosures, are swapped in here cell by cell.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -11,6 +12,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Economy"))
 local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
+local ZooLand = require(Shared:WaitForChild("ZooLand"))
+local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local MapLayout = require(Shared:WaitForChild("MapLayout"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 local MapBuilder = require(script.Parent:WaitForChild("MapBuilder"))
@@ -51,6 +54,8 @@ local buildHedge: (parent: Instance, rng: Random) -> ()
 local fieldsFolder: Folder
 local areasFolder: Folder
 local areaModels: { [string]: Instance } = {}
+-- The tile on each cell of bought land, so only cells that change are re-laid.
+local cellTiles: { [string]: { Part: BasePart?, Kind: string, Area: string } } = {}
 local busy: { [Player]: boolean } = {}
 
 local function block(parent: Instance, name: string, size: Vector3, cframe: CFrame, color: Color3, collide: boolean?, shadow: boolean?): Part
@@ -346,55 +351,105 @@ end
 local COBBLE = { "Tile_Cobble_1", "Tile_Cobble_2", "Tile_Cobble_3" }
 local GRASS = { "Tile_Grass_1", "Tile_Grass_1", "Tile_Grass_2", "Tile_Grass_2", "Tile_Grass_3" }
 
--- Bought land: grass, cobbled paths and lawn plots. pop makes the tiles ripple in from the gate.
-local function buildOwned(area: ZooAreas.Area, parent: Instance, pop: boolean)
-	local rng = Random.new(#area.Id * 97)
-	local plotTiles: { [number]: { BasePart } } = {}
+-- What a cell of bought land should show: "Path", "Lawn" (under an enclosure that has no
+-- floor of its own), "None" (under one that does) or "Grass".
+local function cellKind(state: ZooLand.State, data: PlayerData.Data?, cx: number, cz: number): string
+	if state.Paths[ZooLand.Key(cx, cz)] then
+		return "Path"
+	end
+	local plot = ZooLand.PlotAtCell(state, cx, cz)
+	if plot then
+		local saved = if data then data.Plots[tostring(plot)] else nil
+		local pen = if saved then PenCatalog.ById[saved.Pen] else nil
+		return if pen and (pen.OwnFloor or pen.Design) then "None" else "Lawn"
+	end
+	return "Grass"
+end
+
+local function layTile(parent: Instance, kind: string, cx: number, cz: number): BasePart?
+	local x, z = (cx + 0.5) * 5, (cz + 0.5) * 5
+	-- A steady pick per cell, so re-laying the land never shuffles the tiles.
+	local h = (cx * 73856093 + cz * 19349663) % 997
+	if kind == "Path" then
+		return piece(parent, COBBLE[h % #COBBLE + 1], Vector3.new(x, 4.375, z), h % 4)
+	elseif kind == "Lawn" then
+		return piece(parent, "Tile_Lawn", Vector3.new(x, 4.375, z), 0)
+	elseif kind == "Grass" then
+		local name = GRASS[h % #GRASS + 1]
+		return piece(parent, name, Vector3.new(x, if name == "Tile_Grass_3" then 4.844 else 4.688, z), (h // 7) % 4)
+	end
+	return nil
+end
+
+local function popTile(part: BasePart?, at: number)
+	if part then
+		part:SetAttribute("PopAt", at)
+		part:SetAttribute("PopFromGround", true)
+	end
+end
+
+-- Bought land: zoo grass, the player's paths, lawn under enclosures. pop ripples newly
+-- bought land in from its gate; changed cells always pop.
+local function layArea(area: ZooAreas.Area, parent: Instance, state: ZooLand.State, data: PlayerData.Data?, pop: boolean)
 	local startAt = Workspace:GetServerTimeNow()
-	local function add(part: BasePart?)
-		if part and pop then
-			local dist = (Vector3.new(part.Position.X, 0, part.Position.Z) - Vector3.new(area.Entry.X, 0, area.Entry.Z)).Magnitude
-			part:SetAttribute("PopAt", startAt + math.min(1.6, dist / 70))
-			part:SetAttribute("PopFromGround", true)
-		end
-	end
 	for _, cell in cellsOf(area.Bounds) do
-		local x, z = cell.X, cell.Z
-		local plotHere: number? = nil
-		for _, n in area.Plots do
-			local c = ZooAreas.Plots[n].Centre
-			if math.abs(x - c.X) < 12.5 and math.abs(z - c.Z) < 12.5 then
-				plotHere = n
+		local cx, cz = ZooLand.CellOf(cell.X, cell.Z)
+		local k = ZooLand.Key(cx, cz)
+		local kind = cellKind(state, data, cx, cz)
+		local current = cellTiles[k]
+		if not current or current.Kind ~= kind then
+			if current and current.Part then
+				current.Part:Destroy()
 			end
-		end
-		local onPath = false
-		for _, r in area.Paths do
-			if ZooAreas.InRect(r, x, z) then
-				onPath = true
+			local part = layTile(parent, kind, cx, cz)
+			cellTiles[k] = { Part = part, Kind = kind, Area = area.Id }
+			if pop then
+				local dist = (Vector3.new(cell.X, 0, cell.Z) - Vector3.new(area.Entry.X, 0, area.Entry.Z)).Magnitude
+				popTile(part, startAt + math.min(1.6, dist / 70))
+			elseif current then
+				popTile(part, startAt)
 			end
-		end
-		if plotHere then
-			local tile = piece(parent, "Tile_Lawn", Vector3.new(x, 4.375, z), 0)
-			if tile then
-				local list = plotTiles[plotHere] or {}
-				plotTiles[plotHere] = list
-				table.insert(list, tile)
-				add(tile)
-			end
-		elseif onPath then
-			add(piece(parent, COBBLE[rng:NextInteger(1, #COBBLE)], Vector3.new(x, 4.375, z), rng:NextInteger(0, 3)))
-		else
-			local name = GRASS[rng:NextInteger(1, #GRASS)]
-			add(piece(parent, name, Vector3.new(x, if name == "Tile_Grass_3" then 4.844 else 4.688, z), rng:NextInteger(0, 3)))
 		end
 	end
-	-- Swap the zoo's edge blocks for path where the new path joins.
+end
+
+local function buildOwned(area: ZooAreas.Area, parent: Instance, pop: boolean)
+	-- Forget this area's old tiles (its model was just replaced).
+	for k, entry in table.clone(cellTiles) do
+		if entry.Area == area.Id then
+			cellTiles[k] = nil
+		end
+	end
+	local owner = PlotService.GetOwner()
+	local data = if owner then PlayerData.Get(owner) else nil
+	local state = PlotService.LandState() or ZooLand.FromData({ Areas = { area.Id } })
+	layArea(area, parent, state, data, pop)
+	-- Swap the zoo's edge blocks for path where the land joins the starter garden, so the
+	-- player has somewhere to start their paths from.
+	local rng = Random.new(#area.Id * 97)
 	for _, at in area.Opens do
 		MapBuilder.SetEdgeOpen(at, true)
-		add(piece(parent, COBBLE[rng:NextInteger(1, #COBBLE)], Vector3.new(at.X, 4.375, at.Z), 0))
+		local tile = piece(parent, COBBLE[rng:NextInteger(1, #COBBLE)], Vector3.new(at.X, 4.375, at.Z), 0)
+		if tile and pop then
+			popTile(tile, Workspace:GetServerTimeNow())
+		end
 	end
-	for n, tiles in plotTiles do
-		MapBuilder.RegisterPlotGround(n, tiles)
+end
+
+-- Re-lays whichever cells of bought land changed (paths laid or taken up, enclosures placed
+-- or taken down).
+function LandService.Refresh()
+	local owner = PlotService.GetOwner()
+	local data = if owner then PlayerData.Get(owner) else nil
+	local state = PlotService.LandState()
+	if not state then
+		return
+	end
+	for _, area in ZooAreas.List do
+		local model = areaModels[area.Id]
+		if area.Id ~= "Starter" and state.Owned[area.Id] and model then
+			layArea(area, model, state, data, false)
+		end
 	end
 end
 
@@ -521,8 +576,8 @@ local function onBuyLand(player: Player, id: unknown): (boolean, string?)
 	PlayerData.Refresh(player)
 	EconomyLog.Milestone(player, "Land_" .. id)
 	own[id] = true
+	PlotService.SyncLand()
 	renderArea(ZooAreas.ById[id], own, true)
-	PlotService.RenderArea(id)
 	-- Neighbouring land that can now be bought updates its sign.
 	for _, area in ZooAreas.List do
 		if area.Requires == id and not own[area.Id] then
@@ -540,6 +595,7 @@ function LandService.Start()
 	areasFolder.Parent = Workspace
 	buildFields()
 	PlotService.SetBeforeRender(renderAll)
+	PlotService.OnLandChanged(LandService.Refresh)
 	buyLand.OnServerInvoke = onBuyLand
 	game:GetService("Players").PlayerRemoving:Connect(function(player)
 		busy[player] = nil

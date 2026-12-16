@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local PenCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PenCatalog"))
+local ZooAreas = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ZooAreas"))
 local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
 
 export type Animal = {
@@ -17,14 +18,16 @@ export type Animal = {
 	Rarity: string,
 }
 
--- One built enclosure. Plots are keyed "1"-"40" (string keys save safely in a DataStore);
--- see ZooAreas for which plots are in which land area.
+-- One built enclosure. Plots are keyed by number as a string (string keys save safely in a
+-- DataStore). "1"-"4" are the starter area's fixed plots; the rest were placed by the player
+-- on their bought land and carry At (see src/shared/ZooLand.luau).
 export type Plot = {
 	Pen: string, -- PenCatalog id
 	Animals: { string }, -- animal ids living in it, max Config.MaxAnimalsPerPen
 	Decor: { { P: string, X: number, Z: number, L: number, T: number } }?, -- placed decor (see DecorKit)
 	Waiting: string?, -- a full enclosure's newly won animal, waiting to be released or swapped in
 	AutoSell: { string }?, -- rarities released straight away when won for this enclosure while it's full
+	At: { X: number, Z: number, T: number }?, -- placed enclosures: corner cell and sign side
 }
 
 export type Data = {
@@ -39,7 +42,10 @@ export type Data = {
 	AutoSell: { string }, -- old, unused: auto-release is per enclosure now (Plot.AutoSell)
 	Storage: { Animal }, -- animals resting in the Animal House (from removed enclosures), max Config.Storage.Max
 	UsedBuild: boolean, -- has opened build mode (or placed decor) at least once
-	Amenities: { { K: string, X: number, Z: number, T: number } }, -- toilets, snack stalls... (see Amenities)
+	Amenities: { { K: string, X: number, Z: number, T: number } }, -- toilets, snack stalls... (see Amenities; half-grid steps)
+	Paths: { string }, -- path tiles the player laid on bought land, "cx,cz" (ZooLand)
+	ZooDecor: { { P: string, X: number, Z: number, R: number } }, -- trees, benches... placed freely (ZooLand)
+	LandV: number, -- save layout version (2 = free-build land)
 	BoostDay: string, -- UTC date ("2026-12-15") the daily boost was last used
 	Boost: { Plot: number, Until: number }?, -- the running boost (Until is os.time())
 	Settings: { Music: boolean, Sfx: boolean? }, -- the player's Settings menu choices
@@ -65,10 +71,52 @@ local function defaultData(): Data
 		Storage = {},
 		UsedBuild = false,
 		Amenities = {},
+		Paths = {},
+		ZooDecor = {},
+		LandV = 2,
 		BoostDay = "",
 		Boost = nil,
 		Settings = { Music = true },
 	}
+end
+
+-- Saves from before free-build land (Cam, 16 Dec round 4): bought areas came with fixed
+-- plots and paths, and amenities sat on the 5-stud grid. Keep everything where it was: built
+-- plots past the starter area become placed enclosures, the areas' old paths become laid
+-- path tiles, and amenity positions move to the half grid.
+local function upgradeLand(data: any)
+	if data.LandV == 2 then
+		return
+	end
+	for _, item in data.Amenities do
+		item.X *= 2
+		item.Z *= 2
+	end
+	for k, saved in data.Plots do
+		local n = tonumber(k)
+		local legacy = if n and n > 4 then ZooAreas.Plots[n] else nil
+		if legacy and not saved.At then
+			saved.At = { X = math.floor((legacy.Centre.X - 12.5) / 5 + 0.5), Z = math.floor((legacy.Centre.Z - 12.5) / 5 + 0.5), T = legacy.Turn }
+		end
+	end
+	local seen: { [string]: boolean } = {}
+	for _, id in data.Areas do
+		local area = ZooAreas.ById[id]
+		if area and id ~= "Starter" then
+			for _, r in area.Paths do
+				for x = r.MinX, r.MaxX - 5, 5 do
+					for z = r.MinZ, r.MaxZ - 5, 5 do
+						local k = math.floor(x / 5) .. "," .. math.floor(z / 5)
+						if not seen[k] then
+							seen[k] = true
+							table.insert(data.Paths, k)
+						end
+					end
+				end
+			end
+		end
+	end
+	data.LandV = 2
 end
 
 -- Fill in any fields added since the player last saved.
@@ -77,11 +125,16 @@ local function reconcile(data: any): Data
 	if type(data) ~= "table" then
 		return fresh
 	end
+	local old = data.LandV == nil
 	for key, value in pairs(fresh :: any) do
 		if data[key] == nil then
 			data[key] = value
 		end
 	end
+	if old then
+		data.LandV = 1
+	end
+	upgradeLand(data)
 	return data :: Data
 end
 
@@ -121,7 +174,7 @@ local function mirror(player: Player)
 	end
 	player:SetAttribute("HasAnimalHouse", hasHouse)
 	-- Auto-release choices, one attribute per enclosure: "AutoSell_<plot>" = "Common,Uncommon".
-	for i = 1, 64 do
+	for i = 1, 128 do
 		local saved = data.Plots[tostring(i)]
 		local value = if saved and saved.AutoSell and #saved.AutoSell > 0 then table.concat(saved.AutoSell, ",") else nil
 		if player:GetAttribute("AutoSell_" .. i) ~= value then

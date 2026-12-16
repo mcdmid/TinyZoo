@@ -139,6 +139,33 @@ Config.Decor = {
 	MaxPoolShare = 0.5, -- at most this share of an enclosure's 25 cells can be pool (Cam: at least half stays floor)
 }
 
+-- Free-build land (Cam, 16 Dec round 4): past the starter area, bought land is plain grass.
+-- The player lays paths (5-stud grid), places enclosures on the same grid, buildings on a
+-- grid half that size (they may sit on paths), and decor anywhere (src/shared/ZooLand.luau).
+-- An enclosure only earns when a path touches one of its sides.
+Config.Land = {
+	PathPrice = 5, -- coins per path tile (all back when it's taken up)
+	MaxPaths = 1500,
+	-- Nikki walks over when an enclosure with animals has had no path beside it this long.
+	NoPathNudgeAfter = 300,
+}
+
+-- Zoo decor placed freely on the grass (build mode > Decor). Models are WorldKit pieces.
+-- Radius is how much room each needs (studs), so they don't sit inside each other.
+Config.ZooDecor = {
+	MaxPlaced = 200,
+	RefundShare = 1,
+	TurnStep = 45, -- degrees per press of Turn
+	Items = {
+		{ Id = "Tree_Round_1", Name = "Round tree", Icon = "🌳", Price = 0, Radius = 2.6 },
+		{ Id = "Tree_Round_2", Name = "Little tree", Icon = "🌲", Price = 10, Radius = 2.4 },
+		{ Id = "Planter", Name = "Flower bed", Icon = "🌷", Price = 15, Radius = 2.4 },
+		{ Id = "Bench", Name = "Bench", Icon = "🪑", Price = 20, Radius = 2.2 },
+		{ Id = "Lamp", Name = "Lamp post", Icon = "💡", Price = 25, Radius = 0.9 },
+		{ Id = "Fountain", Name = "Fountain", Icon = "⛲", Price = 150, Radius = 4.4, Extra = { "FountainWater" } },
+	},
+}
+
 -- Economy log (server/Services/EconomyLog.luau): coins in/out by reason, milestones and
 -- per-minute samples, printed to Output for tuning. Dev panel > "Economy report" prints it all.
 Config.EconomyLog = {

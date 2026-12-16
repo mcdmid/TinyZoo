@@ -13,7 +13,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Amenities = require(Shared:WaitForChild("Amenities"))
 local AmenityModels = require(Shared:WaitForChild("AmenityModels"))
 local MapLayout = require(Shared:WaitForChild("MapLayout"))
-local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
+local ZooLand = require(Shared:WaitForChild("ZooLand"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local PlotService = require(script.Parent:WaitForChild("PlotService"))
 local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
@@ -75,25 +75,13 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 	if not data then
 		return false, "Still loading your zoo."
 	end
-	local owned = ZooAreas.Owned(data.Areas)
 	if action == "Place" then
 		local kind = if type(a) == "string" then Amenities.ById[a] else nil
-		local x, z, turn = int(b, -100, 100), int(c, -100, 100), int(d, 0, 3)
+		local x, z, turn = int(b, -400, 400), int(c, -400, 400), int(d, 0, 3)
 		if not (kind and x and z and turn) then
 			return false, "Something went wrong."
 		end
-		if kind.Max then
-			local have = 0
-			for _, item in data.Amenities do
-				if item.K == kind.Id then
-					have += 1
-				end
-			end
-			if have >= kind.Max then
-				return false, ("Your zoo already has %s."):format(if kind.Max == 1 then "one" else tostring(kind.Max))
-			end
-		end
-		local ok, err = Amenities.Check(owned, data.Amenities, kind, x, z, turn)
+		local ok, err = ZooLand.CheckAmenity(ZooLand.FromData(data), kind, x, z, turn)
 		if not ok then
 			return false, err
 		end
@@ -105,10 +93,11 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 		data.UsedBuild = true
 		EconomyLog.Milestone(player, "FirstAmenity_" .. kind.Id)
 		render(item, true)
+		PlotService.SyncLand() -- a building on a path changes the visitors' routes
 		PlayerData.Refresh(player)
 		return true, nil
 	elseif action == "Remove" then
-		local x, z = int(a, -100, 100), int(b, -100, 100)
+		local x, z = int(a, -400, 400), int(b, -400, 400)
 		for i, item in data.Amenities do
 			if item.X == x and item.Z == z then
 				if item.K == "AnimalHouse" and #data.Storage > 0 then
@@ -124,6 +113,7 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 						model:Destroy()
 					end
 				end
+				PlotService.SyncLand()
 				PlayerData.Refresh(player)
 				return true, nil
 			end

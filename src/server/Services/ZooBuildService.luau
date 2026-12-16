@@ -1,0 +1,249 @@
+--!strict
+-- Building on the player's bought land (free-build land, src/shared/ZooLand.luau): laying and
+-- taking up paths, placing enclosures, and placing zoo decor (trees, benches, lamps...).
+-- Buildings (amenities) have their own remote in AmenityService. The client's build mode
+-- calls the "ZooBuild" remote:
+--   ("Paths", { {cx, cz}, ... })        -> ok, error, laid      lay path tiles (a drag lays several)
+--   ("RemovePaths", { {cx, cz}, ... })  -> ok, error, removed   take them up (coins back)
+--   ("Enclosure", penId, cx, cz, turn)  -> ok, error | plot     a new enclosure (PlotService)
+--   ("Decor", id, x, z, yaw)            -> ok, error            place a decoration
+--   ("RemoveDecor", index)              -> ok, error            pick one up (coins back)
+-- Decor models live in Workspace.ZooDecor with I/P/X/Z/R attributes for the client.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local ZooLand = require(Shared:WaitForChild("ZooLand"))
+local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local PlotService = require(script.Parent:WaitForChild("PlotService"))
+local LandService = require(script.Parent:WaitForChild("LandService"))
+local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
+local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
+
+local ZooBuildService = {}
+
+local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ZooBuild") :: RemoteFunction
+local GROUND = ZooLand.Ground
+local MAX_BATCH = 60 -- path tiles in one call
+
+local folder: Folder
+
+-- Decor ---------------------------------------------------------------------------------------
+
+local function decorModel(item: ZooLand.DecorItem, index: number): Model?
+	local info = ZooLand.DecorById[item.P]
+	if not info then
+		return nil
+	end
+	local model = Instance.new("Model")
+	model.Name = item.P
+	local turn = CFrame.Angles(0, math.rad(item.R), 0)
+	local names = { item.P }
+	for _, extra in info.Extra or {} do
+		table.insert(names, extra)
+	end
+	for _, name in names do
+		local source = AssetLibrary.Get(name)
+		if source then
+			local part = source:Clone()
+			part.Anchored = true
+			part.CanCollide = item.P ~= "Lamp" and not string.find(item.P, "Tree") and name == item.P
+			part.CFrame = CFrame.new(item.X, GROUND + part.Size.Y / 2, item.Z) * turn
+			part.Parent = model
+		end
+	end
+	if not model:FindFirstChildWhichIsA("BasePart") then
+		model:Destroy()
+		return nil
+	end
+	model.WorldPivot = CFrame.new(item.X, GROUND, item.Z) * turn
+	model:SetAttribute("ZooDecor", true)
+	model:SetAttribute("I", index)
+	model:SetAttribute("P", item.P)
+	model:SetAttribute("X", item.X)
+	model:SetAttribute("Z", item.Z)
+	model:SetAttribute("R", item.R)
+	return model
+end
+
+local function renderDecor(popIndex: number?)
+	folder:ClearAllChildren()
+	local owner = PlotService.GetOwner()
+	local data = if owner then PlayerData.Get(owner) else nil
+	if not data then
+		return
+	end
+	for i, item in data.ZooDecor do
+		local model = decorModel(item, i)
+		if model then
+			if i == popIndex then
+				local at = Workspace:GetServerTimeNow()
+				for _, part in model:GetDescendants() do
+					if part:IsA("BasePart") then
+						part:SetAttribute("PopAt", at)
+					end
+				end
+			end
+			model.Parent = folder
+		end
+	end
+end
+
+-- Remote ----------------------------------------------------------------------------------------
+
+local function int(value: unknown, limit: number): number?
+	if type(value) ~= "number" or value ~= value or value % 1 ~= 0 or math.abs(value) > limit then
+		return nil
+	end
+	return value
+end
+
+local function num(value: unknown, limit: number): number?
+	if type(value) ~= "number" or value ~= value or math.abs(value) > limit then
+		return nil
+	end
+	return value
+end
+
+local function cellList(value: unknown): { { number } }?
+	if type(value) ~= "table" then
+		return nil
+	end
+	local list = {}
+	for i, cell in value :: { any } do
+		if i > MAX_BATCH then
+			break
+		end
+		local cx = if type(cell) == "table" then int(cell[1], 1000) else nil
+		local cz = if type(cell) == "table" then int(cell[2], 1000) else nil
+		if not cx or not cz then
+			return nil
+		end
+		table.insert(list, { cx, cz })
+	end
+	return list
+end
+
+local function landChanged()
+	PlotService.SyncLand()
+	LandService.Refresh()
+end
+
+local function onRemote(player: Player, action: unknown, a: unknown, b: unknown, c: unknown, d: unknown): (boolean, any, any)
+	if player ~= PlotService.GetOwner() then
+		return false, "Only the zoo's owner can build here."
+	end
+	local data = PlayerData.Get(player)
+	if not data then
+		return false, "Still loading your zoo."
+	end
+
+	if action == "Paths" then
+		local cells = cellList(a)
+		if not cells then
+			return false, "Something went wrong."
+		end
+		local state = ZooLand.FromData(data)
+		local laid, lastErr = 0, nil
+		for _, cell in cells do
+			if #data.Paths >= Config.Land.MaxPaths then
+				lastErr = "That's as many path tiles as the zoo can hold."
+				break
+			end
+			local ok, err = ZooLand.CheckPath(state, cell[1], cell[2])
+			if ok then
+				if not PlayerData.SpendCoins(player, Config.Land.PathPrice, "Path") then
+					lastErr = ("You need %d coins for a path tile."):format(Config.Land.PathPrice)
+					break
+				end
+				local k = ZooLand.Key(cell[1], cell[2])
+				table.insert(data.Paths, k)
+				state.Paths[k] = true
+				laid += 1
+			else
+				lastErr = err
+			end
+		end
+		if laid > 0 then
+			data.UsedBuild = true
+			EconomyLog.Milestone(player, "FirstPath")
+			landChanged()
+		end
+		return laid > 0, if laid > 0 then nil else lastErr, laid
+	elseif action == "RemovePaths" then
+		local cells = cellList(a)
+		if not cells then
+			return false, "Something went wrong."
+		end
+		local removed = 0
+		for _, cell in cells do
+			local k = ZooLand.Key(cell[1], cell[2])
+			local i = table.find(data.Paths, k)
+			if i then
+				table.remove(data.Paths, i)
+				removed += 1
+			end
+		end
+		if removed > 0 then
+			PlayerData.AddCoins(player, removed * Config.Land.PathPrice, "PathRefund")
+			landChanged()
+		end
+		return removed > 0, if removed > 0 then nil else "There's no path of yours there.", removed
+	elseif action == "Enclosure" then
+		local ok, result = PlotService.PlaceEnclosure(player, a, b, c, d)
+		if ok then
+			return true, nil, result
+		end
+		return false, result
+	elseif action == "Decor" then
+		local info = if type(a) == "string" then ZooLand.DecorById[a] else nil
+		local x, z, r = num(b, 2000), num(c, 2000), num(d, 360)
+		if not info or not x or not z or not r then
+			return false, "Something went wrong."
+		end
+		x = math.floor(x * 20 + 0.5) / 20
+		z = math.floor(z * 20 + 0.5) / 20
+		r = math.floor(r + 0.5) % 360
+		local ok, err = ZooLand.CheckDecor(ZooLand.FromData(data), info, x, z)
+		if not ok then
+			return false, err
+		end
+		if info.Price > 0 and not PlayerData.SpendCoins(player, info.Price, "ZooDecor_" .. info.Id) then
+			return false, ("You need %d coins for that."):format(info.Price)
+		end
+		table.insert(data.ZooDecor, { P = info.Id, X = x, Z = z, R = r })
+		data.UsedBuild = true
+		renderDecor(#data.ZooDecor)
+		PlayerData.Refresh(player)
+		return true, nil
+	elseif action == "RemoveDecor" then
+		local i = int(a, 10000)
+		local item = if i then data.ZooDecor[i] else nil
+		if not i or not item then
+			return false, "Couldn't find that."
+		end
+		table.remove(data.ZooDecor, i)
+		local info = ZooLand.DecorById[item.P]
+		if info and info.Price > 0 then
+			PlayerData.AddCoins(player, math.floor(info.Price * Config.ZooDecor.RefundShare), "ZooDecorRefund")
+		end
+		renderDecor(nil)
+		PlayerData.Refresh(player)
+		return true, nil
+	end
+	return false, "Something went wrong."
+end
+
+function ZooBuildService.Start()
+	folder = Instance.new("Folder")
+	folder.Name = "ZooDecor"
+	folder.Parent = Workspace
+	remote.OnServerInvoke = onRemote
+	PlotService.SetBeforeRender(function()
+		renderDecor(nil)
+	end)
+end
+
+return ZooBuildService

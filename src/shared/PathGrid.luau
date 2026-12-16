@@ -2,10 +2,12 @@
 -- The zoo's paths as a grid of 5-stud cells, for visitors to find their own way round
 -- (Cam, 16 Dec: visitors take different routes to see the enclosures, not one fixed loop, and
 -- watch from any bit of path beside an enclosure). A cell is "x,z" of its middle; cells are
--- the starter map's cobble tiles plus the cobbled paths of each bought area.
+-- the starter map's cobble tiles, the joins into each bought area, and the path tiles the
+-- player has laid (ZooLand), less any covered by a building.
 
 local MapLayout = require(script.Parent:WaitForChild("MapLayout"))
 local ZooAreas = require(script.Parent:WaitForChild("ZooAreas"))
+local ZooLand = require(script.Parent:WaitForChild("ZooLand"))
 
 local PathGrid = {}
 
@@ -36,8 +38,8 @@ for _, item in MapLayout.Items do
 	end
 end
 
--- All path cells in the areas owned.
-function PathGrid.Build(owned: { [string]: boolean }): Grid
+-- All path cells in the zoo as it stands.
+function PathGrid.Build(state: ZooLand.State): Grid
 	local grid: Grid = { Cells = {}, Count = 0 }
 	local function add(p: Vector3)
 		local k = PathGrid.Key(p.X, p.Z)
@@ -50,21 +52,16 @@ function PathGrid.Build(owned: { [string]: boolean }): Grid
 		add(p)
 	end
 	for _, area in ZooAreas.List do
-		if owned[area.Id] then
-			for _, r in area.Paths do
-				local x = r.MinX + CELL / 2
-				while x < r.MaxX do
-					local z = r.MinZ + CELL / 2
-					while z < r.MaxZ do
-						add(centreOf(x, z))
-						z += CELL
-					end
-					x += CELL
-				end
-			end
+		if state.Owned[area.Id] then
 			for _, at in area.Opens do
 				add(centreOf(at.X, at.Z))
 			end
+		end
+	end
+	for k in state.Paths do
+		local cx, cz = ZooLand.ParseKey(k)
+		if cx and cz and not ZooLand.Blocked(state, cx, cz) then
+			add(ZooLand.CellCentre(cx, cz))
 		end
 	end
 	return grid

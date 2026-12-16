@@ -1,39 +1,73 @@
 --!strict
--- The Build button's menu: amenities for the visitors (toilets, snack stall, ice cream cart,
--- cleaner's shed), each with its price and what it does, plus a button to decorate the
--- nearest enclosure. Picking an amenity starts AmenityPlacer.
+-- The Build button's menu, in tabs along the top (Cam, 16 Dec round 4):
+--   Paths      lay path tiles on your bought land (visitors need one beside each enclosure)
+--   Enclosures pick one, then place it on your land
+--   Buildings  toilets, snack stalls, carts... (on a half-size grid, fine on paths)
+--   Decor      trees, benches, lamps... placed anywhere on the grass
+-- plus a button to decorate the nearest enclosure, and pick up mode. Picking anything starts
+-- ZooPlacer.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Amenities = require(Shared:WaitForChild("Amenities"))
+local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Economy"))
+local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
+local ZooLand = require(Shared:WaitForChild("ZooLand"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
-local AmenityPlacer = require(script.Parent:WaitForChild("AmenityPlacer"))
+local ZooPlacer = require(script.Parent:WaitForChild("ZooPlacer"))
+local BuildMenu = require(script.Parent:WaitForChild("BuildMenu"))
 
 local ZooBuildMenu = {}
 
-local WIDTH, HEIGHT = 700, 430
-local CARD_W, CARD_H = 140, 200
+local WIDTH, HEIGHT = 720, 450
+local CARD_W, CARD_H = 140, 196
+local TABS = { "Paths", "Enclosures", "Buildings", "Decor" }
+local lastTab = "Buildings"
+
+local function ownsLand(): boolean
+	local owned = ZooAreas.Owned(Players.LocalPlayer:GetAttribute("Areas") :: string?)
+	for id in owned do
+		if id ~= "Starter" then
+			return true
+		end
+	end
+	return false
+end
 
 -- decorate: opens the nearest enclosure's decor pieces (nil when there's no enclosure yet).
-function ZooBuildMenu.Open(decorate: (() -> ())?)
+function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 	local player = Players.LocalPlayer
 	local popup = Popup.Open("ZooBuildMenu", WIDTH, HEIGHT, { Title = "Build", TitleColor = Theme.Sun })
 	local panel = popup.Panel
+	local current = tab or lastTab
+	local function reopen()
+		ZooBuildMenu.Open(decorate, current)
+	end
 
-	local wish = player:GetAttribute("VisitorWish")
-	local intro = if type(wish) == "string" then wish .. "!" else "Amenities keep your visitors happy, and happy visitors pay more."
-	local sub = Theme.Body(panel, intro, 17, UDim2.new(1, -60, 0, 24), UDim2.fromOffset(30, 30))
+	-- Tabs: chips you tap, the open one filled in.
+	local tabRow = Instance.new("Frame")
+	tabRow.BackgroundTransparency = 1
+	tabRow.Position = UDim2.fromOffset(30, 28)
+	tabRow.Size = UDim2.new(1, -60, 0, 44)
+	tabRow.Parent = panel
+	local tabLayout = Instance.new("UIListLayout")
+	tabLayout.FillDirection = Enum.FillDirection.Horizontal
+	tabLayout.Padding = UDim.new(0, 10)
+	tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	tabLayout.Parent = tabRow
+
+	local sub = Theme.Body(panel, "", 16, UDim2.new(1, -60, 0, 22), UDim2.fromOffset(30, 78))
 	sub.TextXAlignment = Enum.TextXAlignment.Left
 
 	-- Cards in a row that scrolls sideways when there are more than fit.
 	local row = Instance.new("ScrollingFrame")
 	row.BackgroundTransparency = 1
 	row.BorderSizePixel = 0
-	row.Position = UDim2.fromOffset(20, 62)
+	row.Position = UDim2.fromOffset(20, 104)
 	row.Size = UDim2.new(1, -40, 0, CARD_H + 22)
 	row.ScrollingDirection = Enum.ScrollingDirection.X
 	row.AutomaticCanvasSize = Enum.AutomaticSize.X
@@ -50,31 +84,122 @@ function ZooBuildMenu.Open(decorate: (() -> ())?)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = row
 
-	local coins = player:GetAttribute("Coins")
-	for i, kind in Amenities.Kinds do
-		local card = Theme.CardFrame(row, "TextButton") :: TextButton
-		card.LayoutOrder = i
-		card.Size = UDim2.fromOffset(CARD_W, CARD_H)
-		local icon = Theme.Label(card, kind.Icon, UDim2.new(1, 0, 0, 64), UDim2.fromOffset(0, 10))
-		icon.TextSize = 52
-		local name = Theme.Label(card, kind.Name, UDim2.new(1, -16, 0, 26), UDim2.fromOffset(8, 78))
+	local function card(order: number, icon: string, title: string, blurb: string, priceText: string, affordable: boolean, onPick: () -> ())
+		local c = Theme.CardFrame(row, "TextButton") :: TextButton
+		c.LayoutOrder = order
+		c.Size = UDim2.fromOffset(CARD_W, CARD_H)
+		local iconLabel = Theme.Label(c, icon, UDim2.new(1, 0, 0, 64), UDim2.fromOffset(0, 10))
+		iconLabel.TextSize = 52
+		local name = Theme.Label(c, title, UDim2.new(1, -16, 0, 26), UDim2.fromOffset(8, 78))
 		Theme.MaxText(name, 22)
-		local blurb = Theme.Body(card, kind.Blurb, 14, UDim2.new(1, -16, 0, 40), UDim2.fromOffset(8, 106))
-		blurb.TextWrapped = true
-		local affordable = type(coins) ~= "number" or coins >= kind.Price
-		local price = Theme.Chip(card, ("%s coins"):format(Economy.Format(kind.Price)), if affordable then Theme.Sun else Theme.PanelDeep, 16)
-		if kind.Id == "AnimalHouse" and player:GetAttribute("HasAnimalHouse") == true then
-			price.Text = "Built"
-		end
+		local text = Theme.Body(c, blurb, 14, UDim2.new(1, -16, 0, 40), UDim2.fromOffset(8, 106))
+		text.TextWrapped = true
+		local price = Theme.Chip(c, priceText, if affordable then Theme.Sun else Theme.PanelDeep, 16)
 		price.AnchorPoint = Vector2.new(0.5, 1)
 		price.Position = UDim2.new(0.5, 0, 1, -12)
-		card.Activated:Connect(function()
+		c.Activated:Connect(function()
 			popup:Close()
-			AmenityPlacer.Start(kind.Id, function()
-				ZooBuildMenu.Open(decorate)
-			end)
+			onPick()
+		end)
+		return price
+	end
+
+	local function needLand(): boolean
+		if ownsLand() then
+			return false
+		end
+		local note = Theme.Body(row, "Buy some land first: walk to a For Sale sign at the edge of the zoo. Then lay paths and place enclosures and decor wherever you like.", 18, UDim2.fromOffset(600, 120), UDim2.new())
+		note.TextWrapped = true
+		return true
+	end
+
+	local function fill()
+		for _, child in row:GetChildren() do
+			if child ~= layout and not child:IsA("UIPadding") then
+				child:Destroy()
+			end
+		end
+		local coins = player:GetAttribute("Coins")
+		local function canPay(price: number): boolean
+			return type(coins) ~= "number" or coins >= price
+		end
+		if current == "Paths" then
+			sub.Text = "Visitors walk on paths, and only see enclosures with a path beside them."
+			if not needLand() then
+				card(1, "🧱", "Path", "Click and drag to lay a line of tiles", ("%s each"):format(Economy.Format(Config.Land.PathPrice)), canPay(Config.Land.PathPrice), function()
+					ZooPlacer.Start({ Kind = "Path" }, reopen)
+				end)
+			end
+		elseif current == "Enclosures" then
+			sub.Text = "Place enclosures anywhere on your land, then lay a path up to one side."
+			if not needLand() then
+				card(1, "🏡", "New enclosure", "Pick a kind, then choose where it goes", "Choose", true, function()
+					BuildMenu.Open(nil, function(penId: string)
+						ZooPlacer.Start({ Kind = "Enclosure", Id = penId }, reopen)
+					end)
+				end)
+			end
+		elseif current == "Buildings" then
+			local wish = player:GetAttribute("VisitorWish")
+			sub.Text = if type(wish) == "string" then wish .. "!" else "Buildings keep your visitors happy, and happy visitors pay more."
+			for i, kind in Amenities.Kinds do
+				local price = card(i, kind.Icon, kind.Name, kind.Blurb, ("%s coins"):format(Economy.Format(kind.Price)), canPay(kind.Price), function()
+					ZooPlacer.Start({ Kind = "Amenity", Id = kind.Id }, reopen)
+				end)
+				if kind.Id == "AnimalHouse" and player:GetAttribute("HasAnimalHouse") == true then
+					price.Text = "Built"
+				end
+			end
+		else
+			sub.Text = "Trees, benches and lamps go anywhere on the grass. Turn them any way you like."
+			for i, info in ZooLand.Decor do
+				local priceText = if info.Price > 0 then ("%s coins"):format(Economy.Format(info.Price)) else "Free"
+				card(i, info.Icon, info.Name, "Place it anywhere on the grass", priceText, canPay(info.Price), function()
+					ZooPlacer.Start({ Kind = "Decor", Id = info.Id }, reopen)
+				end)
+			end
+		end
+	end
+
+	local chips: { [string]: TextButton } = {}
+	local function paintTabs()
+		for name, chip in chips do
+			local on = name == current
+			chip.BackgroundColor3 = if on then Theme.Sun else Theme.PanelDeep
+			local stroke = chip:FindFirstChildOfClass("UIStroke")
+			if stroke then
+				stroke.Enabled = on
+			end
+		end
+	end
+	for i, name in TABS do
+		local chip = Instance.new("TextButton")
+		chip.AutoButtonColor = false
+		chip.AutomaticSize = Enum.AutomaticSize.X
+		chip.Size = UDim2.fromOffset(0, 42)
+		chip.Font = Theme.Font
+		chip.TextSize = 20
+		chip.TextColor3 = Theme.Text
+		chip.Text = name
+		chip.LayoutOrder = i
+		chip.Parent = tabRow
+		Theme.Round(chip, 999)
+		Theme.Pad(chip, 0, 18, 0, 18)
+		local stroke = Instance.new("UIStroke")
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Color = Theme.Text
+		stroke.Thickness = 2.5
+		stroke.Parent = chip
+		chips[name] = chip
+		chip.Activated:Connect(function()
+			current = name
+			lastTab = name
+			paintTabs()
+			fill()
 		end)
 	end
+	paintTabs()
+	fill()
 
 	local decorButton = Theme.Button(panel, "🌼  Decorate an enclosure", Theme.ButtonGreen, UDim2.fromOffset(330, 64), UDim2.new(0, 30, 1, -88))
 	decorButton.Visible = decorate ~= nil
@@ -84,12 +209,10 @@ function ZooBuildMenu.Open(decorate: (() -> ())?)
 			decorate()
 		end
 	end)
-	local pickUp = Theme.Button(panel, "✋  Move or pick up", Theme.ButtonCream, UDim2.fromOffset(270, 64), UDim2.new(1, -300, 1, -88))
+	local pickUp = Theme.Button(panel, "✋  Pick up", Theme.ButtonCream, UDim2.fromOffset(240, 64), UDim2.new(1, -270, 1, -88))
 	pickUp.Activated:Connect(function()
 		popup:Close()
-		AmenityPlacer.Start(nil, function()
-			ZooBuildMenu.Open(decorate)
-		end)
+		ZooPlacer.Start(nil, reopen)
 	end)
 end
 

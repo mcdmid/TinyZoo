@@ -1,5 +1,6 @@
 --!strict
--- The enclosure plots (4 in the starter area, 4 more in each land area bought; see ZooAreas).
+-- The enclosure plots: 4 fixed ones in the starter area, plus the enclosures the player
+-- places on their bought land (free-build land, src/shared/ZooLand.luau; numbered from 5).
 -- Each plot has a little wooden sign on its path side, and its prompts are on that sign.
 -- Empty plots show a sign and a prompt to build; the player
 -- picks one of PenCatalog.Choices(), pays for it, and it pops in. A built plot with room
@@ -20,6 +21,7 @@ local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local DecorKit = require(Shared:WaitForChild("DecorKit"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
+local ZooLand = require(Shared:WaitForChild("ZooLand"))
 local WoodSign = require(script.Parent:WaitForChild("WoodSign"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
@@ -47,6 +49,8 @@ local floorTiles: { [number]: { [number]: BasePart } } = {} -- per plot, per cel
 local busy: { [Player]: boolean } = {}
 local signs: { [number]: Model } = {}
 local beforeRender: { () -> () } = {} -- LandService lays the bought land before plots are built; AmenityService its amenities
+local landChanged: { () -> () } = {}
+local landRev = 0 -- goes up whenever paths, enclosures or buildings move (visitors re-read their routes)
 
 local function key(plot: number): string
 	return tostring(plot)
@@ -75,14 +79,33 @@ function PlotService.Notify(player: Player, text: string)
 	notice:FireClient(player, text)
 end
 
--- Is the plot's land bought? (The starter area always is.)
+-- Is there a plot with this number? (The starter area's four, and placed enclosures.)
 function PlotService.IsOpen(plot: number): boolean
-	local area = ZooPlots.Area[plot]
-	if area == "Starter" then
-		return true
-	end
+	return ZooPlots.Centres[plot] ~= nil
+end
+
+-- The owner's land as ZooLand rules see it.
+function PlotService.LandState(): ZooLand.State?
 	local data = if owner then PlayerData.Get(owner) else nil
-	return data ~= nil and table.find(data.Areas, area) ~= nil
+	return if data then ZooLand.FromData(data) else nil
+end
+
+function PlotService.LandRev(): number
+	return landRev
+end
+
+-- Copies the placed enclosures and paths to ZooPlots and to Workspace.ZooPlots' attributes
+-- (the client's build mode reads them). Call after any change to them.
+function PlotService.SyncLand()
+	landRev += 1
+	local data = if owner then PlayerData.Get(owner) else nil
+	local state = if data then ZooLand.FromData(data) else nil
+	ZooPlots.Sync(if state then state.Plots else {})
+	if root then
+		root:SetAttribute("Placed", if state then ZooLand.EncodePlots(state.Plots) else "")
+		root:SetAttribute("Paths", if state then ZooLand.EncodePaths(state.Paths) else "")
+		root:SetAttribute("LandRev", landRev)
+	end
 end
 
 -- Shows the right prompt text for a plot: build, add an animal, or nothing when full.
@@ -452,6 +475,15 @@ end
 
 local function renderAll()
 	root:SetAttribute("OwnerId", if owner then owner.UserId else 0) -- the client's Build button reads this
+	-- Placed enclosures that are gone (another owner, a data reset) come down first.
+	for plot, model in table.clone(plotModels) do
+		if plot > ZooPlots.FixedCount then
+			model:Destroy()
+			plotModels[plot] = nil
+			AnimalService.ClearPen(plot)
+		end
+	end
+	PlotService.SyncLand()
 	for _, fn in beforeRender do
 		fn()
 	end
@@ -466,14 +498,57 @@ function PlotService.SetBeforeRender(fn: () -> ())
 	table.insert(beforeRender, fn)
 end
 
--- Builds the plots of a newly bought area (empty, with their signs).
-function PlotService.RenderArea(areaId: string)
-	local area = ZooAreas.ById[areaId]
-	if area then
-		for _, plot in area.Plots do
-			renderPlot(plot, false)
-		end
+-- Places a new enclosure on bought land (build mode): corner cell (cx, cz), sign side turn.
+-- Returns the new plot number.
+function PlotService.PlaceEnclosure(player: Player, penId: unknown, cx: unknown, cz: unknown, turn: unknown): (boolean, any)
+	if player ~= owner then
+		return false, "Only the zoo's owner can build here."
 	end
+	local data = PlayerData.Get(player)
+	if not data or busy[player] then
+		return false, "One moment..."
+	end
+	local function int(v: unknown): number?
+		return if type(v) == "number" and v == v and v % 1 == 0 and math.abs(v) < 1000 then v else nil
+	end
+	local x, z, t = int(cx), int(cz), int(turn)
+	if type(penId) ~= "string" or not x or not z or not t or t < 0 or t > 3 then
+		return false, "Something went wrong."
+	end
+	if not PlayerData.TutorialDone(data) then
+		return false, "Finish setting up the starter garden first."
+	end
+	if not table.find(PenCatalog.Choices(true, PenCatalog.NextZone(data.Plots)), penId) then
+		return false, "That enclosure isn't available yet."
+	end
+	local ok, err = ZooLand.CheckEnclosure(ZooLand.FromData(data), x, z, t)
+	if not ok then
+		return false, err
+	end
+	local pen = PenCatalog.ById[penId]
+	if not PlayerData.SpendCoins(player, pen.Cost, "Enclosure") then
+		return false, ("You need %d coins for this one."):format(pen.Cost)
+	end
+	busy[player] = true
+	local n = ZooPlots.FixedCount + 1
+	while data.Plots[key(n)] do
+		n += 1
+	end
+	data.Plots[key(n)] = { Pen = penId, Animals = {}, At = { X = x, Z = z, T = t } }
+	data.UsedBuild = true
+	PlotService.SyncLand()
+	for _, fn in landChanged do
+		fn()
+	end
+	renderPlot(n, true)
+	PlayerData.Refresh(player)
+	busy[player] = nil
+	return true, n
+end
+
+-- Runs fn after enclosures are placed or taken down (LandService re-lays the grass).
+function PlotService.OnLandChanged(fn: () -> ())
+	table.insert(landChanged, fn)
 end
 
 function PlotService.OnPrompt(player: Player, plot: number)
@@ -564,6 +639,13 @@ function PlotService.RemoveEnclosure(player: Player, plot: number): (boolean, an
 	data.Plots[key(plot)] = nil
 	if refund > 0 then
 		PlayerData.AddCoins(player, refund, "RemoveEnclosure")
+	end
+	if saved.At then
+		-- A placed enclosure goes completely, back to grass (starter plots go back to empty plots).
+		PlotService.SyncLand()
+		for _, fn in landChanged do
+			fn()
+		end
 	end
 	renderPlot(plot, false)
 	PlayerData.Refresh(player)

@@ -56,6 +56,14 @@ Story.BuildNudge = {
 	"The animals love a cosy home, and the visitors love seeing it!",
 }
 
+-- An enclosure with animals has had no path beside it for a while (Config.Land.NoPathNudgeAfter):
+-- Nikki walks over and explains (Cam, 16 Dec round 4).
+Story.NeedsPath = {
+	"%s! Your %s looks lovely, but the visitors can't get to it.",
+	"Lay a path right up to one side of it. Tap Build, then Paths.",
+	"Once visitors can walk up and see the animals, they'll pay to watch them!",
+}
+
 -- The line shown at the top of the screen (with the guidance trail) for each objective.
 Story.Objectives = {
 	MeetKeeper = "Say hello to Zookeeper Nikki",

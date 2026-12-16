@@ -33,6 +33,7 @@ local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local Amenities = require(Shared:WaitForChild("Amenities"))
 local VisitorLines = require(Shared:WaitForChild("VisitorLines"))
 local PathGrid = require(Shared:WaitForChild("PathGrid"))
+local ZooLand = require(Shared:WaitForChild("ZooLand"))
 local MapLayout = require(Shared:WaitForChild("MapLayout"))
 
 local VisitorService = {}
@@ -119,12 +120,12 @@ end
 
 -- The path grid for the areas owned (rebuilt when land is bought: a new key).
 local function gridFor(data: PlayerData.Data): PathGrid.Grid
-	local ids = table.clone(data.Areas)
-	table.sort(ids)
-	local key = table.concat(ids, ",")
+	-- Rebuilt whenever the land changes (paths laid, buildings moved: PlotService.LandRev).
+	local key = tostring(PlotService.LandRev()) .. "|" .. table.concat(data.Areas, ",")
 	local grid = grids[key]
 	if not grid then
-		grid = PathGrid.Build(ZooAreas.Owned(data.Areas))
+		table.clear(grids)
+		grid = PathGrid.Build(ZooLand.FromData(data))
 		grids[key] = grid
 	end
 	return grid
@@ -212,6 +213,9 @@ local function watchPlot(v: Visitor, plot: number)
 		return
 	end
 	local centre = ZooPlots.Centres[plot]
+	if not centre then
+		return -- taken down while they walked over
+	end
 	local rare = false
 	for _, animal in animals do
 		rare = rare or animal.Rarity == "Rare" or animal.Rarity == "Epic" or animal.Rarity == "Legendary"
@@ -356,7 +360,8 @@ local function runVisitor(v: Visitor, areas: { [string]: boolean })
 		local options: { Option } = {}
 		for i, plot in toSee do
 			local best = math.huge
-			for _, cell in PathGrid.ViewCells(grid, ZooPlots.Centres[plot], ZooPlots.Size) do
+			local centre = ZooPlots.Centres[plot]
+			for _, cell in (if centre then PathGrid.ViewCells(grid, centre, ZooPlots.Size) else {}) do
 				best = math.min(best, PathGrid.Distance(reach, cell.Pos) or math.huge)
 			end
 			table.insert(options, { Index = i, Plot = plot, Dist = best })
@@ -374,6 +379,9 @@ local function runVisitor(v: Visitor, areas: { [string]: boolean })
 		end
 		-- Where to stand: near, and away from anyone already watching.
 		local centre = ZooPlots.Centres[pick.Plot]
+		if not centre then
+			continue
+		end
 		local signAt = PlotService.SignAt(pick.Plot)
 		local bestCell, bestScore = nil, math.huge
 		for _, cell in PathGrid.ViewCells(grid, centre, ZooPlots.Size) do

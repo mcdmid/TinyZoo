@@ -41,6 +41,9 @@
         "Amenities": {
           "$className": "RemoteFunction"
         },
+        "ZooBuild": {
+          "$className": "RemoteFunction"
+        },
         "Settings": {
           "$className": "RemoteEvent"
         },

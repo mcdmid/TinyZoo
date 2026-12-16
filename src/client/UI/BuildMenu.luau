@@ -22,8 +22,9 @@ local CARD_W, CARD_H, GAP = 236, 316, 16
 local MAX_SHOWN = 3 -- cards visible at once; more scroll sideways
 local TOP = 62 -- room for the subtitle under the title tag
 
--- onBuilt runs after the server has built the enclosure.
-function BuildMenu.Open(plot: number, onBuilt: (penId: string) -> ())
+-- onBuilt runs after the server has built the enclosure. With no plot (free-build land, from
+-- the Build button) nothing is bought here: onBuilt gets the pick and build mode places it.
+function BuildMenu.Open(plot: number?, onBuilt: (penId: string) -> ())
 	local player = Players.LocalPlayer
 	local nextZone = player:GetAttribute("NextZone")
 	local choices = PenCatalog.Choices(player:GetAttribute("TutorialDone") == true, if type(nextZone) == "number" then nextZone else 1)
@@ -34,8 +35,8 @@ function BuildMenu.Open(plot: number, onBuilt: (penId: string) -> ())
 	local popup = Popup.Open("BuildMenu", width, height, { Title = "Build an enclosure" })
 	local panel = popup.Panel
 
-	local subText = if #choices > MAX_SHOWN
-		then ("Plot %d  ·  %d enclosures  ·  swipe for more"):format(plot, #choices)
+	local subText = if plot == nil then ("Pick one, then choose where it goes on your land%s"):format(if #choices > MAX_SHOWN then "  ·  swipe for more" else "")
+		elseif #choices > MAX_SHOWN then ("Plot %d  ·  %d enclosures  ·  swipe for more"):format(plot, #choices)
 		else ("Plot %d  ·  pick one to start your zoo"):format(plot)
 	local sub = Theme.Body(panel, subText, 17, UDim2.new(1, -60, 0, 24), UDim2.fromOffset(30, 30))
 	sub.TextXAlignment = Enum.TextXAlignment.Left
@@ -80,6 +81,11 @@ function BuildMenu.Open(plot: number, onBuilt: (penId: string) -> ())
 		Theme.CoinText(buy, label, pen.Cost == 0)
 		buy.Activated:Connect(function()
 			if busy then
+				return
+			end
+			if plot == nil then
+				popup:Close()
+				onBuilt(penId)
 				return
 			end
 			busy = true

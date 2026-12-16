@@ -26,6 +26,8 @@ local Landmarks = require(Shared:WaitForChild("Landmarks"))
 local Story = require(Shared:WaitForChild("Story"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
+local PathGrid = require(Shared:WaitForChild("PathGrid"))
+local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local Services = script.Parent
 local AssetLibrary = require(Services:WaitForChild("AssetLibrary"))
 local PlayerData = require(Services:WaitForChild("PlayerData"))
@@ -50,6 +52,13 @@ local lastObjective: { [Player]: string } = {}
 local greeted: { [Player]: boolean } = {}
 local joinedAt: { [Player]: number } = {}
 local nudged: { [Player]: boolean } = {}
+-- Enclosures with animals but no path beside them: when that was first seen, and whether
+-- she has already been over to say so (Cam, 16 Dec round 4).
+local pathlessSince: { [number]: number } = {}
+local pathNudged: { [number]: boolean } = {}
+local nudgeLines: { string }? = nil -- what she'll say when she gets to the player (default: BuildNudge)
+local landGrid: PathGrid.Grid? = nil
+local landGridRev = -1
 
 -- Model ------------------------------------------------------------------------
 
@@ -231,7 +240,7 @@ local function segments(): { { Vector3 } }
 		table.insert(list, { WAY_IN[i], WAY_IN[i + 1] })
 	end
 	for _, area in ZooAreas.List do
-		if owned[area.Id] then
+		if owned[area.Id] and area.Id == "Starter" then
 			for i = 1, #area.Route - 1 do
 				table.insert(list, { area.Route[i], area.Route[i + 1] })
 			end
@@ -255,8 +264,36 @@ local function nearestOn(list: { { Vector3 } }, p: Vector3): ({ Vector3 }, Vecto
 	return best, bestQ
 end
 
+local function currentGrid(): PathGrid.Grid?
+	local rev = PlotService.LandRev()
+	if rev ~= landGridRev then
+		local state = PlotService.LandState()
+		landGrid = if state then PathGrid.Build(state) else nil
+		landGridRev = rev
+	end
+	return landGrid
+end
+
+local function inZoo(p: Vector3): boolean
+	return p.Z < 26 and math.abs(p.X) < 215 and p.Z > -140
+end
+
 -- Points to walk from here to there along the paths (then straight to there).
 local function route(from: Vector3, to: Vector3): { Vector3 }
+	-- Inside the zoo she follows the real paths, like the visitors (the player lays most of them).
+	local grid = currentGrid()
+	if grid and inZoo(from) and inZoo(to) then
+		local a, b = PathGrid.Nearest(grid, from), PathGrid.Nearest(grid, to)
+		if a and b then
+			local cells = PathGrid.RouteTo(grid, PathGrid.Reach(grid, a), b)
+			if cells then
+				local path = PathGrid.Smooth(grid, cells)
+				table.insert(path, 1, from)
+				table.insert(path, to)
+				return path
+			end
+		end
+	end
 	local list = segments()
 	local points: { [string]: Vector3 } = {}
 	local links: { [string]: { string } } = {}
@@ -482,7 +519,7 @@ end
 -- Built plots with animals in, for her to check on.
 local function plotsWithAnimals(): { number }
 	local list = {}
-	for plot in ZooAreas.Plots do
+	for plot in ZooPlots.Centres do
 		if PlotService.GetPlot(plot) and AnimalService.Count(plot) > 0 then
 			table.insert(list, plot)
 		end
@@ -524,8 +561,14 @@ local function visitForNudge(player: Player)
 		look = hrp.Position
 		pose(0)
 	end
+	local lines = nudgeLines
+	nudgeLines = nil
 	if player.Parent and talking[player] == nil then
-		ZookeeperService.Say(player, "BuildNudge", Story.BuildNudge)
+		if lines then
+			ZookeeperService.Say(player, "NeedsPath", lines)
+		else
+			ZookeeperService.Say(player, "BuildNudge", Story.BuildNudge)
+		end
 		player:SetAttribute("BuildHint", true)
 	end
 	pauseUntil = os.clock() + 6
@@ -567,7 +610,8 @@ local function brain()
 						if not goTo(Landmarks.PlotFront(plot)) then
 							break
 						end
-						if not rest(between(Config.Zookeeper.CheckWait), ZooAreas.Plots[plot].Centre) then
+						local centre = ZooPlots.Centres[plot]
+						if not centre or not rest(between(Config.Zookeeper.CheckWait), centre) then
 							break
 						end
 					end
@@ -620,9 +664,51 @@ local function setAttr(player: Player, name: string, value: any)
 	end
 end
 
+-- An enclosure can't earn without a path beside it. After a while with animals in and no
+-- path, she goes over to the player to say so (once per enclosure, until it gets a path).
+local function checkPaths(owner: Player, data: PlayerData.Data)
+	local grid = currentGrid()
+	if not grid then
+		return
+	end
+	local now = os.clock()
+	for k, saved in data.Plots do
+		local plot = tonumber(k)
+		local centre = if plot then ZooPlots.Centres[plot] else nil
+		if plot and centre and saved.At then
+			local hasPath = #PathGrid.ViewCells(grid, centre, ZooPlots.Size) > 0
+			if hasPath or #saved.Animals == 0 then
+				pathlessSince[plot] = nil
+				if hasPath then
+					pathNudged[plot] = nil
+				end
+			elseif not pathlessSince[plot] then
+				pathlessSince[plot] = now
+			elseif not pathNudged[plot] and now - pathlessSince[plot] >= Config.Land.NoPathNudgeAfter
+				and nudgeFor == nil and talking[owner] == nil and PlayerData.TutorialDone(data) then
+				pathNudged[plot] = true
+				local pen = PenCatalog.ById[saved.Pen]
+				local lines = table.clone(Story.NeedsPath)
+				lines[1] = lines[1]:format("%s", if pen then pen.Name else "new enclosure")
+				nudgeLines = lines
+				nudgeFor = owner
+			end
+		end
+	end
+	for plot in pathlessSince do
+		if not data.Plots[tostring(plot)] then
+			pathlessSince[plot] = nil
+			pathNudged[plot] = nil
+		end
+	end
+end
+
 local function update()
 	local owner = PlotService.GetOwner()
 	local ownerData = if owner then PlayerData.Get(owner) else nil
+	if owner and ownerData then
+		checkPaths(owner, ownerData)
+	end
 	local rating = if ownerData then ZooRating.Compute(ownerData) else 0
 	local open = ownerData ~= nil and ownerData.TicketOffice
 	local someoneToMeet = false
@@ -719,6 +805,9 @@ end
 -- After a data reset (Studio), so she greets the player again.
 function ZookeeperService.Reset(player: Player)
 	resetting = true
+	table.clear(pathlessSince)
+	table.clear(pathNudged)
+	nudgeLines = nil
 	nudged[player] = nil
 	joinedAt[player] = os.clock()
 	player:SetAttribute("BuildHint", nil)

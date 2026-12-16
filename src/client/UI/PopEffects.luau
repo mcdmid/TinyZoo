@@ -113,6 +113,12 @@ function PopEffects.Start()
 	task.spawn(function()
 		watch(Workspace:WaitForChild("ZooAnimals"), true)
 	end)
+	-- Build mode: path tiles, buildings and decor boing in as they're placed.
+	for _, name in { "Land", "Amenities", "ZooDecor" } do
+		task.spawn(function()
+			watch(Workspace:WaitForChild(name))
+		end)
+	end
 end
 
 return PopEffects

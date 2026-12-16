@@ -14,13 +14,13 @@ local buyLand = remotes:WaitForChild("BuyLand") :: RemoteFunction
 
 local LandMenu = {}
 
-function LandMenu.Open(id: string, name: string, price: number, plots: number)
+function LandMenu.Open(id: string, name: string, price: number, _plots: number)
 	local player = Players.LocalPlayer
 	local popup = Popup.Open("LandMenu", 520, 300, { Title = "Land for sale", TitleColor = Theme.Leaf })
 	local panel = popup.Panel
 	local title = Theme.Label(panel, name, UDim2.new(1, -60, 0, 44), UDim2.fromOffset(30, 34))
 	Theme.MaxText(title, 34)
-	local about = Theme.Body(panel, ("Room for %d more enclosures, with paths for your visitors."):format(plots), 18, UDim2.new(1, -60, 0, 50), UDim2.fromOffset(30, 84))
+	local about = Theme.Body(panel, "Open grass for you to build on: lay paths, place enclosures, buildings and decor wherever you like.", 18, UDim2.new(1, -60, 0, 50), UDim2.fromOffset(30, 84))
 	about.TextWrapped = true
 	local cost = Theme.Chip(panel, ("%s coins"):format(Economy.Format(price)), Theme.Coin, 22)
 	cost.AnchorPoint = Vector2.new(0.5, 0)
