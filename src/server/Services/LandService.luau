@@ -187,6 +187,59 @@ buildHedge = function(parent: Instance, rng: Random)
 	hedge.Parent = parent
 end
 
+-- Countryside past the edge of the world, so zooming out shows rolling green hills and
+-- haze instead of the empty grey map (Cam, 16 Dec round 4). Nothing out here collides.
+local COUNTRY = 2400 -- studs of grass past the world edge, on every side
+local function buildCountryside()
+	local folder = Instance.new("Folder")
+	folder.Name = "Countryside"
+	local top = GROUND - 0.1
+	-- Grass slabs in a ring round the world (a part can be at most 2048 studs long).
+	local minX, maxX = WORLD.MinX - COUNTRY, WORLD.MaxX + COUNTRY
+	local minZ, maxZ = WORLD.MinZ - COUNTRY, WORLD.MaxZ + COUNTRY
+	local function slab(x0: number, x1: number, z0: number, z1: number)
+		local x = x0
+		while x < x1 do
+			local nx = math.min(x + 2000, x1)
+			local z = z0
+			while z < z1 do
+				local nz = math.min(z + 2000, z1)
+				block(folder, "Countryside", Vector3.new(nx - x, 2, nz - z), CFrame.new((x + nx) / 2, top - 1, (z + nz) / 2), COLORS.Grass, false, false)
+				z = nz
+			end
+			x = nx
+		end
+	end
+	slab(minX, maxX, minZ, WORLD.MinZ) -- far side
+	slab(minX, maxX, WORLD.MaxZ, maxZ) -- near side
+	slab(minX, WORLD.MinX, WORLD.MinZ, WORLD.MaxZ) -- left
+	slab(WORLD.MaxX, maxX, WORLD.MinZ, WORLD.MaxZ) -- right
+
+	-- Blocky stepped hills in a loose ring, the far ones bigger, all fading into the haze.
+	local rng = Random.new(2412)
+	local greens = { COLORS.GrassDark, COLORS.Leafy, Color3.fromHex("5aa648"), COLORS.Hedge }
+	local cx, cz = (WORLD.MinX + WORLD.MaxX) / 2, (WORLD.MinZ + WORLD.MaxZ) / 2
+	local hills = 46
+	for i = 1, hills do
+		local angle = (i / hills) * math.pi * 2 + rng:NextNumber(-0.05, 0.05)
+		local far = rng:NextNumber(0, 1)
+		local radius = 520 + far * 480
+		local x, z = cx + math.cos(angle) * radius * 1.15, cz + math.sin(angle) * radius
+		local width = rng:NextNumber(140, 260) * (1 + far * 0.8)
+		local depth = width * rng:NextNumber(0.5, 0.8)
+		local height = rng:NextNumber(25, 55) * (1 + far * 0.9)
+		local color = greens[rng:NextInteger(1, #greens)]
+		local tiers = 3
+		local yaw = CFrame.Angles(0, angle + math.pi / 2, 0)
+		for t = 0, tiers - 1 do
+			local k = 1 - t * 0.28
+			local h = height / tiers
+			block(folder, "Hill", Vector3.new(width * k, h, depth * k), CFrame.new(x, top + h * t + h / 2, z) * yaw, color, false, false)
+		end
+	end
+	folder.Parent = fieldsFolder
+end
+
 local function buildFields()
 	fieldsFolder = Instance.new("Folder")
 	fieldsFolder.Name = "Fields"
@@ -219,6 +272,8 @@ local function buildFields()
 	for _, side in { { d, WORLD.MinX, cz }, { d, WORLD.MaxX, cz } } do
 		block(fieldsFolder, "WorldEdge", Vector3.new(1, 60, side[1]), CFrame.new(side[2], GROUND + 30, side[3]), COLORS.Grass, true).Transparency = 1
 	end
+
+	buildCountryside()
 
 	local rng = Random.new(1512)
 	for _, crop in CROPS do

@@ -374,10 +374,13 @@ local function runVisitor(v: Visitor, areas: { [string]: boolean })
 		end
 		-- Where to stand: near, and away from anyone already watching.
 		local centre = ZooPlots.Centres[pick.Plot]
+		local signAt = PlotService.SignAt(pick.Plot)
 		local bestCell, bestScore = nil, math.huge
 		for _, cell in PathGrid.ViewCells(grid, centre, ZooPlots.Size) do
 			local d = PathGrid.Distance(reach, cell.Pos)
-			if d then
+			-- Never stand in front of the enclosure's sign (Cam, 16 Dec round 4).
+			local bySign = signAt ~= nil and Vector2.new(cell.Pos.X - signAt.X, cell.Pos.Z - signAt.Z).Magnitude < 4
+			if d and not bySign then
 				local score = d + rng:NextNumber(0, 4)
 				for _, other in visitors do
 					if other ~= v and other.Spot and ((other.Spot :: Vector3) - cell.Pos).Magnitude < 4 then
@@ -393,7 +396,9 @@ local function runVisitor(v: Visitor, areas: { [string]: boolean })
 			local route = PathGrid.RouteTo(grid, reach, bestCell.Pos)
 			if route then
 				local along = Vector3.new(-bestCell.Toward.Z, 0, bestCell.Toward.X)
-				local spot = bestCell.Pos + bestCell.Toward * rng:NextNumber(0.6, 1.6) + along * rng:NextNumber(-1.6, 1.6)
+				-- Stand back from the fence a little, about the middle of the path tile or just
+				-- behind it, so visitors don't press up against the enclosure.
+				local spot = bestCell.Pos + bestCell.Toward * rng:NextNumber(-1.2, 0.2) + along * rng:NextNumber(-1.6, 1.6)
 				v.Spot = spot
 				walkRoute(v, grid, route)
 				walkTo(v, spot)

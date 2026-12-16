@@ -108,7 +108,7 @@ local function render(now: State, pop: boolean)
 		prompt.ObjectText = ("Ticket office (%d coins)"):format(Config.TicketOffice.Cost)
 		prompt.ActionText = "Buy"
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
-		prompt.HoldDuration = 0.6
+		prompt.HoldDuration = 0
 		prompt.MaxActivationDistance = 16
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = anchor

@@ -228,7 +228,8 @@ function GachaMenu.Open(plot: number, penId: string?)
 				stroke.Thickness = 2.5
 				stroke.Parent = chip
 				local function paint()
-					chip.Text = (if on then "✓ " else "") .. odd
+					-- An auto-release chip says so plainly (Cam, 16 Dec round 4).
+					chip.Text = if on then "✓ Auto-release" else odd
 					stroke.Enabled = on
 				end
 				paint()

@@ -43,6 +43,7 @@ local buildOpened = remotes:WaitForChild("BuildOpened") :: RemoteEvent
 local rng = Random.new()
 local keeper: Model
 local bubble: BillboardGui
+local talkPrompt: ProximityPrompt
 -- The dialogue each player was last sent, so only that one can be finished.
 local talking: { [Player]: string } = {}
 local lastObjective: { [Player]: string } = {}
@@ -653,6 +654,9 @@ local function update()
 		end
 	end
 	bubble.Enabled = someoneToMeet
+	-- No "Talk" prompt while she still has to greet you (she walks up and talks first),
+	-- or while a conversation is open.
+	talkPrompt.Enabled = not someoneToMeet and next(talking) == nil
 end
 
 function ZookeeperService.Start()
@@ -673,6 +677,7 @@ function ZookeeperService.Start()
 	prompt.HoldDuration = 0
 	prompt.Parent = root
 	prompt.Triggered:Connect(onTalk)
+	talkPrompt = prompt
 
 	keeper.Parent = Workspace
 

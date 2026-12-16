@@ -61,6 +61,12 @@ function PlotService.GetPlot(plot: number): PlayerData.Plot?
 	return if data then data.Plots[key(plot)] else nil
 end
 
+-- Where the plot's wooden sign stands (visitors keep clear of it), if it has one.
+function PlotService.SignAt(plot: number): Vector3?
+	local sign = signs[plot]
+	return if sign then sign:GetPivot().Position else nil
+end
+
 function PlotService.GetOwner(): Player?
 	return owner
 end

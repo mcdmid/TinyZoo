@@ -2,7 +2,7 @@
 -- Cosy, thumb-sized ProximityPrompts. Every prompt in the game is switched to a custom look:
 -- a cream bubble with a round green badge. On a keyboard the badge shows the key (E, F...),
 -- on a gamepad the button, and on a phone the whole bubble is a big button you tap.
--- Prompts that need holding (like buying the ticket office) fill up while held.
+-- Prompts are taps; if one ever needs holding, a round dot grows to fill the badge.
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -78,20 +78,21 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	badge.Position = UDim2.new(0, -64, 0.5, 0)
 	badge.Size = UDim2.fromOffset(54, 54)
 	badge.BackgroundColor3 = Theme.Leaf
-	badge.ClipsDescendants = true
 	badge.Parent = bubble
 	Theme.Round(badge, 999)
 	Theme.Stroke(badge, 3, Color3.new(1, 1, 1))
 
-	-- Fills up from the bottom while a hold prompt is held.
+	-- A round sunny dot that grows from the middle until it fills the badge while a hold
+	-- prompt is held (a round fill, so it never shows square corners).
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
-	fill.AnchorPoint = Vector2.new(0, 1)
-	fill.Position = UDim2.fromScale(0, 1)
-	fill.Size = UDim2.fromScale(1, 0)
+	fill.AnchorPoint = Vector2.new(0.5, 0.5)
+	fill.Position = UDim2.fromScale(0.5, 0.5)
+	fill.Size = UDim2.fromScale(0, 0)
 	fill.BackgroundColor3 = Theme.Sun
 	fill.BorderSizePixel = 0
 	fill.Parent = badge
+	Theme.Round(fill, 999)
 
 	local key = Theme.Label(badge, badgeText(prompt, inputType), UDim2.fromScale(0.7, if touch then 0.42 else 0.55), UDim2.fromScale(0.15, if touch then 0.29 else 0.22))
 	key.TextColor3 = Color3.new(1, 1, 1)
@@ -145,8 +146,8 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	local fillTween: Tween? = nil
 	table.insert(conns, prompt.PromptButtonHoldBegan:Connect(function()
 		if prompt.HoldDuration > 0 then
-			fill.Size = UDim2.fromScale(1, 0)
-			fillTween = TweenService:Create(fill, TweenInfo.new(prompt.HoldDuration, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(1, 1) })
+			fill.Size = UDim2.fromScale(0, 0)
+			fillTween = TweenService:Create(fill, TweenInfo.new(prompt.HoldDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromScale(1, 1) })
 			;(fillTween :: Tween):Play()
 		end
 		TweenService:Create(scale, TweenInfo.new(0.1), { Scale = 0.94 }):Play()
@@ -156,7 +157,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 			fillTween:Cancel()
 			fillTween = nil
 		end
-		TweenService:Create(fill, TweenInfo.new(0.15), { Size = UDim2.fromScale(1, 0) }):Play()
+		TweenService:Create(fill, TweenInfo.new(0.15), { Size = UDim2.fromScale(0, 0) }):Play()
 		TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	end))
 	table.insert(conns, prompt.Triggered:Connect(function()
