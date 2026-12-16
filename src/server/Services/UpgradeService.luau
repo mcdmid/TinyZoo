@@ -1,6 +1,8 @@
 --!strict
 -- The Enclosure upgrades menu (press F at a built enclosure):
 -- * BuyLuck: raise this zone's gacha luck one level (see Luck and Config.Luck).
+-- * RemoveEnclosure: take the enclosure down (PlotService.RemoveEnclosure).
+-- * FromHouse, index: move an animal from the Animal House into this enclosure.
 -- * Place: buy one decor piece and put it in the enclosure (see DecorKit for the build rules).
 -- * Remove: pick a placed piece up again (refunds Config.Decor.RefundShare of its price).
 -- Decor is purely for looks. The server checks everything; the client's ghost is a preview.
@@ -186,6 +188,15 @@ local function onInvoke(player: Player, action: unknown, plot: unknown, ...: any
 		ok, result = buyLuck(player, data, pen)
 	elseif action == "Boost" then
 		ok, result = boost(player, data, plotNum)
+	elseif action == "RemoveEnclosure" then
+		ok, result = PlotService.RemoveEnclosure(player, plotNum)
+	elseif action == "FromHouse" then
+		local index = whole((...), 1, Config.Storage.Max)
+		if index then
+			ok, result = PlotService.FromAnimalHouse(player, plotNum, index)
+		else
+			ok, result = false, "Something went wrong."
+		end
 	elseif action == "Place" or action == "Remove" then
 		if not pen.Theme then
 			ok, result = false, "This enclosure can't be decorated."

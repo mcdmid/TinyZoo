@@ -113,8 +113,7 @@ for _, pen in PenCatalog.Pens do
 end
 
 -- The build menu's choices. During the tutorial only the Garden enclosure. After it, every
--- zone up to nextZone: zones unlock one at a time, by building the newest one you have
--- (nextZone = highest zone built + 1). Newest zone first. In Studio,
+-- zone up to nextZone (see NextZone). Garden first, left to right (Cam). In Studio,
 -- Config.Dev.AllEnclosures offers all 20.
 function PenCatalog.Choices(tutorialDone: boolean, nextZone: number?): { string }
 	local RunService = game:GetService("RunService")
@@ -124,8 +123,7 @@ function PenCatalog.Choices(tutorialDone: boolean, nextZone: number?): { string 
 	end
 	local upTo = if RunService:IsStudio() and Config.Dev.AllEnclosures then math.huge else (nextZone or 1)
 	local list = {}
-	for i = #PenCatalog.Enclosures, 1, -1 do
-		local id = PenCatalog.Enclosures[i]
+	for _, id in PenCatalog.Enclosures do
 		if Economy.ZoneNumber(PenCatalog.ById[id].Zone) <= upTo then
 			table.insert(list, id)
 		end
@@ -133,7 +131,10 @@ function PenCatalog.Choices(tutorialDone: boolean, nextZone: number?): { string 
 	return list
 end
 
--- The next zone a player can unlock: one past the highest zone among their enclosures.
+-- The highest zone a player can build: one past the highest zone among their enclosures.
+-- Cam (16 Dec): building a Farm (zone 2) opens zones 1-10 at once, each pricier than the
+-- last; past 10 they open one at a time again.
+local OPENED_BY_FARM = 10
 function PenCatalog.NextZone(plots: { [string]: any }): number
 	local highest = 0
 	for _, plot in plots do
@@ -142,7 +143,8 @@ function PenCatalog.NextZone(plots: { [string]: any }): number
 			highest = math.max(highest, Economy.ZoneNumber(pen.Zone))
 		end
 	end
-	return math.min(highest + 1, #PenCatalog.Enclosures)
+	local upTo = if highest >= 2 then math.max(highest + 1, OPENED_BY_FARM) else highest + 1
+	return math.min(upTo, #PenCatalog.Enclosures)
 end
 
 return PenCatalog

@@ -35,7 +35,7 @@ local function ids(p: Period): { string }
 end
 
 local function current(): (string?, { string })
-	local hour = DayNight.Hour()
+	local hour = DayNight.ClockHour()
 	for _, p in Config.Music.Periods do
 		if inPeriod(p, hour) then
 			return p.Name, ids(p)

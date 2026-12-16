@@ -3,13 +3,14 @@
 -- Press Spin, the reel whizzes past, slows down and lands on the animal you've won, which
 -- then lights up in full colour. Collect sends it bouncing into the enclosure.
 -- If the enclosure is already full, the reel then shows the four animals living there:
--- tap one to set it free and keep the new one, or sell the new one for coins. Ticked
--- "Always sell" rarities skip the choice and sell straight away.
+-- tap one to set it free and keep the new one, or release the new one for a few coins.
+-- Ticked "Always release" rarities (per enclosure) skip the choice.
+-- The round X in the corner closes it (collecting a won animal), and the Luck button opens
+-- this zone's gacha luck (LuckMenu).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -21,6 +22,8 @@ local Economy = require(Shared:WaitForChild("Economy"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
+local LuckMenu = require(script.Parent:WaitForChild("LuckMenu"))
+local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local spinRemote = remotes:WaitForChild("GachaSpin") :: RemoteFunction
@@ -29,22 +32,13 @@ local chooseRemote = remotes:WaitForChild("GachaChoose") :: RemoteFunction
 
 local GachaMenu = {}
 
-local WIDTH, HEIGHT = 620, 412
+local WIDTH, HEIGHT = 620, 444
 local REEL_W, REEL_H = 572, 168
 local REEL_Y = 58
 local CARD_W, CARD_H, SPACING = 116, 146, 128
 local STRIP_LENGTH = 42
 local WIN_INDEX = 36 -- the winner's place on the strip
 
-local function sound(id: string, volume: number)
-	local s = Instance.new("Sound")
-	s.SoundId = id
-	s.Volume = volume
-	SoundService:PlayLocalSound(s)
-	task.delay(2, function()
-		s:Destroy()
-	end)
-end
 
 -- Weighted pick for the decoy cards, using the real odds.
 local function randomAnimal(pool: { AnimalCatalog.Animal }, weights: { [string]: number }): AnimalCatalog.Animal
@@ -113,15 +107,35 @@ function GachaMenu.Open(plot: number, penId: string?)
 		return
 	end
 
-	-- This zone's odds at the player's luck level (Enclosure upgrades menu).
-	local luckLevel = player:GetAttribute(Luck.Attribute(pen.Zone))
-	local weights = Luck.Weights(if type(luckLevel) == "number" then luckLevel else 0)
+	-- This zone's odds at the player's luck level (the Luck button below).
+	local weights = Luck.Weights(LuckMenu.Level(pen.Zone))
 
-	local popup = Popup.Open("GachaMenu", WIDTH, HEIGHT, { Title = pen.ZoneName .. " Gacha", TitleColor = Theme.Berry, CloseButton = false })
+	local popup = Popup.Open("GachaMenu", WIDTH, HEIGHT, { Title = pen.ZoneName .. " Gacha", TitleColor = Theme.Berry, CloseButton = true })
 	local panel = popup.Panel
 
 	local sub = Theme.Body(panel, "Add an animal to your " .. pen.Name, 17, UDim2.new(1, -60, 0, 24), UDim2.fromOffset(30, 28))
 	sub.TextXAlignment = Enum.TextXAlignment.Left
+
+	-- Animals of this zone resting in the Animal House can come back here.
+	local stored = string.split(tostring(player:GetAttribute("Storage") or ""), ",")
+	local fromHouse: { { Index: number, Animal: AnimalCatalog.Animal } } = {}
+	for i, id in stored do
+		for _, a in pool do
+			if a.Id == id then
+				table.insert(fromHouse, { Index = i, Animal = a })
+			end
+		end
+	end
+	if #fromHouse > 0 then
+		sub.Size = UDim2.new(1, -300, 0, 24)
+		local houseButton = Theme.Button(panel, ("🏠 Animal House (%d)"):format(#fromHouse), Theme.Sky, UDim2.fromOffset(230, 40), UDim2.new(1, -262, 0, 20))
+		houseButton.ZIndex = 4
+		houseButton.Activated:Connect(function()
+			GachaMenu.OpenHouse(plot, fromHouse, function()
+				popup:Close()
+			end)
+		end)
+	end
 
 	-- The reel window.
 	local window = Instance.new("Frame")
@@ -191,15 +205,41 @@ function GachaMenu.Open(plot: number, penId: string?)
 	oddsLayout.Padding = UDim.new(0, 6)
 	oddsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	oddsLayout.Parent = odds
-	for i, rarity in Config.Rarities do
-		local chip = Theme.Chip(odds, ("%s %s%%"):format(rarity, tostring(weights[rarity] or 0)), Theme.Rarity[rarity], 15)
-		chip.LayoutOrder = i
+	local function oddsChips()
+		for _, child in odds:GetChildren() do
+			if child ~= oddsLayout then
+				child:Destroy()
+			end
+		end
+		for i, rarity in Config.Rarities do
+			local chip = Theme.Chip(odds, ("%s %s%%"):format(rarity, tostring(weights[rarity] or 0)), Theme.Rarity[rarity], 15)
+			chip.LayoutOrder = i
+		end
 	end
+	oddsChips()
 
 	local spinCost = Economy.SpinCost(pen.Zone)
-	local spinText = ("Spin!  ·  %s coins"):format(Economy.Format(spinCost))
-	local spin = Theme.Button(panel, spinText, Theme.ButtonGreen, UDim2.fromOffset(330, 66), UDim2.new(0, 30, 1, -88))
-	local close = Theme.Button(panel, "Not now", Theme.ButtonCream, UDim2.fromOffset(210, 66), UDim2.new(1, -240, 1, -88))
+	local spinText = ("Spin!  ·  %s"):format(Economy.Format(spinCost))
+	local BUTTON_Y = UDim.new(1, -86)
+	local spin = Theme.Button(panel, "", Theme.ButtonGreen, UDim2.fromOffset(330, 66), UDim2.new(UDim.new(0, 30), BUTTON_Y))
+	Theme.CoinText(spin, spinText)
+	-- Luck: stars for this zone's level; opens the luck menu.
+	local close = Theme.Button(panel, "", Theme.Sun, UDim2.fromOffset(210, 66), UDim2.new(UDim.new(1, -240), BUTTON_Y))
+	local function luckText()
+		local level = LuckMenu.Level(pen.Zone)
+		Theme.CoinText(close, "Luck  " .. string.rep("★", level) .. string.rep("☆", Luck.MaxLevel - level), true)
+	end
+	luckText()
+	local luckConn = player:GetAttributeChangedSignal(Luck.Attribute(pen.Zone)):Connect(function()
+		weights = Luck.Weights(LuckMenu.Level(pen.Zone))
+		luckText()
+		if odds:FindFirstChildWhichIsA("TextLabel") and not odds:FindFirstChild("AutoLabel") then
+			oddsChips()
+		end
+	end)
+	popup.Gui.Destroying:Connect(function()
+		luckConn:Disconnect()
+	end)
 
 	-- Fill the reel. Before a spin it shows every animal in the zone once.
 	local cards: { Card } = {}
@@ -219,18 +259,15 @@ function GachaMenu.Open(plot: number, penId: string?)
 
 	local state = "Ready" -- Ready, Spinning, Won, Choosing
 	local function finish()
-		if state == "Won" then
-			collectRemote:FireServer(plot)
-		elseif state == "Choosing" then
-			-- Closed without choosing: the new animal is sold.
-			task.spawn(function()
-				chooseRemote:InvokeServer(plot, "Sell")
-			end)
-		end
 		popup:Close()
 	end
+	-- However it's closed (the X, Collect...): a won animal moves in, and a new animal the
+	-- player didn't make room for is released.
 	popup.Gui.Destroying:Connect(function()
-		if state == "Choosing" then
+		if state == "Won" then
+			state = "Closed"
+			collectRemote:FireServer(plot)
+		elseif state == "Choosing" then
 			state = "Closed"
 			task.spawn(function()
 				chooseRemote:InvokeServer(plot, "Sell")
@@ -243,7 +280,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 		byId[a.Id] = a
 	end
 
-	-- "Always sell" toggles, so a full enclosure doesn't ask every time.
+	-- "Always release" toggles for this enclosure, so a full one doesn't ask every time.
 	local function autoSellRow()
 		for _, child in odds:GetChildren() do
 			if child ~= oddsLayout then
@@ -251,12 +288,13 @@ function GachaMenu.Open(plot: number, penId: string?)
 			end
 		end
 		odds.Size = UDim2.new(1, -40, 0, 44)
-		local label = Theme.Body(odds, "Always sell:", 17, UDim2.fromOffset(110, 44), UDim2.new())
+		local label = Theme.Body(odds, "Always release:", 16, UDim2.fromOffset(124, 44), UDim2.new())
+		label.Name = "AutoLabel"
 		label.LayoutOrder = 0
-		local current = string.split(tostring(player:GetAttribute("AutoSell") or ""), ",")
+		local current = string.split(tostring(player:GetAttribute("AutoSell_" .. plot) or ""), ",")
 		for i, rarity in Config.Gacha.AutoSellChoices do
 			local on = table.find(current, rarity) ~= nil
-			local toggle = Theme.Button(odds, "", Theme.ButtonCream, UDim2.fromOffset(136, 44), UDim2.new())
+			local toggle = Theme.Button(odds, "", Theme.ButtonCream, UDim2.fromOffset(132, 44), UDim2.new())
 			toggle.LayoutOrder = i
 			local function paint()
 				toggle.Text = (if on then "✓ " else "") .. rarity
@@ -267,7 +305,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 				on = not on
 				paint()
 				task.spawn(function()
-					chooseRemote:InvokeServer(nil, "AutoSell", rarity, on)
+					chooseRemote:InvokeServer(plot, "AutoSell", rarity, on)
 				end)
 			end)
 		end
@@ -290,15 +328,15 @@ function GachaMenu.Open(plot: number, penId: string?)
 		end
 		fill(residents)
 		strip.Position = UDim2.fromOffset(centreOn((#residents + 1) / 2), 0)
-		result.Text = ("Full up! Tap one to set free for your %s, or sell it."):format(won.Name)
+		result.Text = ("Full up! Swap one out for your %s, or release it."):format(won.Name)
 		result.TextColor3 = Theme.Text
 		autoSellRow()
 
 		local chosen: string? = nil
-		spin.Text = "Tap an animal to set free"
+		Theme.CoinText(spin, "Tap one to swap out", true)
 		spin.BackgroundColor3 = Theme.ButtonCream
-		spin.Position = UDim2.new(0, 30, 1, -88)
-		close.Text = ("Sell  ·  %s coins"):format(Economy.Format(won.SellValue or 0))
+		spin.Position = UDim2.new(UDim.new(0, 30), BUTTON_Y)
+		Theme.CoinText(close, ("Release for %s"):format(Economy.Format(won.SellValue or 0)))
 		close.BackgroundColor3 = Theme.Sun
 		close.Visible = true
 		for i, card in cards do
@@ -322,7 +360,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 					end
 					other.Scale.Scale = if j == i then 1.08 else 1
 				end
-				spin.Text = ("Set %s free"):format(residents[i].Name)
+				Theme.CoinText(spin, ("Set %s free"):format(residents[i].Name), true)
 				spin.BackgroundColor3 = Theme.ButtonGreen
 			end)
 		end
@@ -348,20 +386,20 @@ function GachaMenu.Open(plot: number, penId: string?)
 			state = "Busy"
 			local ok, coins = chooseRemote:InvokeServer(plot, "Sell")
 			if ok then
-				Popup.Toast(("Sold for %s coins."):format(Economy.Format(coins or 0)))
+				Popup.Toast(("Released, +%s coins."):format(Economy.Format(coins or 0)))
 			end
 			popup:Close()
 		end)
 	end
 	close.Activated:Connect(function()
-		if state == "Ready" or state == "Won" then
-			finish()
+		if state == "Ready" then
+			LuckMenu.Open(plot, pen.Id)
 		end
 	end)
 
 	local function reveal(card: Card, won: { [string]: any })
 		local colour = Theme.Rarity[won.Rarity] or Theme.Accent
-		sound("rbxasset://sounds/electronicpingshort.wav", 0.6)
+		Sounds.Reveal(won.Rarity)
 		for _, other in cards do
 			if other ~= card then
 				TweenService:Create(other.Frame, TweenInfo.new(0.3), { BackgroundTransparency = 0.5 }):Play()
@@ -395,24 +433,28 @@ function GachaMenu.Open(plot: number, penId: string?)
 			return
 		end
 		state = "Won"
-		spin.Text = if won.Sold then ("Sold  ·  +%s coins"):format(Economy.Format(won.Sold :: number)) else "Collect!"
+		if won.Sold then
+			Theme.CoinText(spin, ("Released  ·  +%s"):format(Economy.Format(won.Sold :: number)))
+		else
+			Theme.CoinText(spin, "Collect!", true)
+		end
 		spin.BackgroundColor3 = Theme.Sun
-		spin.Position = UDim2.new(0.5, -165, 1, -88)
+		spin.Position = UDim2.new(UDim.new(0.5, -165), BUTTON_Y)
 		close.Visible = false
 	end
 
 	local function startSpin()
 		state = "Spinning"
-		spin.Text = "Spinning..."
+		Theme.CoinText(spin, "Spinning...", true)
 		local ok, won = spinRemote:InvokeServer(plot)
 		if not ok then
 			Popup.Toast(won or "Couldn't spin.")
 			state = "Ready"
-			spin.Text = spinText
+			Theme.CoinText(spin, spinText)
 			return
 		end
 		close.Visible = false
-		spin.Position = UDim2.new(0.5, -165, 1, -88)
+		spin.Position = UDim2.new(UDim.new(0.5, -165), BUTTON_Y)
 		result.Text = "..."
 		result.TextColor3 = Theme.Text
 
@@ -444,7 +486,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 			local index = math.floor((REEL_W / 2 - x) / SPACING) + 1
 			if index ~= lastIndex then
 				lastIndex = index
-				sound("rbxasset://sounds/clickfast.wav", 0.35)
+				Sounds.Tick(index)
 				local card = cards[index]
 				if card then
 					card.Scale.Scale = 1.08
@@ -475,6 +517,62 @@ function GachaMenu.Open(plot: number, penId: string?)
 			finish()
 		end
 	end)
+end
+
+-- The Animal House's animals that can move into this enclosure: tap one to bring it back.
+function GachaMenu.OpenHouse(plot: number, list: { { Index: number, Animal: AnimalCatalog.Animal } }, onMoved: () -> ())
+	local upgrades = remotes:WaitForChild("Upgrades") :: RemoteFunction
+	local width = math.max(420, math.min(#list, 4) * (CARD_W + 12) + 60)
+	local popup = Popup.Open("AnimalHouse", width, 300, { Title = "Animal House", TitleColor = Theme.Sky })
+	popup.Gui.DisplayOrder = 12
+	local panel = popup.Panel
+	local sub = Theme.Body(panel, "Tap an animal to bring it back to this enclosure.", 17, UDim2.new(1, -60, 0, 24), UDim2.fromOffset(30, 30))
+	sub.TextXAlignment = Enum.TextXAlignment.Left
+	local row = Instance.new("ScrollingFrame")
+	row.BackgroundTransparency = 1
+	row.BorderSizePixel = 0
+	row.Position = UDim2.fromOffset(20, 66)
+	row.Size = UDim2.new(1, -40, 0, CARD_H + 30)
+	row.ScrollingDirection = Enum.ScrollingDirection.X
+	row.AutomaticCanvasSize = Enum.AutomaticSize.X
+	row.CanvasSize = UDim2.new()
+	row.ScrollBarThickness = 10
+	row.ScrollBarImageColor3 = Theme.TextSoft
+	row.Parent = panel
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.Padding = UDim.new(0, 12)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = row
+	Theme.Pad(row, 6, 6, 6, 6)
+	local busy = false
+	for i, entry in list do
+		local card = makeCard(row, entry.Animal, i)
+		card.Frame.AnchorPoint = Vector2.new(0, 0)
+		card.Frame.LayoutOrder = i
+		card.View.ImageColor3 = Color3.new(1, 1, 1)
+		local tap = Instance.new("TextButton")
+		tap.BackgroundTransparency = 1
+		tap.Text = ""
+		tap.Size = UDim2.fromScale(1, 1)
+		tap.ZIndex = 5
+		tap.Parent = card.Frame
+		tap.Activated:Connect(function()
+			if busy then
+				return
+			end
+			busy = true
+			local ok, err = upgrades:InvokeServer("FromHouse", plot, entry.Index)
+			if ok then
+				Popup.Toast(("Your %s is back!"):format(entry.Animal.Name))
+				popup:Close()
+				onMoved()
+			else
+				Popup.Toast(err or "Couldn't move it.")
+				busy = false
+			end
+		end)
+	end
 end
 
 return GachaMenu

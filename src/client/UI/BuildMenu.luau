@@ -1,7 +1,8 @@
 --!strict
 -- "Build an enclosure" menu for an empty plot: one card per choice in PenCatalog.Choices(),
--- each with a 3D preview, name, blurb and price. Cards sit in a row you can swipe (or
--- scroll) sideways, which suits phones held landscape.
+-- each with a 3D preview, name, blurb and price. Cards sit in a row, Garden Meadow first on
+-- the left (Cam), that you can swipe sideways, with a scroll bar along the bottom when there
+-- are more than fit.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -29,7 +30,7 @@ function BuildMenu.Open(plot: number, onBuilt: (penId: string) -> ())
 	local shown = math.clamp(#choices, 1, MAX_SHOWN)
 	local scrolls = #choices > MAX_SHOWN
 	local width = math.max(460, shown * CARD_W + (shown + 1) * GAP + (if scrolls then CARD_W * 0.35 else 0))
-	local height = TOP + CARD_H + GAP * 2 + (if scrolls then 12 else 0)
+	local height = TOP + CARD_H + GAP * 2 + (if scrolls then 20 else 0)
 	local popup = Popup.Open("BuildMenu", width, height, { Title = "Build an enclosure" })
 	local panel = popup.Panel
 
@@ -44,8 +45,9 @@ function BuildMenu.Open(plot: number, onBuilt: (penId: string) -> ())
 	scroll.BorderSizePixel = 0
 	scroll.Position = UDim2.fromOffset(0, TOP)
 	scroll.Size = UDim2.new(1, 0, 1, -TOP - 6)
-	scroll.ScrollBarThickness = if scrolls then 8 else 0
-	scroll.ScrollBarImageColor3 = Theme.PanelStroke
+	scroll.ScrollBarThickness = if scrolls then 12 else 0
+	scroll.ScrollBarImageColor3 = Theme.TextSoft
+	scroll.HorizontalScrollBarInset = Enum.ScrollBarInset.Always
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.X
 	scroll.CanvasSize = UDim2.new()
 	scroll.ScrollingDirection = Enum.ScrollingDirection.X
@@ -73,21 +75,22 @@ function BuildMenu.Open(plot: number, onBuilt: (penId: string) -> ())
 		Theme.MaxText(name, 26)
 		Theme.Body(card, pen.Blurb, 15, UDim2.new(1, -24, 0, 50), UDim2.fromOffset(12, 190)).TextYAlignment = Enum.TextYAlignment.Top
 
-		local label = if pen.Cost == 0 then "Build  ·  free" else ("Build  ·  %s coins"):format(Economy.Format(pen.Cost))
-		local buy = Theme.Button(card, label, Theme.ButtonGreen, UDim2.new(1, -24, 0, 60), UDim2.new(0, 12, 1, -70))
+		local label = if pen.Cost == 0 then "Build  ·  free" else ("Build  ·  %s"):format(Economy.Format(pen.Cost))
+		local buy = Theme.Button(card, "", Theme.ButtonGreen, UDim2.new(1, -24, 0, 60), UDim2.new(0, 12, 1, -70))
+		Theme.CoinText(buy, label, pen.Cost == 0)
 		buy.Activated:Connect(function()
 			if busy then
 				return
 			end
 			busy = true
-			buy.Text = "Building..."
+			Theme.CoinText(buy, "Building...", true)
 			local ok, err = buildPen:InvokeServer(plot, penId)
 			if ok then
 				popup:Close()
 				onBuilt(penId)
 			else
 				Popup.Toast(err or "Couldn't build that.")
-				buy.Text = label
+				Theme.CoinText(buy, label, pen.Cost == 0)
 				busy = false
 			end
 		end)

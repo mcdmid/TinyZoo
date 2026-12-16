@@ -16,7 +16,6 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
-local MapLayout = require(Shared:WaitForChild("MapLayout"))
 local Services = script.Parent
 local AssetLibrary = require(Services:WaitForChild("AssetLibrary"))
 local AnimalService = require(Services:WaitForChild("AnimalService"))
@@ -36,15 +35,18 @@ local VisitorLines = require(Shared:WaitForChild("VisitorLines"))
 
 local VisitorService = {}
 
-type Visitor = { Part: BasePart, Pos: Vector3, Heading: Vector3, Moving: boolean }
+type Visitor = { Part: BasePart, Pos: Vector3, Heading: Vector3, Moving: boolean, Watching: boolean, Spot: Vector3? }
 -- A point on the tour. Plot is set where visitors stop to watch that plot's enclosure.
-type Stop = { Pos: Vector3, Plot: number? }
+-- From/To: the stretch of path alongside the plot; each visitor picks their own spot on it,
+-- so they spread out along the fence instead of queueing for one spot.
+type Stop = { Pos: Vector3, Plot: number?, From: Vector3?, To: Vector3? }
 
 local visitors: { Visitor } = {}
 local rng = Random.new()
 local folder: Folder
 local tours: { [string]: { Stop } } = {} -- by the areas walked, e.g. "North,Starter"
 local mood: Amenities.Mood = Amenities.Mood({}, 0)
+local wishList: (data: PlayerData.Data) -> string?
 
 -- scaled: multiply by the visitors' happiness (fees, not snacks).
 local function payOwner(amount: number, from: BasePart, reason: string, scaled: boolean?)
@@ -133,7 +135,7 @@ local function buildTour(areas: { [string]: boolean }): { Stop }
 	local extra: { [number]: { Extra } } = {}
 	for _, plot in plots do
 		local edge = Landmarks.PlotEdge(plot)
-		local bestDist, bestSeg, bestT, bestPos = math.huge, 1, 0, points[1]
+		local bestDist, bestSeg, bestT, bestPos, bestFrom, bestTo = math.huge, 1, 0, points[1], points[1], points[1]
 		for i = 1, #points - 1 do
 			local a, b = points[i], points[i + 1]
 			local ab = b - a
@@ -141,12 +143,16 @@ local function buildTour(areas: { [string]: boolean }): { Stop }
 			local pos = a + ab * t
 			local d = (Vector3.new(edge.X, pos.Y, edge.Z) - pos).Magnitude
 			if d < bestDist - 0.01 then
-				bestDist, bestSeg, bestT, bestPos = d, i, t, pos
+				-- The stretch of this path segment that runs alongside the plot's edge.
+				local reach = if ab.Magnitude > 0 then (ZooAreas.PlotSize / 2 - 2) / ab.Magnitude else 0
+				local from = a + ab * math.clamp(t - reach, 0, 1)
+				local to = a + ab * math.clamp(t + reach, 0, 1)
+				bestDist, bestSeg, bestT, bestPos, bestFrom, bestTo = d, i, t, pos, from, to
 			end
 		end
 		local list = extra[bestSeg] or {}
 		extra[bestSeg] = list
-		table.insert(list, { T = bestT, Stop = { Pos = bestPos, Plot = plot } })
+		table.insert(list, { T = bestT, Stop = { Pos = bestPos, Plot = plot, From = bestFrom, To = bestTo } })
 	end
 	local result: { Stop } = {}
 	for i, p in points do
@@ -198,7 +204,8 @@ end
 -- True if another visitor walking the same way is just ahead.
 local function queued(v: Visitor, dir: Vector3): boolean
 	for _, other in visitors do
-		if other ~= v then
+		-- Someone stopped to watch an enclosure is stepped aside, so walk on past them.
+		if other ~= v and not other.Watching then
 			local offset = other.Pos - v.Pos
 			local dist = offset.Magnitude
 			if dist < 4.5 and dist > 0.01 and offset.Unit:Dot(dir) > 0.6 and other.Heading:Dot(dir) > 0.3 then
@@ -245,25 +252,59 @@ local function faceAndWait(v: Visitor, lookAt: Vector3, seconds: number)
 	task.wait(seconds)
 end
 
--- Stops to watch a plot's animals, then pays the viewing fee for each one.
+-- A free spot to stand on the path alongside a plot: anywhere along it, a little to one side,
+-- and not right next to someone already watching.
+local function pickSpot(v: Visitor, stop: Stop): Vector3
+	local from, to = stop.From, stop.To
+	if not (from and to) or (to - from).Magnitude < 0.5 then
+		return stop.Pos
+	end
+	local along = (to - from).Unit
+	local side = Vector3.new(-along.Z, 0, along.X)
+	local best, bestGap = stop.Pos, -1
+	for _ = 1, 6 do
+		local spot = from:Lerp(to, rng:NextNumber()) + side * rng:NextNumber(-1.5, 1.5)
+		local gap = math.huge
+		for _, other in visitors do
+			if other ~= v and other.Spot then
+				gap = math.min(gap, ((other.Spot :: Vector3) - spot).Magnitude)
+			end
+		end
+		if gap > 3.5 then
+			return spot
+		elseif gap > bestGap then
+			best, bestGap = spot, gap
+		end
+	end
+	return best
+end
+
+-- Stops to watch a plot's animals (sometimes saying something about them first), then pays
+-- the viewing fee for each one.
 local function watchPlot(v: Visitor, plot: number)
 	local animals = AnimalService.GetPenAnimals(plot)
 	if #animals == 0 then
 		return
 	end
 	local centre = ZooPlots.Centres[plot]
-	faceAndWait(v, Vector3.new(centre.X, v.Pos.Y, centre.Z), Config.Visitors.LookSeconds)
+	local rare = false
+	for _, animal in animals do
+		rare = rare or animal.Rarity == "Rare" or animal.Rarity == "Epic" or animal.Rarity == "Legendary"
+	end
+	-- The reaction comes first, then the coins (Cam: not every time).
+	local look = Vector3.new(centre.X, v.Pos.Y, centre.Z)
+	faceAndWait(v, look, 0.4)
+	if rng:NextNumber() < Config.Visitors.Chatter.WatchChance then
+		say(v.Part, pickLine(if rare and rng:NextNumber() < 0.6 then VisitorLines.Rare else VisitorLines.Watch))
+		task.wait(1.2)
+	end
+	faceAndWait(v, look, Config.Visitors.LookSeconds)
 	local saved = PlotService.GetPlot(plot)
 	local pen = if saved then PenCatalog.ById[saved.Pen] else nil
 	local zone = if pen then pen.Zone else "01_Garden"
 	local fee = 0
-	local rare = false
 	for _, animal in AnimalService.GetPenAnimals(plot) do
 		fee += Economy.ViewFee(animal.Rarity, zone)
-		rare = rare or animal.Rarity == "Rare" or animal.Rarity == "Epic" or animal.Rarity == "Legendary"
-	end
-	if rng:NextNumber() < Config.Visitors.Chatter.WatchChance then
-		say(v.Part, pickLine(if rare and rng:NextNumber() < 0.6 then VisitorLines.Rare else VisitorLines.Watch))
 	end
 	local owner = PlotService.GetOwner()
 	local data = if owner then PlayerData.Get(owner) else nil
@@ -274,20 +315,39 @@ local function watchPlot(v: Visitor, plot: number)
 end
 
 local function runVisitor(v: Visitor, tour: { Stop })
-	-- In: car park to the ticket window, then pay the entrance fee.
-	for _, p in MapLayout.VisitorIn do
+	-- In: car park to the ticket window, pay the entrance fee (more for a zoo with more
+	-- animals), then through the turnstile.
+	for _, p in Landmarks.VisitorIn do
 		walkTo(v, p)
 	end
 	faceAndWait(v, Landmarks.TicketOffice, 1.2)
-	payOwner(Config.Visitors.EntryFee, v.Part, "EntryFee", true)
+	local owner = PlotService.GetOwner()
+	local data = if owner then PlayerData.Get(owner) else nil
+	local animals = 0
+	if data then
+		for _, saved in data.Plots do
+			animals += #saved.Animals
+		end
+	end
+	payOwner(Economy.EntryFee(animals), v.Part, "EntryFee", true)
+	for _, p in Landmarks.ThroughGate do
+		walkTo(v, p)
+	end
 
 	-- Round the zoo and out, stopping at each enclosure. Halfway round, if there's a snack
 	-- stall or ice cream cart free, they buy a treat.
 	local snackAt = math.max(1, math.floor(#tour / 2))
 	for i, stop in tour do
-		walkTo(v, stop.Pos)
-		if stop.Plot then
+		if stop.Plot and #AnimalService.GetPenAnimals(stop.Plot) > 0 then
+			local spot = pickSpot(v, stop)
+			v.Spot = spot
+			walkTo(v, spot)
+			v.Watching = true
 			watchPlot(v, stop.Plot)
+			v.Watching = false
+			v.Spot = nil
+		elseif not stop.Plot then
+			walkTo(v, stop.Pos)
 		end
 		if i == snackAt and rng:NextNumber() < mood.SnackShare then
 			local price = Economy.Nice(Config.Amenities.SnackInViewFees * Economy.ViewFee("Common", topZone()))
@@ -300,8 +360,8 @@ local function spawnVisitor(template: BasePart, tour: { Stop })
 	local part = template:Clone()
 	part.Anchored = true
 	part.CanCollide = false
-	local start = MapLayout.VisitorIn[1]
-	local v: Visitor = { Part = part, Pos = start, Heading = Vector3.new(0, 0, -1), Moving = false }
+	local start = Landmarks.VisitorIn[1]
+	local v: Visitor = { Part = part, Pos = start, Heading = Vector3.new(0, 0, -1), Moving = false, Watching = false }
 	setCFrame(v, 0)
 	part.Parent = folder
 	-- Some visitors say what they wish the zoo had (more of them the less it's met).
@@ -336,6 +396,57 @@ local function spawnVisitor(template: BasePart, tour: { Stop })
 		EconomyLog.SetVisitorsNow(#visitors)
 		part:Destroy()
 	end)
+end
+
+-- What visitors would like, one per line as "icon|text", most wanted first: the amenity
+-- needs they have that aren't fully met (toilets, snacks, drinks, tidiness, with how well
+-- each is met), then wishes about the animals (more of them, rarer ones, a new kind of
+-- enclosure). Cam (16 Dec): tapping the HUD's happiness pill shows this list.
+function wishList(data: PlayerData.Data): string?
+	local lines = {}
+	type Need = { Id: string, Met: number }
+	local needs: { Need } = {}
+	for id, met in mood.Met do
+		if met < 0.999 then
+			table.insert(needs, { Id = id, Met = met })
+		end
+	end
+	table.sort(needs, function(a: Need, b: Need)
+		return a.Met < b.Met
+	end)
+	for _, n in needs do
+		local info = Amenities.NeedInfo(n.Id)
+		if info then
+			table.insert(lines, ("%s|%s (%d%% happy)"):format(info.Icon, info.Wish, math.floor(n.Met * 100)))
+		end
+	end
+	local enclosures, animals, room = 0, 0, 0
+	local zones: { [string]: boolean } = {}
+	local zoneCount = 0
+	for _, saved in data.Plots do
+		enclosures += 1
+		animals += #saved.Animals
+		room += math.max(0, Config.MaxAnimalsPerPen - #saved.Animals)
+		local pen = PenCatalog.ById[saved.Pen]
+		if pen and not zones[pen.Zone] then
+			zones[pen.Zone] = true
+			zoneCount += 1
+		end
+	end
+	local rare = false
+	for _, a in data.Animals do
+		rare = rare or a.Rarity == "Rare" or a.Rarity == "Epic" or a.Rarity == "Legendary"
+	end
+	if room > 0 then
+		table.insert(lines, "🐾|More animals to see (an enclosure has room)")
+	end
+	if animals >= 3 and not rare then
+		table.insert(lines, "✨|A rare animal to spot")
+	end
+	if enclosures > 0 and room == 0 and zoneCount < 2 then
+		table.insert(lines, "🌿|A new kind of enclosure")
+	end
+	return if #lines > 0 then table.concat(lines, "\n") else nil
 end
 
 function VisitorService.Start()
@@ -373,6 +484,11 @@ function VisitorService.Start()
 			if owner and owner:GetAttribute("VisitorWish") ~= wish then
 				owner:SetAttribute("VisitorWish", wish)
 			end
+			-- Everything they'd like, for the HUD's expanding wish list.
+			local wishes = wishList(data)
+			if owner and owner:GetAttribute("VisitorWishes") ~= wishes then
+				owner:SetAttribute("VisitorWishes", wishes)
+			end
 			due = math.min(due + ZooRating.Compute(data) / 60 * TICK, 2)
 			local enclosures = 0
 			for _ in data.Plots do
@@ -382,7 +498,7 @@ function VisitorService.Start()
 				continue
 			end
 			-- Only start a new visitor when the car park entrance is clear.
-			local start = MapLayout.VisitorIn[1]
+			local start = Landmarks.VisitorIn[1]
 			local clear = true
 			for _, other in visitors do
 				if (other.Pos - start).Magnitude < 5 then

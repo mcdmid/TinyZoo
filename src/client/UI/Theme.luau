@@ -4,6 +4,7 @@
 -- buttons are big enough for a thumb, text stays readable, and key hints (E, R, Q...) only
 -- show when the player is on a keyboard.
 
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -220,6 +221,99 @@ function Theme.Button(parent: Instance, text: string, color: Color3, size: UDim2
 	Theme.Pad(button, 9, 16, 15, 16)
 	Theme.MaxText(button, 30)
 	Theme.Squish(button)
+	return button
+end
+
+-- A little gold coin, drawn (no emoji, so it looks the same on every device): a sunny disc
+-- with a white rim, an inner ring like the HUD's coin badge, and a soft shine.
+function Theme.CoinIcon(parent: Instance, size: number): Frame
+	local coin = Instance.new("Frame")
+	coin.Name = "Coin"
+	coin.Size = UDim2.fromOffset(size, size)
+	coin.BackgroundColor3 = Theme.Coin
+	coin.Parent = parent
+	Theme.Round(coin, 999)
+	Theme.Stroke(coin, math.max(1.5, size / 14), Color3.new(1, 1, 1))
+	local ring = Instance.new("Frame")
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = UDim2.fromScale(0.5, 0.5)
+	ring.Size = UDim2.fromScale(0.62, 0.62)
+	ring.BackgroundTransparency = 1
+	ring.Parent = coin
+	Theme.Round(ring, 999)
+	Theme.Stroke(ring, math.max(1, size / 16), Theme.Coin:Lerp(Theme.Shadow, 0.25))
+	local shine = Instance.new("Frame")
+	shine.Position = UDim2.fromScale(0.24, 0.2)
+	shine.Size = UDim2.fromScale(0.18, 0.18)
+	shine.BackgroundColor3 = Color3.new(1, 1, 1)
+	shine.BackgroundTransparency = 0.25
+	shine.Parent = coin
+	Theme.Round(shine, 999)
+	return coin
+end
+
+-- Puts "text" and a coin icon (centred, side by side) on a button, e.g. "Release for 15 (coin)".
+-- noCoin leaves the coin off. Call again to change the text.
+function Theme.CoinText(button: TextButton, text: string, noCoin: boolean?)
+	button.Text = ""
+	local row = button:FindFirstChild("CoinText") :: Frame?
+	if not row then
+		local r = Instance.new("Frame")
+		r.Name = "CoinText"
+		r.BackgroundTransparency = 1
+		r.Size = UDim2.fromScale(1, 1)
+		r.Parent = button
+		local layout = Instance.new("UIListLayout")
+		layout.FillDirection = Enum.FillDirection.Horizontal
+		layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		layout.VerticalAlignment = Enum.VerticalAlignment.Center
+		layout.Padding = UDim.new(0, 8)
+		layout.SortOrder = Enum.SortOrder.LayoutOrder
+		layout.Parent = r
+		local label = Instance.new("TextLabel")
+		label.Name = "Text"
+		label.BackgroundTransparency = 1
+		label.AutomaticSize = Enum.AutomaticSize.X
+		label.Size = UDim2.fromScale(0, 1)
+		label.Font = Theme.Font
+		label.TextColor3 = Theme.Text
+		label.TextSize = 26
+		label.LayoutOrder = 1
+		label.Parent = r
+		local coin = Theme.CoinIcon(r, 26)
+		coin.LayoutOrder = 2
+		row = r
+	end
+	local r = row :: Frame
+	local label = r:FindFirstChild("Text") :: TextLabel
+	label.Text = text
+	-- Shrink long text to fit the button (less the padding and the coin).
+	local width = if button.Size.X.Scale == 0 and button.Size.X.Offset > 0 then button.Size.X.Offset elseif button.AbsoluteSize.X > 0 then button.AbsoluteSize.X else 200
+	local room = width - 32 - (if noCoin then 0 else 34)
+	local size = 26
+	while size > 14 and TextService:GetTextSize(text, size, Theme.Font, Vector2.new(10000, 100)).X > room do
+		size -= 1
+	end
+	label.TextSize = size
+	local coin = r:FindFirstChild("Coin") :: Frame
+	coin.Visible = not noCoin
+end
+
+-- A round peach button with a drawn cross (Animal Crossing style), for closing panels.
+-- The cross is two rounded bars, so it doesn't depend on a font having a "✕".
+function Theme.CloseButton(parent: Instance, position: UDim2): TextButton
+	local button = Theme.Button(parent, "", Theme.Peach, UDim2.fromOffset(Theme.TouchSize, Theme.TouchSize), position)
+	button.Name = "Close"
+	for _, angle in { 45, -45 } do
+		local bar = Instance.new("Frame")
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Position = UDim2.new(0.5, 0, 0.5, -2)
+		bar.Size = UDim2.fromOffset(26, 7)
+		bar.Rotation = angle
+		bar.BackgroundColor3 = Color3.new(1, 1, 1)
+		bar.Parent = button
+		Theme.Round(bar, 999)
+	end
 	return button
 end
 

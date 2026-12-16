@@ -18,7 +18,8 @@ export type Kind = {
 	Id: string,
 	Name: string,
 	Icon: string, -- emoji for menus and visitors' thought bubbles
-	Need: string, -- the need it looks after (Config.Amenities.Needs)
+	Need: string, -- the need it looks after (Config.Amenities.Needs); "" for none
+	Max: number?, -- most a zoo can have (the Animal House: 1)
 	W: number, -- cells across (before turning)
 	D: number, -- cells deep
 	Price: number,

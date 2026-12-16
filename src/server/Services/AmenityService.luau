@@ -82,6 +82,17 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 		if not (kind and x and z and turn) then
 			return false, "Something went wrong."
 		end
+		if kind.Max then
+			local have = 0
+			for _, item in data.Amenities do
+				if item.K == kind.Id then
+					have += 1
+				end
+			end
+			if have >= kind.Max then
+				return false, ("Your zoo already has %s."):format(if kind.Max == 1 then "one" else tostring(kind.Max))
+			end
+		end
 		local ok, err = Amenities.Check(owned, data.Amenities, kind, x, z, turn)
 		if not ok then
 			return false, err
@@ -94,11 +105,15 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 		data.UsedBuild = true
 		EconomyLog.Milestone(player, "FirstAmenity_" .. kind.Id)
 		render(item, true)
+		PlayerData.Refresh(player)
 		return true, nil
 	elseif action == "Remove" then
 		local x, z = int(a, -100, 100), int(b, -100, 100)
 		for i, item in data.Amenities do
 			if item.X == x and item.Z == z then
+				if item.K == "AnimalHouse" and #data.Storage > 0 then
+					return false, "Move the animals out of the Animal House first."
+				end
 				table.remove(data.Amenities, i)
 				local kind = Amenities.ById[item.K]
 				if kind then
@@ -109,6 +124,7 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 						model:Destroy()
 					end
 				end
+				PlayerData.Refresh(player)
 				return true, nil
 			end
 		end

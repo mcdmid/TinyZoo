@@ -190,7 +190,7 @@ local GROUND = Landmarks.KeeperPosition.Y
 local WAY_IN = {
 	Landmarks.KeeperPosition,
 	Vector3.new(3.75, GROUND, 36.25),
-	Vector3.new(3.75, GROUND, 26.875),
+	Vector3.new(7.5, GROUND, 30), -- through the right-hand turnstile, beside the ticket office
 	Vector3.new(7.5, GROUND, 18.125),
 	Vector3.new(7.5, GROUND, 6.875),
 	Vector3.new(0, GROUND, -2),

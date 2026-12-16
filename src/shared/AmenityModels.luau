@@ -147,7 +147,50 @@ local function cleanerShed(): Model
 	return b.Model
 end
 
+-- A little lemonade cart: a yellow stand with a striped canopy and a big jug on top.
+local function lemonade(): Model
+	local b = start("Lemonade", 1, 1)
+	box(b, Vector3.new(3.8, 2.4, 2.4), Vector3.new(0, 1.6, 0.2), C.Yellow)
+	box(b, Vector3.new(4, 0.3, 2.6), Vector3.new(0, 2.95, 0.2), C.White)
+	box(b, Vector3.new(0.3, 3.2, 0.3), Vector3.new(-1.75, 4.6, 1.2), C.White, nil, false)
+	box(b, Vector3.new(0.3, 3.2, 0.3), Vector3.new(1.75, 4.6, 1.2), C.White, nil, false)
+	box(b, Vector3.new(4.4, 0.35, 3), Vector3.new(0, 6.3, 0.4), C.Mint, nil, false)
+	box(b, Vector3.new(4.4, 0.35, 1), Vector3.new(0, 6.65, 0.4), C.White, nil, false)
+	-- The jug and two cups on the counter.
+	box(b, Vector3.new(0.9, 1.1, 0.9), Vector3.new(-0.9, 3.65, -0.4), C.TealLight, nil, false)
+	box(b, Vector3.new(0.7, 0.2, 0.7), Vector3.new(-0.9, 4.3, -0.4), C.Yellow, nil, false)
+	box(b, Vector3.new(0.45, 0.6, 0.45), Vector3.new(0.5, 3.4, -0.5), C.Pink, nil, false)
+	box(b, Vector3.new(0.45, 0.6, 0.45), Vector3.new(1.2, 3.4, -0.5), C.Pink, nil, false)
+	-- A wheel at each end.
+	box(b, Vector3.new(0.4, 1, 1), Vector3.new(-2, 0.5, 0.2), C.Dark)
+	box(b, Vector3.new(0.4, 1, 1), Vector3.new(2, 0.5, 0.2), C.Dark)
+	return b.Model
+end
+
+-- The Animal House: a little red barn with a white-trimmed door and a hay loft.
+local function animalHouse(): Model
+	local b = start("AnimalHouse", 2, 2)
+	box(b, Vector3.new(8.4, 5.4, 7.4), Vector3.new(0, 2.7, 0.3), C.Red)
+	box(b, Vector3.new(9.2, 0.6, 8.2), Vector3.new(0, 5.7, 0.3), C.WoodDark)
+	box(b, Vector3.new(7.6, 1.4, 7.4), Vector3.new(0, 6.7, 0.3), C.Red)
+	box(b, Vector3.new(5.6, 1.2, 7.4), Vector3.new(0, 8, 0.3), C.Red)
+	box(b, Vector3.new(6.4, 0.5, 8.2), Vector3.new(0, 8.7, 0.3), C.WoodDark)
+	-- Big doors with a white X frame.
+	box(b, Vector3.new(3.6, 4, 0.3), Vector3.new(0, 2, -3.5), C.Cream)
+	box(b, Vector3.new(3.2, 3.6, 0.2), Vector3.new(0, 2, -3.62), C.WoodDark)
+	box(b, Vector3.new(0.35, 4.6, 0.15), Vector3.new(0, 2, -3.72), C.White, 38)
+	box(b, Vector3.new(0.35, 4.6, 0.15), Vector3.new(0, 2, -3.72), C.White, -38)
+	-- The loft window with hay.
+	box(b, Vector3.new(1.8, 1.4, 0.3), Vector3.new(0, 6.8, -3.5), C.Cream)
+	box(b, Vector3.new(1.4, 1, 0.2), Vector3.new(0, 6.75, -3.62), C.Tan)
+	-- A heart sign over the doors.
+	box(b, Vector3.new(1.2, 1, 0.2), Vector3.new(0, 4.7, -3.62), C.Pink, 45)
+	return b.Model
+end
+
 local BUILDERS: { [string]: () -> Model } = {
+	AnimalHouse = animalHouse,
+	Lemonade = lemonade,
 	Toilets = toilets,
 	SnackStall = snackStall,
 	IceCream = iceCream,

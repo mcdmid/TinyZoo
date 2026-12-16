@@ -15,8 +15,8 @@ local AmenityPlacer = require(script.Parent:WaitForChild("AmenityPlacer"))
 
 local ZooBuildMenu = {}
 
-local WIDTH, HEIGHT = 700, 420
-local CARD_W, CARD_H = 150, 200
+local WIDTH, HEIGHT = 700, 430
+local CARD_W, CARD_H = 140, 200
 
 -- decorate: opens the nearest enclosure's decor pieces (nil when there's no enclosure yet).
 function ZooBuildMenu.Open(decorate: (() -> ())?)
@@ -29,15 +29,24 @@ function ZooBuildMenu.Open(decorate: (() -> ())?)
 	local sub = Theme.Body(panel, intro, 17, UDim2.new(1, -60, 0, 24), UDim2.fromOffset(30, 30))
 	sub.TextXAlignment = Enum.TextXAlignment.Left
 
-	local row = Instance.new("Frame")
+	-- Cards in a row that scrolls sideways when there are more than fit.
+	local row = Instance.new("ScrollingFrame")
 	row.BackgroundTransparency = 1
-	row.Position = UDim2.fromOffset(20, 66)
-	row.Size = UDim2.new(1, -40, 0, CARD_H)
+	row.BorderSizePixel = 0
+	row.Position = UDim2.fromOffset(20, 62)
+	row.Size = UDim2.new(1, -40, 0, CARD_H + 22)
+	row.ScrollingDirection = Enum.ScrollingDirection.X
+	row.AutomaticCanvasSize = Enum.AutomaticSize.X
+	row.CanvasSize = UDim2.new()
+	row.ScrollBarThickness = 10
+	row.ScrollBarImageColor3 = Theme.TextSoft
+	row.HorizontalScrollBarInset = Enum.ScrollBarInset.Always
 	row.Parent = panel
+	Theme.Pad(row, 4, 4, 4, 4)
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.Padding = UDim.new(0, 12)
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	layout.Padding = UDim.new(0, 10)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = row
 
@@ -54,6 +63,9 @@ function ZooBuildMenu.Open(decorate: (() -> ())?)
 		blurb.TextWrapped = true
 		local affordable = type(coins) ~= "number" or coins >= kind.Price
 		local price = Theme.Chip(card, ("%s coins"):format(Economy.Format(kind.Price)), if affordable then Theme.Sun else Theme.PanelDeep, 16)
+		if kind.Id == "AnimalHouse" and player:GetAttribute("HasAnimalHouse") == true then
+			price.Text = "Built"
+		end
 		price.AnchorPoint = Vector2.new(0.5, 1)
 		price.Position = UDim2.new(0.5, 0, 1, -12)
 		card.Activated:Connect(function()

@@ -6,6 +6,8 @@
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Sounds = require(script.Parent:WaitForChild("Sounds"))
+
 local PopEffects = {}
 
 local DURATION = 0.85
@@ -86,9 +88,14 @@ local function pop(part: BasePart)
 	end)
 end
 
-local function watch(folder: Instance)
+-- withSound: a soft pop sound too (animals moving into an enclosure, Cam 16 Dec).
+local function watch(folder: Instance, withSound: boolean?)
 	folder.DescendantAdded:Connect(function(inst)
 		if inst:IsA("BasePart") then
+			local popAt = inst:GetAttribute("PopAt")
+			if withSound and type(popAt) == "number" and Workspace:GetServerTimeNow() - popAt < TOO_OLD then
+				Sounds.Pop()
+			end
 			pop(inst)
 		elseif inst:IsA("Model") then
 			local popAt = inst:GetAttribute("PopAt")
@@ -104,7 +111,7 @@ function PopEffects.Start()
 		watch(Workspace:WaitForChild("ZooPlots"))
 	end)
 	task.spawn(function()
-		watch(Workspace:WaitForChild("ZooAnimals"))
+		watch(Workspace:WaitForChild("ZooAnimals"), true)
 	end)
 end
 

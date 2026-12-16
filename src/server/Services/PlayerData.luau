@@ -23,7 +23,8 @@ export type Plot = {
 	Pen: string, -- PenCatalog id
 	Animals: { string }, -- animal ids living in it, max Config.MaxAnimalsPerPen
 	Decor: { { P: string, X: number, Z: number, L: number, T: number } }?, -- placed decor (see DecorKit)
-	Waiting: string?, -- a full enclosure's newly won animal, waiting to be sold or swapped in
+	Waiting: string?, -- a full enclosure's newly won animal, waiting to be released or swapped in
+	AutoSell: { string }?, -- rarities released straight away when won for this enclosure while it's full
 }
 
 export type Data = {
@@ -35,7 +36,8 @@ export type Data = {
 	TicketOffice: boolean, -- bought the ticket office, so visitors come
 	Luck: { [string]: number }, -- gacha luck level per zone, e.g. Luck["01_Garden"] = 2
 	Areas: { string }, -- land areas bought (ZooAreas ids); the starter area is always owned
-	AutoSell: { string }, -- rarities sold straight away when they're won for a full enclosure
+	AutoSell: { string }, -- old, unused: auto-release is per enclosure now (Plot.AutoSell)
+	Storage: { Animal }, -- animals resting in the Animal House (from removed enclosures), max Config.Storage.Max
 	UsedBuild: boolean, -- has opened build mode (or placed decor) at least once
 	Amenities: { { K: string, X: number, Z: number, T: number } }, -- toilets, snack stalls... (see Amenities)
 	BoostDay: string, -- UTC date ("2026-12-15") the daily boost was last used
@@ -60,6 +62,7 @@ local function defaultData(): Data
 		Luck = {},
 		Areas = { "Starter" },
 		AutoSell = {},
+		Storage = {},
 		UsedBuild = false,
 		Amenities = {},
 		BoostDay = "",
@@ -107,7 +110,24 @@ local function mirror(player: Player)
 	player:SetAttribute("TutorialDone", PlayerData.TutorialDone(data))
 	player:SetAttribute("NextZone", PenCatalog.NextZone(data.Plots))
 	player:SetAttribute("Areas", table.concat(data.Areas, ","))
-	player:SetAttribute("AutoSell", table.concat(data.AutoSell, ","))
+	local stored = {}
+	for _, a in data.Storage do
+		table.insert(stored, a.Id)
+	end
+	player:SetAttribute("Storage", table.concat(stored, ","))
+	local hasHouse = false
+	for _, item in data.Amenities do
+		hasHouse = hasHouse or item.K == "AnimalHouse"
+	end
+	player:SetAttribute("HasAnimalHouse", hasHouse)
+	-- Auto-release choices, one attribute per enclosure: "AutoSell_<plot>" = "Common,Uncommon".
+	for i = 1, 64 do
+		local saved = data.Plots[tostring(i)]
+		local value = if saved and saved.AutoSell and #saved.AutoSell > 0 then table.concat(saved.AutoSell, ",") else nil
+		if player:GetAttribute("AutoSell_" .. i) ~= value then
+			player:SetAttribute("AutoSell_" .. i, value)
+		end
+	end
 	player:SetAttribute("BoostDay", data.BoostDay)
 	player:SetAttribute("MusicOn", data.Settings.Music ~= false)
 	player:SetAttribute("BoostPlot", if data.Boost then data.Boost.Plot else nil)

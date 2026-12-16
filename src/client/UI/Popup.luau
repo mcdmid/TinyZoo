@@ -84,10 +84,8 @@ function Popup.Open(name: string, width: number, height: number, options: Option
 	end
 	local wantsClose = if opts.CloseButton == nil then opts.Title ~= nil else opts.CloseButton
 	if wantsClose then
-		local close = Theme.Button(panel, "✕", Theme.Peach, UDim2.fromOffset(Theme.TouchSize, Theme.TouchSize), UDim2.new(1, -Theme.TouchSize + 14, 0, -14))
-		close.Name = "Close"
+		local close = Theme.CloseButton(panel, UDim2.new(1, -Theme.TouchSize + 14, 0, -14))
 		close.ZIndex = 5
-		Theme.Pad(close, 8, 8, 12, 8)
 		close.Activated:Connect(function()
 			popup:Close()
 		end)

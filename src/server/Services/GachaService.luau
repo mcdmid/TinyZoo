@@ -139,7 +139,7 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 	local won: { [string]: any } = { Id = animal.Id, Name = animal.Name, Rarity = animal.Rarity }
 	if full then
 		local value = Economy.SellValue(animal.Rarity, pen.Zone)
-		if data and table.find(data.AutoSell, animal.Rarity) then
+		if saved.AutoSell and table.find(saved.AutoSell, animal.Rarity) then
 			PlayerData.AddCoins(player, value, "SellAnimal")
 			EconomyLog.Count(player, "AutoSold_" .. animal.Rarity)
 			won.Sold = value
@@ -170,21 +170,24 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 end
 
 -- What to do with a full enclosure's new animal: ("Sell") or ("Keep", idToSetFree).
--- Also ("AutoSell", rarity, on) to tick or untick a rarity for auto-selling.
+-- Also ("AutoSell", rarity, on) to tick or untick a rarity for auto-releasing in this enclosure.
 local function onChoose(player: Player, plot: unknown, action: unknown, arg: unknown, on: unknown): (boolean, any)
 	if player ~= PlotService.GetOwner() then
 		return false, "Only the zoo's owner can do that."
 	end
 	local data = PlayerData.Get(player)
 	if action == "AutoSell" then
-		if not data or type(arg) ~= "string" or not table.find(Config.Gacha.AutoSellChoices, arg) then
+		local saved = if type(plot) == "number" then PlotService.GetPlot(plot) else nil
+		if not data or not saved or type(arg) ~= "string" or not table.find(Config.Gacha.AutoSellChoices, arg) then
 			return false, "Something went wrong."
 		end
-		local at = table.find(data.AutoSell, arg)
+		local list = saved.AutoSell or {}
+		saved.AutoSell = list
+		local at = table.find(list, arg)
 		if on == true and not at then
-			table.insert(data.AutoSell, arg)
+			table.insert(list, arg)
 		elseif on ~= true and at then
-			table.remove(data.AutoSell, at)
+			table.remove(list, at)
 		end
 		PlayerData.Refresh(player)
 		return true, nil

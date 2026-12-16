@@ -162,13 +162,93 @@ function Hud.Start()
 		end
 		happyLabel.Text = ("Happy %d%%"):format(value)
 		local wish = player:GetAttribute("VisitorWish")
-		wishLabel.Text = if type(wish) == "string" then wish else "Visitors are loving it!"
+		local all = player:GetAttribute("VisitorWishes")
+		local first = if type(all) == "string" then string.split(all, "\n")[1] else nil
+		local firstText = if first then (string.split(first, "|")[2] or first) else nil
+		wishLabel.Text = if type(wish) == "string" then wish .. "  ▾" elseif firstText then firstText .. "  ▾" else "Visitors are loving it!"
 		happyBadge.BackgroundColor3 = if value >= 80 then Theme.Leaf elseif value >= 50 then Theme.Sun else Theme.Peach
 		if lastHappy and value > lastHappy then
 			bump(happyBadge)
 		end
 		lastHappy = value
 	end
+	-- Tap the pill to see everything visitors would like (Cam, 16 Dec): a cream card that
+	-- drops down under it, one row per wish with its icon. Tap again (or the card) to close.
+	local wishCard = Instance.new("TextButton")
+	wishCard.Name = "Wishes"
+	wishCard.Text = ""
+	wishCard.AutoButtonColor = false
+	wishCard.Position = UDim2.fromOffset(12, 182)
+	wishCard.Size = UDim2.fromOffset(330, 0)
+	wishCard.AutomaticSize = Enum.AutomaticSize.Y
+	wishCard.BackgroundColor3 = Theme.Panel
+	wishCard.Visible = false
+	wishCard.Parent = corner
+	Theme.Round(wishCard, 18)
+	Theme.Stroke(wishCard, 3)
+	Theme.Pad(wishCard, 10, 14, 12, 14)
+	local wishLayout = Instance.new("UIListLayout")
+	wishLayout.Padding = UDim.new(0, 6)
+	wishLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	wishLayout.Parent = wishCard
+	local function fillWishes()
+		for _, child in wishCard:GetChildren() do
+			if child:IsA("GuiObject") then
+				child:Destroy()
+			end
+		end
+		local heading = Theme.Label(wishCard, "Visitors would love...", UDim2.new(1, 0, 0, 26), UDim2.new())
+		heading.TextXAlignment = Enum.TextXAlignment.Left
+		heading.LayoutOrder = 0
+		Theme.MaxText(heading, 22)
+		local all = player:GetAttribute("VisitorWishes")
+		local list = if type(all) == "string" and all ~= "" then string.split(all, "\n") else {}
+		if #list == 0 then
+			table.insert(list, "💚|Nothing! They're loving your zoo.")
+		end
+		for i, line in list do
+			local parts = string.split(line, "|")
+			local row = Instance.new("Frame")
+			row.BackgroundColor3 = Theme.PanelDeep
+			row.Size = UDim2.new(1, 0, 0, 0)
+			row.AutomaticSize = Enum.AutomaticSize.Y
+			row.LayoutOrder = i
+			row.Parent = wishCard
+			Theme.Round(row, 12)
+			Theme.Pad(row, 6, 10, 6, 10)
+			local icon = Theme.Label(row, parts[1] or "", UDim2.fromOffset(28, 28), UDim2.new())
+			icon.TextScaled = true
+			local text = Theme.Body(row, parts[2] or line, 15, UDim2.new(1, -36, 0, 0), UDim2.fromOffset(36, 0))
+			text.AutomaticSize = Enum.AutomaticSize.Y
+			text.TextWrapped = true
+			text.TextXAlignment = Enum.TextXAlignment.Left
+			text.Size = UDim2.new(1, -36, 0, 28)
+		end
+	end
+	local happyTap = Instance.new("TextButton")
+	happyTap.Name = "Tap"
+	happyTap.Text = ""
+	happyTap.BackgroundTransparency = 1
+	happyTap.Size = UDim2.new(1, 30, 1, 0)
+	happyTap.Position = UDim2.fromOffset(-30, 0)
+	happyTap.ZIndex = 3
+	happyTap.Parent = happy
+	local function toggleWishes()
+		wishCard.Visible = not wishCard.Visible
+		if wishCard.Visible then
+			fillWishes()
+			bump(wishCard)
+		end
+	end
+	happyTap.Activated:Connect(toggleWishes)
+	wishCard.Activated:Connect(toggleWishes)
+	player:GetAttributeChangedSignal("VisitorWishes"):Connect(function()
+		updateHappy()
+		if wishCard.Visible then
+			fillWishes()
+		end
+	end)
+
 	player:GetAttributeChangedSignal("Happiness"):Connect(updateHappy)
 	player:GetAttributeChangedSignal("VisitorWish"):Connect(updateHappy)
 	player:GetAttributeChangedSignal("GatesOpen"):Connect(updateHappy)

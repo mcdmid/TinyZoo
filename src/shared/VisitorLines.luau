@@ -37,6 +37,10 @@ VisitorLines.Needs = {
 		En = { "I'm getting hungry...", "Is there a snack stall?", "Ice cream, please!" },
 		Tl = { "Gutom na ako...", "Merienda muna!" }, -- I'm hungry... / snack time first!
 	},
+	Drink = {
+		En = { "I'm so thirsty!", "Is there anything to drink?", "Lemonade would be lovely..." },
+		Tl = { "Nauuhaw ako...", "May inumin ba?" }, -- I'm thirsty... / is there a drink?
+	},
 	Clean = {
 		En = { "The paths are a bit messy.", "Who dropped that?" },
 		Tl = { "Ang kalat..." }, -- so messy...

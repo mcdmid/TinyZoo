@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MapLayout = require(Shared:WaitForChild("MapLayout"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
+local Landmarks = require(Shared:WaitForChild("Landmarks"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 
 local MapBuilder = {}
@@ -37,6 +38,32 @@ local function makeFloor(parent: Instance)
 	floor.Size = Vector3.new(size.X, 1, size.Z)
 	floor.CFrame = MAP_ORIGIN * CFrame.new(0, MapLayout.GroundHeight - 0.5, 0)
 	floor.Parent = parent
+end
+
+-- Invisible walls round the car park, so players can't wander off past it into the fields
+-- (Cam, 16 Dec). The zoo side is the hedge; these close the far end and the two sides.
+local function makeCarParkWalls(parent: Instance)
+	local half = MapLayout.Size / 2
+	local front, back = 25, half.Z -- from inside the hedge row to the far edge of the car park
+	local height = 60
+	local walls = {
+		{ Size = Vector3.new(MapLayout.Size.X + 10, height, 2), At = Vector3.new(0, 0, back + 1) },
+		-- 4 thick, so they also close the small gap to the field hedge (which starts at x 42.5)
+		{ Size = Vector3.new(4, height, back - front), At = Vector3.new(-half.X - 2, 0, (back + front) / 2) },
+		{ Size = Vector3.new(4, height, back - front), At = Vector3.new(half.X + 2, 0, (back + front) / 2) },
+	}
+	for i, w in walls do
+		local wall = Instance.new("Part")
+		wall.Name = "CarParkWall" .. i
+		wall.Anchored = true
+		wall.Transparency = 1
+		wall.CanQuery = false
+		wall.CanTouch = false
+		wall.CastShadow = false
+		wall.Size = w.Size
+		wall.CFrame = MAP_ORIGIN * CFrame.new(w.At + Vector3.new(0, MapLayout.GroundHeight + height / 2 - 1, 0))
+		wall.Parent = parent
+	end
 end
 
 local function makeSpawn(parent: Instance)
@@ -71,6 +98,7 @@ function MapBuilder.Start()
 	end
 
 	local built, skipped = 0, 0
+	local turnstiles = 0
 	for _, item in MapLayout.Items do
 		local name, position, turn = item.Name, item.Position, item.Turn
 		local plot = ZooPlots.At(position)
@@ -85,10 +113,16 @@ function MapBuilder.Start()
 				position = Vector3.new(position.X, ZooPlots.GroundHeight - 0.625, position.Z)
 			end
 		end
-		if name == "TicketBooth" then
-			-- Built by TicketOfficeService once the player buys it.
+		if name == "TicketBooth" or name == "MapBoard" then
+			-- The booth is built by TicketOfficeService once the player buys it. The map board
+			-- (the signpost facing the hedge) is gone at Cam's request (16 Dec).
 			skipped += 1
 			continue
+		end
+		if name == "Turnstile" then
+			-- Moved into the gateway beside the ticket office (Landmarks.Turnstiles).
+			turnstiles += 1
+			position = Landmarks.Turnstiles[turnstiles] or position
 		end
 		local source = AssetLibrary.Get(name)
 		if source then
@@ -111,6 +145,7 @@ function MapBuilder.Start()
 
 	makeFloor(map)
 	makeSpawn(map)
+	makeCarParkWalls(map)
 	map.Parent = Workspace
 	mapModel = map
 	print(("[MapBuilder] Built %d of %d map pieces."):format(built, #MapLayout.Items - skipped))

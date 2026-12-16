@@ -34,9 +34,12 @@ Config.ModelFacingYaw = math.pi
 -- Tuned with the simulator (15 Dec 2026): Garden full in ~5 min, Farm at ~20 min, Pond at
 -- ~40 min, all 20 zones after ~44 hours of play.
 Config.ZonePrices = {
-	Enclosure = { First = 10, Second = 2_500, Growth = 1.75 },
-	Spin = { First = 60, Second = 400, Growth = 1.6 },
-	ViewFeeGrowth = 1.4,
+	-- Cam (16 Dec): Farm enclosure 300, Farm spins 150. Building a Farm opens zones 1-10,
+	-- each pricier than the last, so the 10th (about 51,000) is something to save for.
+	Enclosure = { First = 10, Second = 300, Growth = 1.9 },
+	Spin = { First = 60, Second = 150, Growth = 1.6 },
+	-- Visitors pay more to watch animals in pricier enclosures (zone by zone), on top of rarity.
+	ViewFeeGrowth = 1.5,
 	-- Gacha luck level n costs this many spins of that zone.
 	LuckInSpins = { 2, 5, 10, 20, 40 },
 }
@@ -46,9 +49,10 @@ Config.ZonePrices = {
 Config.Gacha = {
 	RarityWeights = { Common = 50, Uncommon = 30, Rare = 14, Epic = 5, Legendary = 1 } :: { [string]: number },
 	SpinSeconds = 4.5, -- how long the slot machine reel spins before it lands
-	-- A full enclosure can still spin. The new animal is then sold, or kept by setting one
-	-- of the four free. Selling pays this many of that zone's spins, by rarity.
-	SellInSpins = { Common = 0.25, Uncommon = 0.5, Rare = 1.5, Epic = 4, Legendary = 10 } :: { [string]: number },
+	-- A full enclosure can still spin. The new animal is then released for a few coins, or
+	-- kept by setting one of the four free. Cam (16 Dec): the same small amount for every
+	-- animal of a rarity, whatever the zone, so it's never a way of making money.
+	ReleaseValue = { Common = 15, Uncommon = 25, Rare = 50, Epic = 100, Legendary = 200 } :: { [string]: number },
 	AutoSellChoices = { "Common", "Uncommon", "Rare" }, -- rarities the player can tick to always sell
 }
 
@@ -74,21 +78,22 @@ Config.Rating = {
 }
 
 Config.Visitors = {
-	-- Most visitors walking round at once: Base + PerEnclosure for each enclosure + PerArea for
-	-- each bought land area, up to Max (Cam: the cap grows with enclosures and land).
-	Cap = { Base = 8, PerEnclosure = 3, PerArea = 4, Max = 60 },
+	-- Most visitors walking round at once: Base + PerArea for each bought land area, up to Max
+	-- (Cam, 16 Dec: about 15 until you expand; fewer visitors who each pay more).
+	Cap = { Base = 15, PerEnclosure = 0, PerArea = 6, Max = 60 },
 	-- Each visitor walks the starter area plus up to this many other bought areas (at random),
 	-- so a big zoo doesn't make every walk round take ages.
 	ExtraAreasPerVisit = 2,
 	WalkSpeed = 6,
 	HopHeight = 0.3,
-	EntryFee = 5, -- paid at the ticket office
+	EntryFee = 5, -- paid at the ticket office...
+	EntryFeePerAnimal = 0.5, -- ...plus this for every animal in the zoo (rounded down)
 	LookSeconds = 3, -- time spent watching each enclosure's animals
 	-- Paid for every animal a visitor watches, by its rarity.
 	ViewFeeByRarity = { Common = 2, Uncommon = 3, Rare = 5, Epic = 8, Legendary = 15 } :: { [string]: number },
 	-- Speech bubbles (lines in src/shared/VisitorLines.luau). Kept few for phones.
 	Chatter = {
-		WatchChance = 0.3, -- chance a visitor says something at an enclosure
+		WatchChance = 0.25, -- chance a visitor says something at an enclosure (before paying)
 		NeedChance = 0.6, -- times how unmet a need is: chance they mention it on the way in
 		TagalogShare = 0.35, -- share of lines in Tagalog
 		MaxBubbles = 5, -- most bubbles showing at once
@@ -145,14 +150,19 @@ Config.EconomyLog = {
 -- from PayAtZero to PayAtFull. Food amenities also sell snacks on the way out.
 Config.Amenities = {
 	Needs = {
-		{ Id = "Toilet", Name = "Toilets", Icon = "🚻", StartAt = 8, Wish = "Visitors would love some toilets" },
-		{ Id = "Food", Name = "Snacks", Icon = "🍦", StartAt = 12, Wish = "Visitors are getting peckish" },
-		{ Id = "Clean", Name = "Tidiness", Icon = "🧹", StartAt = 18, Wish = "The paths could do with a tidy" },
+		-- (Lower start points since Cam's 16 Dec visitor cap of ~15 before expanding.)
+		{ Id = "Toilet", Name = "Toilets", Icon = "🚻", StartAt = 5, Wish = "Visitors would love some toilets" },
+		{ Id = "Food", Name = "Snacks", Icon = "🥨", StartAt = 8, Wish = "Visitors are getting peckish" },
+		{ Id = "Drink", Name = "Drinks", Icon = "🥤", StartAt = 10, Wish = "Visitors are thirsty" },
+		{ Id = "Clean", Name = "Tidiness", Icon = "🧹", StartAt = 12, Wish = "The paths could do with a tidy" },
 	},
 	Kinds = {
 		{ Id = "Toilets", Name = "Toilets", Icon = "🚻", Need = "Toilet", W = 2, D = 2, Price = 150, Serves = 12, Blurb = "Looks after 12 visitors" },
 		{ Id = "SnackStall", Name = "Snack stall", Icon = "🥨", Need = "Food", W = 2, D = 2, Price = 250, Serves = 12, Blurb = "Feeds 12 visitors and sells snacks" },
 		{ Id = "IceCream", Name = "Ice cream cart", Icon = "🍦", Need = "Food", W = 1, D = 1, Price = 120, Serves = 5, Blurb = "Feeds 5 visitors and sells ice creams" },
+		{ Id = "Lemonade", Name = "Lemonade cart", Icon = "🥤", Need = "Drink", W = 1, D = 1, Price = 140, Serves = 8, Blurb = "Cold drinks for 8 visitors" },
+		-- Not for visitors: where animals rest when you take an enclosure down (Config.Storage).
+		{ Id = "AnimalHouse", Name = "Animal House", Icon = "🏠", Need = "", W = 2, D = 2, Price = 400, Serves = 0, Max = 1, Blurb = "Keeps up to 10 animals from enclosures you take down" },
 		{ Id = "CleanerShed", Name = "Cleaner's shed", Icon = "🧹", Need = "Clean", W = 1, D = 1, Price = 150, Serves = 15, Blurb = "A cleaner keeps the paths tidy for 15 visitors" },
 	},
 	PayAtZero = 0.75, -- visitors pay 75% when none of their needs are met...
@@ -165,6 +175,12 @@ Config.Amenities = {
 
 -- Daily boost (Enclosure upgrades menu > Boost): once a day (UTC), the player picks one
 -- enclosure and its viewing fees are multiplied for a while.
+-- The Animal House (an amenity, one per zoo): taking an enclosure down moves its animals
+-- here instead of releasing them, up to Max. Put them back from the enclosure's gacha box.
+Config.Storage = {
+	Max = 10,
+}
+
 Config.Boost = {
 	Multiplier = 2,
 	Minutes = 10,
@@ -219,7 +235,7 @@ Config.Music = {
 -- Day and night (client/World/DayNight.luau). Daytime (6:00-18:00) lasts DayMinutes of real
 -- time and dusk-night-dawn NightMinutes. Everyone in a server sees the same time.
 Config.DayNight = {
-	Enabled = true,
+	Enabled = false, -- Cam (16 Dec): the zoo is always daytime. The clock still runs for the music.
 	DayMinutes = 14,
 	NightMinutes = 6,
 	FixedHour = 14, -- used when Enabled is false

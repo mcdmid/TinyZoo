@@ -1,6 +1,8 @@
 --!strict
--- The Enclosure upgrades menu (the "Upgrades" prompt at a built enclosure). Three tabs, so it
--- fits a phone screen: "Decorate" lists every decor piece this zone's enclosure can buy
+-- The enclosure decorating menu, opened from the Build menu. Cam (16 Dec): only the Decorate
+-- page shows now; gacha luck moved into the gacha box (LuckMenu) and the boost tab is hidden
+-- (boosts are for visiting other zoos). The tab bar and the other pages are kept, hidden,
+-- for later. Originally three tabs: "Decorate" lists every decor piece this zone's enclosure can buy
 -- (picking one closes the menu and starts placing it with DecorPlacer), "Gacha luck"
 -- shows this zone's odds at the current level with a button to raise it, and "Boost" spends
 -- the free daily boost on this enclosure (Config.Boost).
@@ -25,12 +27,12 @@ local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Upgrades"
 local UpgradesMenu = {}
 
 local WIDTH, HEIGHT = 720, 440
-local TOP = 92 -- below the tabs
+
+local PAGE_TOP = 44 -- the tab bar is hidden: only Decorate shows
 local CARD_W, CARD_H, GAP = 148, 184, 12
 
 local KIND_LABEL = { Pool = "Water floor", Den = "Sleeping nook", Climb = "Climb block", Prop = "Prop", Decor = "Little decor" }
 
-local lastTab = "Decorate" -- reopening the menu goes back to the same tab
 
 local function luckLevel(player: Player, zone: string): number
 	local v = player:GetAttribute(Luck.Attribute(zone))
@@ -44,9 +46,7 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 	if not pen then
 		return
 	end
-	if buildMode then
-		lastTab = "Decorate"
-	end
+	local _ = buildMode
 	local popup = Popup.Open("UpgradesMenu", WIDTH, HEIGHT, { Title = pen.Name, TitleColor = Theme.Sky })
 	local panel = popup.Panel
 
@@ -64,11 +64,11 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 	tabLayout.Padding = UDim.new(0, 4)
 	tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	tabLayout.Parent = tabBar
+	tabBar.Visible = false
 
 	local pages: { [string]: Frame } = {}
 	local tabs: { [string]: TextButton } = {}
 	local function selectTab(name: string)
-		lastTab = name
 		for tabName, page in pages do
 			local on = tabName == name
 			page.Visible = on
@@ -97,8 +97,8 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 		local page = Instance.new("Frame")
 		page.Name = name
 		page.BackgroundTransparency = 1
-		page.Position = UDim2.fromOffset(0, TOP)
-		page.Size = UDim2.new(1, 0, 1, -TOP)
+		page.Position = UDim2.fromOffset(0, PAGE_TOP)
+		page.Size = UDim2.new(1, 0, 1, -PAGE_TOP)
 		page.Parent = panel
 		pages[name] = page
 	end
@@ -167,8 +167,18 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 			DecorPlacer.Start(plot, pen, nil, reopen)
 		end)
 	end)
-	local refund = Theme.Body(decorate, if Config.Decor.RefundShare >= 1 then "You get your coins back when you pick a piece up." else ("You get %d%% back when you pick a piece up."):format(math.floor(Config.Decor.RefundShare * 100)), 15, UDim2.new(1, -320, 0, 44), UDim2.new(0, 296, 1, -68))
+	local refund = Theme.Body(decorate, "Coins back when you pick a piece up.", 15, UDim2.fromOffset(150, 44), UDim2.new(0, 292, 1, -68))
 	refund.TextXAlignment = Enum.TextXAlignment.Left
+	refund.TextWrapped = true
+
+	-- Take the whole enclosure down (Cam, 16 Dec), after a check.
+	local removeButton = Theme.Button(decorate, "Remove enclosure", Theme.Peach, UDim2.fromOffset(240, 60), UDim2.new(1, -270, 1, -76))
+	removeButton.Activated:Connect(function()
+		popup:Close()
+		task.delay(0.15, function()
+			UpgradesMenu.ConfirmRemove(plot, pen)
+		end)
+	end)
 
 	-- Gacha luck -------------------------------------------------------------
 	local luck = pages["Gacha luck"]
@@ -311,7 +321,51 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 		refreshBoost()
 	end)
 
-	selectTab(lastTab)
+	selectTab("Decorate")
+end
+
+-- "Are you sure?" for taking an enclosure down: says what happens to its animals.
+function UpgradesMenu.ConfirmRemove(plot: number, pen: PenCatalog.Pen)
+	local player = Players.LocalPlayer
+	local hasHouse = player:GetAttribute("HasAnimalHouse") == true
+	local stored = tostring(player:GetAttribute("Storage") or "")
+	local used = if stored == "" then 0 else #string.split(stored, ",")
+	local room = Config.Storage.Max - used
+	local popup = Popup.Open("RemoveEnclosure", 560, 300, { Title = "Remove " .. pen.Name .. "?", TitleColor = Theme.Peach })
+	local panel = popup.Panel
+	local text = if hasHouse
+		then ("Its animals move to your Animal House (room for %d more). Any that don't fit are released into the wild. Decor is refunded."):format(room)
+		else "Its animals will be released into the wild. Build an Animal House first (Build menu) to keep them. Decor is refunded."
+	local body = Theme.Body(panel, text, 18, UDim2.new(1, -60, 0, 120), UDim2.fromOffset(30, 40))
+	body.TextWrapped = true
+	body.TextXAlignment = Enum.TextXAlignment.Left
+	body.TextYAlignment = Enum.TextYAlignment.Top
+	local yes = Theme.Button(panel, "Remove it", Theme.Peach, UDim2.fromOffset(230, 64), UDim2.new(0, 30, 1, -88))
+	local no = Theme.Button(panel, "Keep it", Theme.ButtonGreen, UDim2.fromOffset(230, 64), UDim2.new(1, -260, 1, -88))
+	no.Activated:Connect(function()
+		popup:Close()
+	end)
+	local busy = false
+	yes.Activated:Connect(function()
+		if busy then
+			return
+		end
+		busy = true
+		local ok, result = remote:InvokeServer("RemoveEnclosure", plot)
+		popup:Close()
+		if ok and type(result) == "table" then
+			local parts = { "Enclosure removed." }
+			if (result.Stored or 0) > 0 then
+				table.insert(parts, ("%d moved to the Animal House."):format(result.Stored))
+			end
+			if (result.Released or 0) > 0 then
+				table.insert(parts, ("%d released into the wild."):format(result.Released))
+			end
+			Popup.Toast(table.concat(parts, " "))
+		else
+			Popup.Toast(if type(result) == "string" then result else "Couldn't remove it.")
+		end
+	end)
 end
 
 return UpgradesMenu

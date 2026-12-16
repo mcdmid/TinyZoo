@@ -3,8 +3,8 @@
 -- Each plot has a little wooden sign on its path side, and its prompts are on that sign.
 -- Empty plots show a "+" marker and a prompt to build; the player
 -- picks one of PenCatalog.Choices(), pays for it, and it pops in. A built plot with room
--- offers the animal gacha (GachaService), and every built plot offers the Enclosure upgrades
--- menu (UpgradeService): gacha luck, and decor pieces the player places themselves.
+-- offers the animal gacha (GachaService, which also has gacha luck). Decor pieces are placed
+-- from the Build menu (UpgradeService).
 --
 -- For now the server's zoo belongs to one player (the first to join): the plots are built
 -- from their save, and only they can build or spin. Others can walk round and watch.
@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
+local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local DecorKit = require(Shared:WaitForChild("DecorKit"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
@@ -41,7 +42,6 @@ local root: Folder
 local owner: Player? = nil
 local plotModels: { [number]: Model } = {}
 local prompts: { [number]: ProximityPrompt } = {}
-local upgradePrompts: { [number]: ProximityPrompt } = {}
 local baseBoxes: { [number]: { AnimalService.Box } } = {} -- solid parts of the enclosure itself
 local floorTiles: { [number]: { [number]: BasePart } } = {} -- per plot, per cell (x * 5 + z), for pools
 local busy: { [Player]: boolean } = {}
@@ -100,11 +100,6 @@ function PlotService.UpdatePrompt(plot: number)
 	local count = AnimalService.Count(plot)
 	if sign then
 		WoodSign.SetText(sign, if pen then pen.ZoneName else "Enclosure", ("%d of %d animals"):format(count, Config.MaxAnimalsPerPen))
-	end
-	local upgrades = upgradePrompts[plot]
-	if upgrades then
-		upgrades.ObjectText = if pen then pen.Name else "Enclosure"
-		upgrades.Enabled = true
 	end
 	prompt.ObjectText = ("%s (%d/%d)"):format(if pen then pen.Name else "Enclosure", count, Config.MaxAnimalsPerPen)
 	prompt.ActionText = "Add an animal"
@@ -319,7 +314,6 @@ local function renderPlot(plot: number, pop: boolean)
 	end
 	plotModels[plot] = nil
 	prompts[plot] = nil
-	upgradePrompts[plot] = nil
 	signs[plot] = nil
 	AnimalService.ClearPen(plot)
 	floorTiles[plot] = {}
@@ -335,7 +329,7 @@ local function renderPlot(plot: number, pop: boolean)
 	model.WorldPivot = CFrame.new(centre)
 
 	-- The plot's sign, on the path a block in from the corner, facing the path. Its prompts
-	-- are on the board: walk up to the sign to add an animal or open the upgrades.
+	-- is on the board: walk up to the sign to add an animal.
 	local turn = ZooPlots.Turns[plot]
 	local out = ZooAreas.PathDirection(turn)
 	local along = ZooAreas.PathDirection(turn + 1)
@@ -356,29 +350,8 @@ local function renderPlot(plot: number, pop: boolean)
 		PlotService.OnPrompt(player, plot)
 	end)
 
-	-- A second prompt on built enclosures: the Enclosure upgrades menu.
-	local upgrades = Instance.new("ProximityPrompt")
-	upgrades.Name = "UpgradesPrompt"
-	upgrades.ActionText = "Upgrades"
-	upgrades.KeyboardKeyCode = Enum.KeyCode.F
-	upgrades.GamepadKeyCode = Enum.KeyCode.ButtonY
-	upgrades.MaxActivationDistance = 12
-	upgrades.RequiresLineOfSight = false
-	upgrades.HoldDuration = 0
-	upgrades.Enabled = false
-	upgrades.UIOffset = Vector2.new(0, 90)
-	upgrades.Parent = anchor
-	upgradePrompts[plot] = upgrades
-	upgrades.Triggered:Connect(function(player)
-		if player ~= owner then
-			PlotService.Notify(player, if owner then ("This is %s's zoo."):format(owner.DisplayName) else "Loading the zoo...")
-			return
-		end
-		local saved = PlotService.GetPlot(plot)
-		if saved then
-			plotPrompt:FireClient(player, plot, "Upgrades", saved.Pen)
-		end
-	end)
+	-- (No second "Upgrades" prompt any more, Cam 16 Dec: decorating is in the Build menu and
+	-- gacha luck is in the gacha box.)
 
 	local saved = PlotService.GetPlot(plot)
 	local pen = if saved then PenCatalog.ById[saved.Pen] else nil
@@ -487,6 +460,90 @@ local function onBuildPen(player: Player, plot: unknown, penId: unknown): (boole
 	data.Plots[key(plot)] = { Pen = penId, Animals = {} }
 	renderPlot(plot, true)
 	busy[player] = nil
+	return true, nil
+end
+
+-- Takes an enclosure down (Cam, 16 Dec). Its decor is refunded and a waiting gacha animal
+-- is released for its usual coins. Its animals go to the Animal House if the zoo has one
+-- (up to Config.Storage.Max animals stored), and any that don't fit are released into the
+-- wild. The plot goes back to an empty plot. Returns what happened, for the toast.
+function PlotService.RemoveEnclosure(player: Player, plot: number): (boolean, any)
+	if player ~= owner then
+		return false, "Only the zoo's owner can do that."
+	end
+	local data = PlayerData.Get(player)
+	local saved = if data then data.Plots[key(plot)] else nil
+	if not data or not saved or busy[player] then
+		return false, "There's no enclosure there."
+	end
+	busy[player] = true
+	local refund = 0
+	for _, item in saved.Decor or {} do
+		local info = DecorKit.Info(item.P)
+		if info then
+			refund += math.floor(info.Price * Config.Decor.RefundShare)
+		end
+	end
+	local rarityById: { [string]: string } = {}
+	for _, a in AnimalCatalog do
+		rarityById[a.Id] = a.Rarity
+	end
+	if saved.Waiting then
+		refund += Config.Gacha.ReleaseValue[rarityById[saved.Waiting] or "Common"] or 0
+		saved.Waiting = nil
+	end
+	local hasHouse = false
+	for _, item in data.Amenities do
+		hasHouse = hasHouse or item.K == "AnimalHouse"
+	end
+	local stored, released = 0, 0
+	for _, id in saved.Animals do
+		if hasHouse and #data.Storage < Config.Storage.Max then
+			table.insert(data.Storage, { Id = id, Rarity = rarityById[id] or "Common" })
+			stored += 1
+		else
+			released += 1
+		end
+	end
+	data.Plots[key(plot)] = nil
+	if refund > 0 then
+		PlayerData.AddCoins(player, refund, "RemoveEnclosure")
+	end
+	renderPlot(plot, false)
+	PlayerData.Refresh(player)
+	busy[player] = nil
+	return true, { Stored = stored, Released = released, Refund = refund }
+end
+
+-- Moves an animal from the Animal House into an enclosure of its own zone with room.
+function PlotService.FromAnimalHouse(player: Player, plot: number, index: number): (boolean, string?)
+	if player ~= owner then
+		return false, "Only the zoo's owner can do that."
+	end
+	local data = PlayerData.Get(player)
+	local saved = if data then data.Plots[key(plot)] else nil
+	local pen = if saved then PenCatalog.ById[saved.Pen] else nil
+	local entry = if data then data.Storage[index] else nil
+	if not data or not saved or not pen or not entry then
+		return false, "Something went wrong."
+	end
+	if #saved.Animals >= Config.MaxAnimalsPerPen then
+		return false, "This enclosure is full."
+	end
+	local zone: string? = nil
+	for _, a in AnimalCatalog do
+		if a.Id == entry.Id then
+			zone = a.Zone
+		end
+	end
+	if zone ~= pen.Zone then
+		return false, "That animal lives in a different kind of enclosure."
+	end
+	table.remove(data.Storage, index)
+	table.insert(saved.Animals, entry.Id)
+	AnimalService.AddAnimal(plot, entry.Id, true)
+	PlotService.UpdatePrompt(plot)
+	PlayerData.Refresh(player)
 	return true, nil
 end
 

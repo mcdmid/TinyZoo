@@ -40,8 +40,8 @@ local KEYS: { Key } = {
 	{ Hour = 0, Ambient = c(92, 98, 150), Outdoor = c(110, 118, 175), Brightness = 1.1, Tint = c(205, 214, 255), Exposure = 0.1, Haze = c(120, 130, 190), Decay = c(70, 80, 140), Shift = c(150, 170, 255) },
 	{ Hour = 4.5, Ambient = c(92, 98, 150), Outdoor = c(110, 118, 175), Brightness = 1.1, Tint = c(205, 214, 255), Exposure = 0.1, Haze = c(120, 130, 190), Decay = c(70, 80, 140), Shift = c(150, 170, 255) },
 	{ Hour = 6.2, Ambient = c(150, 118, 128), Outdoor = c(196, 150, 150), Brightness = 1.6, Tint = c(255, 222, 214), Exposure = 0.05, Haze = c(255, 196, 190), Decay = c(210, 140, 150), Shift = c(255, 190, 170) },
-	{ Hour = 8.5, Ambient = c(150, 140, 126), Outdoor = c(168, 158, 142), Brightness = 2.1, Tint = c(255, 244, 228), Exposure = 0, Haze = c(255, 236, 214), Decay = c(240, 200, 170), Shift = c(255, 236, 200) },
-	{ Hour = 15.5, Ambient = c(150, 140, 126), Outdoor = c(168, 158, 142), Brightness = 2.1, Tint = c(255, 244, 228), Exposure = 0, Haze = c(255, 236, 214), Decay = c(240, 200, 170), Shift = c(255, 236, 200) },
+	{ Hour = 8.5, Ambient = c(122, 114, 104), Outdoor = c(140, 132, 120), Brightness = 2.1, Tint = c(255, 244, 228), Exposure = 0, Haze = c(255, 236, 214), Decay = c(240, 200, 170), Shift = c(255, 236, 200) },
+	{ Hour = 15.5, Ambient = c(122, 114, 104), Outdoor = c(140, 132, 120), Brightness = 2.1, Tint = c(255, 244, 228), Exposure = 0, Haze = c(255, 236, 214), Decay = c(240, 200, 170), Shift = c(255, 236, 200) },
 	{ Hour = 17.8, Ambient = c(160, 120, 108), Outdoor = c(210, 150, 122), Brightness = 1.7, Tint = c(255, 218, 186), Exposure = 0.05, Haze = c(255, 190, 150), Decay = c(230, 130, 110), Shift = c(255, 180, 130) },
 	{ Hour = 19.6, Ambient = c(118, 104, 150), Outdoor = c(140, 122, 170), Brightness = 1.3, Tint = c(225, 210, 250), Exposure = 0.1, Haze = c(170, 140, 200), Decay = c(110, 90, 160), Shift = c(190, 160, 255) },
 	{ Hour = 21.5, Ambient = c(92, 98, 150), Outdoor = c(110, 118, 175), Brightness = 1.1, Tint = c(205, 214, 255), Exposure = 0.1, Haze = c(120, 130, 190), Decay = c(70, 80, 140), Shift = c(150, 170, 255) },
@@ -49,9 +49,9 @@ local KEYS: { Key } = {
 
 -- Real seconds -> hour of the day. Daytime (6:00-18:00) takes DayMinutes and the rest
 -- (dusk, night, dawn) takes NightMinutes, so most play happens in daylight.
-local function hourAt(t: number): number
+local function hourAt(t: number, clockOnly: boolean?): number
 	local cfg = Config.DayNight
-	if not cfg.Enabled then
+	if not cfg.Enabled and not clockOnly then
 		return cfg.FixedHour
 	end
 	local day, night = cfg.DayMinutes * 60, cfg.NightMinutes * 60
@@ -102,6 +102,13 @@ function DayNight.Hour(): number
 	return hourAt(Workspace:GetServerTimeNow())
 end
 
+-- The hour on the zoo's clock, which keeps running even when the sky is fixed to daytime
+-- (Config.DayNight.Enabled = false). The music follows this, so it still changes through
+-- the day.
+function DayNight.ClockHour(): number
+	return hourAt(Workspace:GetServerTimeNow(), true)
+end
+
 function DayNight.IsNight(): boolean
 	local hour = DayNight.Hour()
 	return hour >= 19.5 or hour < 5.5
@@ -130,12 +137,14 @@ function DayNight.Start()
 	end
 	local grade = effect("ColorCorrectionEffect", "CosyGrade") :: ColorCorrectionEffect
 	grade.Saturation = 0.08
-	grade.Contrast = 0.04
+	-- (16 Dec: a little more contrast and less ambient/haze, so the path and floor textures
+	-- keep their detail; Cam found the paths looked flatter under the new light.)
+	grade.Contrast = 0.1
 	local atmosphere = effect("Atmosphere", "CosyAir") :: Atmosphere
-	atmosphere.Density = 0.28
+	atmosphere.Density = 0.2
 	atmosphere.Offset = 0.1
 	atmosphere.Glare = 0.1
-	atmosphere.Haze = 0.6
+	atmosphere.Haze = 0.3
 
 	local elapsed = math.huge
 	RunService.Heartbeat:Connect(function(dt)

@@ -43,12 +43,18 @@ function Economy.LuckCost(zone: string, level: number): number?
 	return if spins then Economy.Nice(spins * Economy.SpinCost(zone)) else nil
 end
 
--- What a visitor pays to watch one animal.
--- Coins for selling an animal the player didn't keep (a full enclosure's extra animal).
-function Economy.SellValue(rarity: string, zone: string): number
-	local spins = Config.Gacha.SellInSpins[rarity] or 0.25
-	return math.max(1, Economy.Nice(spins * Economy.SpinCost(zone)))
+-- Coins for releasing an animal the player didn't keep (a full enclosure's extra animal).
+-- The same for every zone (Cam: it shouldn't be a way of making money).
+function Economy.SellValue(rarity: string, _zone: string?): number
+	return Config.Gacha.ReleaseValue[rarity] or Config.Gacha.ReleaseValue.Common
 end
+
+-- What a visitor pays at the ticket office, for a zoo with this many animals.
+function Economy.EntryFee(animals: number): number
+	return Config.Visitors.EntryFee + math.floor(Config.Visitors.EntryFeePerAnimal * animals)
+end
+
+-- What a visitor pays to watch one animal.
 
 function Economy.ViewFee(rarity: string, zone: string): number
 	local base = Config.Visitors.ViewFeeByRarity[rarity] or 0
