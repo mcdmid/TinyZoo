@@ -1,7 +1,7 @@
 --!nocheck
 -- Studio helper (not part of the game): the Buildings set-up script as a module, so it can be
 -- run from the Command Bar with one short line after importing Buildings_All.fbx:
---     require(game.ServerStorage.StudioTools.BuildingsSetup)()
+--     require(game.ServerScriptService.Server.StudioTools.BuildingsSetup)()
 -- Select the imported Buildings_All model first. Copied from art/export/buildings/Buildings_setup.lua.
 return function()
 	-- Tiny Zoo asset setup for the "Buildings" set.
