@@ -171,20 +171,36 @@ end
 local function walkTo(v: Visitor, target: Vector3)
 	local cfg = Config.Visitors
 	local phase = rng:NextNumber(0, math.pi)
+	-- Waiting behind someone is polite, but a ring of visitors can each wait on the next one
+	-- forever (Cam saw the whole zoo freeze, 16 Dec). After a short wait they squeeze past.
+	local waited = 0
+	local pushUntil = 0
+	local giveUpAt = os.clock() + 30 -- last resort: never stand stuck for good
 	while true do
 		local offset = target - v.Pos
 		local dist = offset.Magnitude
 		if dist < 0.05 then
 			break
 		end
+		if os.clock() > giveUpAt then
+			v.Pos = target
+			break
+		end
 		local dir = offset.Unit
 		local turned = v.Heading:Lerp(dir, 0.25)
 		v.Heading = if turned.Magnitude > 0.01 then turned.Unit else dir
 		local dt = RunService.Heartbeat:Wait()
-		if queued(v, dir) then
+		local now = os.clock()
+		if now >= pushUntil and queued(v, dir) then
 			v.Moving = false
 			setCFrame(v, 0)
+			waited += dt
+			if waited > 1.5 + rng:NextNumber() then
+				waited = 0
+				pushUntil = now + 1.2
+			end
 		else
+			waited = math.max(0, waited - dt)
 			v.Moving = true
 			v.Pos += dir * math.min(dist, cfg.WalkSpeed * dt)
 			phase += dt * cfg.WalkSpeed * 2.4

@@ -97,18 +97,30 @@ local function onStarterGrass(x: number, z: number): boolean
 	return false
 end
 
--- The starter map's cobble cells (decor may stand on them), minus the gateway where the
--- ticket office and turnstiles sit.
-local starterPath: { [string]: boolean } = {}
-for _, item in MapLayout.Items do
-	local p = item.Position
-	if string.sub(item.Name, 1, 11) == "Tile_Cobble" and p.Z < 25 and not (math.abs(p.X) < 10 and p.Z > 5) then
-		starterPath[ZooLand.Key(math.floor(p.X / CELL), math.floor(p.Z / CELL))] = true
+-- Anywhere in the starter garden apart from its four enclosures, the ticket office and the
+-- turnstiles (Cam, 16 Dec: "decor anywhere apart from in enclosures and on buildings", e.g. a
+-- bench behind the ticket office). The hedge runs along z = 27.5, so stop short of it.
+local STARTER = { MinX = -39, MaxX = 39, MinZ = -64, MaxZ = 25.5 }
+local NO_DECOR = {
+	{ MinX = -6.5, MaxX = 6.5, MinZ = 16, MaxZ = 27 }, -- ticket office
+	{ MinX = -10, MaxX = -5, MinZ = 11, MaxZ = 16 }, -- turnstiles
+	{ MinX = 5, MaxX = 10, MinZ = 11, MaxZ = 16 },
+} :: { ZooAreas.Rect }
+local function onStarterLand(x: number, z: number, margin: number): boolean
+	if not ZooAreas.InRect(STARTER, x, z) then
+		return false
 	end
-end
-
-local function onStarterPath(x: number, z: number): boolean
-	return starterPath[ZooLand.Key(math.floor(x / CELL), math.floor(z / CELL))] == true
+	for _, r in NO_DECOR do
+		if ZooAreas.InRect(r, x, z) then
+			return false
+		end
+	end
+	for _, plot in MapLayout.Plots do
+		if x > plot.Min.X - margin and x < plot.Max.X + margin and z > plot.Min.Z - margin and z < plot.Max.Z + margin then
+			return false
+		end
+	end
+	return true
 end
 
 -- Enclosures --------------------------------------------------------------------------------
@@ -309,8 +321,8 @@ function ZooLand.CheckDecor(state: State, info: DecorInfo, x: number, z: number,
 		return false, "That's as much decor as the zoo can hold."
 	end
 	-- Decor can sit on grass or on paths (Cam, 16 Dec).
-	if not (ZooLand.AreaAt(state.Owned, x, z) or onStarterGrass(x, z) or onStarterPath(x, z)) then
-		return false, "Decor goes inside your zoo."
+	if not (ZooLand.AreaAt(state.Owned, x, z) or onStarterLand(x, z, info.Radius * 0.5)) then
+		return false, if ZooAreas.InRect(STARTER, x, z) then "Not on an enclosure or a building." else "Decor goes inside your zoo."
 	end
 	if nearPlot(state, x, z, info.Radius * 0.5) then
 		return false, "Too close to an enclosure."

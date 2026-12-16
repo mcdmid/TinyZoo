@@ -23,6 +23,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Landmarks = require(Shared:WaitForChild("Landmarks"))
+local Amenities = require(Shared:WaitForChild("Amenities"))
 local Story = require(Shared:WaitForChild("Story"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
@@ -57,6 +58,7 @@ local nudged: { [Player]: boolean } = {}
 local pathlessSince: { [number]: number } = {}
 local pathNudged: { [number]: boolean } = {}
 local nudgeLines: { string }? = nil -- what she'll say when she gets to the player (default: BuildNudge)
+local nudgeId = "NeedsPath" -- the dialogue id for nudgeLines
 local landGrid: PathGrid.Grid? = nil
 local landGridRev = -1
 
@@ -565,7 +567,7 @@ local function visitForNudge(player: Player)
 	nudgeLines = nil
 	if player.Parent and talking[player] == nil then
 		if lines then
-			ZookeeperService.Say(player, "NeedsPath", lines)
+			ZookeeperService.Say(player, nudgeId, lines)
 		else
 			ZookeeperService.Say(player, "BuildNudge", Story.BuildNudge)
 		end
@@ -691,6 +693,7 @@ local function checkPaths(owner: Player, data: PlayerData.Data)
 				local lines = table.clone(Story.NeedsPath)
 				lines[1] = lines[1]:format("%s", if pen then pen.Name else "new enclosure")
 				nudgeLines = lines
+				nudgeId = "NeedsPath"
 				nudgeFor = owner
 			end
 		end
@@ -703,11 +706,38 @@ local function checkPaths(owner: Player, data: PlayerData.Data)
 	end
 end
 
+-- The first time visitors' happiness drops because there are no toilets, she walks over and
+-- tells the player about the Build menu's buildings (once ever, Data.Tips.Toilets).
+local function checkToilets(owner: Player, data: PlayerData.Data)
+	if data.Tips.Toilets or nudgeFor ~= nil or talking[owner] ~= nil or not PlayerData.TutorialDone(data) then
+		return
+	end
+	local happiness = owner:GetAttribute("Happiness")
+	if type(happiness) ~= "number" or happiness >= 100 then
+		return
+	end
+	for _, item in data.Amenities do
+		local kind = Amenities.ById[item.K]
+		if kind and kind.Need == "Toilet" then
+			return
+		end
+	end
+	local need = Amenities.NeedInfo("Toilet")
+	if not need or owner:GetAttribute("VisitorWish") ~= need.Wish then
+		return
+	end
+	data.Tips.Toilets = true
+	nudgeLines = Story.ToiletTip
+	nudgeId = "ToiletTip"
+	nudgeFor = owner
+end
+
 local function update()
 	local owner = PlotService.GetOwner()
 	local ownerData = PlotService.ZooData()
 	if owner and ownerData then
 		checkPaths(owner, ownerData)
+		checkToilets(owner, ownerData)
 	end
 	local rating = if ownerData then ZooRating.Compute(ownerData) else 0
 	local open = ownerData ~= nil and ownerData.TicketOffice

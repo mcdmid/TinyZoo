@@ -18,7 +18,8 @@ local ZooLand = require(Shared:WaitForChild("ZooLand"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local ZooPlacer = require(script.Parent:WaitForChild("ZooPlacer"))
-local BuildMenu = require(script.Parent:WaitForChild("BuildMenu"))
+local ModelView = require(script.Parent:WaitForChild("ModelView"))
+local PenCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PenCatalog"))
 
 local ZooBuildMenu = {}
 
@@ -83,12 +84,18 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = row
 
-	local function card(order: number, icon: string, title: string, blurb: string, priceText: string, affordable: boolean, onPick: () -> ())
+	-- pen: show a little 3D preview of that enclosure instead of the icon.
+	local function card(order: number, icon: string, title: string, blurb: string, priceText: string, affordable: boolean, onPick: () -> (), pen: any?)
 		local c = Theme.CardFrame(row, "TextButton") :: TextButton
 		c.LayoutOrder = order
 		c.Size = UDim2.fromOffset(CARD_W, CARD_H)
-		local iconLabel = Theme.Label(c, icon, UDim2.new(1, 0, 0, 64), UDim2.fromOffset(0, 10))
-		iconLabel.TextSize = 52
+		if pen then
+			local preview = Theme.PreviewWell(c, UDim2.new(1, -12, 0, 70), UDim2.fromOffset(6, 6))
+			ModelView.Pen(preview, pen)
+		else
+			local iconLabel = Theme.Label(c, icon, UDim2.new(1, 0, 0, 64), UDim2.fromOffset(0, 10))
+			iconLabel.TextSize = 52
+		end
 		local name = Theme.Label(c, title, UDim2.new(1, -16, 0, 26), UDim2.fromOffset(8, 78))
 		Theme.MaxText(name, 22)
 		local text = Theme.Body(c, blurb, 14, UDim2.new(1, -16, 0, 40), UDim2.fromOffset(8, 106))
@@ -135,11 +142,16 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 		elseif current == "Enclosures" then
 			sub.Text = "Place enclosures anywhere on your land, then lay a path up to one side."
 			if not needLand() then
-				card(1, "🏡", "New enclosure", "Pick a kind, then choose where it goes", "Choose", true, function()
-					BuildMenu.Open(nil, function(penId: string)
+				-- The enclosures themselves, straight away (Cam, 16 Dec: no extra menu to open).
+				local nextZone = player:GetAttribute("NextZone")
+				local choices = PenCatalog.Choices(player:GetAttribute("TutorialDone") == true, if type(nextZone) == "number" then nextZone else 1)
+				for i, penId in choices do
+					local pen = PenCatalog.ById[penId]
+					local priceText = if pen.Cost == 0 then "Free" else ("%s coins"):format(Economy.Format(pen.Cost))
+					card(i, "", pen.Name, pen.Blurb, priceText, canPay(pen.Cost), function()
 						ZooPlacer.Start({ Kind = "Enclosure", Id = penId }, reopen)
-					end)
-				end)
+					end, pen)
+				end
 			end
 		elseif current == "Buildings" then
 			local wish = player:GetAttribute("VisitorWish")
@@ -153,10 +165,10 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 				end
 			end
 		else
-			sub.Text = "Trees, benches and lamps go anywhere on the grass. Turn them any way you like."
+			sub.Text = "Trees, benches and lamps go anywhere in your zoo, on grass or path. Turn them any way you like."
 			for i, info in ZooLand.Decor do
 				local priceText = if info.Price > 0 then ("%s coins"):format(Economy.Format(info.Price)) else "Free"
-				card(i, info.Icon, info.Name, "Place it anywhere on the grass", priceText, canPay(info.Price), function()
+				card(i, info.Icon, info.Name, "Place it anywhere in your zoo", priceText, canPay(info.Price), function()
 					ZooPlacer.Start({ Kind = "Decor", Id = info.Id }, reopen)
 				end)
 			end

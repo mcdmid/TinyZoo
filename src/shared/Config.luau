@@ -304,15 +304,20 @@ Config.DayNight = {
 -- Land the player can buy to grow the zoo (src/shared/ZooAreas.luau has the layout).
 -- Each area adds 4 enclosure plots. Prices from the simulator.
 Config.Areas = {
-	North = 15_000, -- Cam, 16 Dec: the first expansion felt steep at 60,000
-	West = 600_000,
-	East = 6_000_000,
-	NorthWest = 12_000_000,
-	NorthEast = 18_000_000,
-	FarWest = 25_000_000,
-	FarEast = 250_000_000,
-	NorthFarWest = 400_000_000,
-	NorthFarEast = 600_000_000,
+	-- Cam, 16 Dec 22:46: the first expansion should be 5,000. The rest come from
+	-- tools/economy_sim.py: each costs about this many minutes of real play's income at the
+	-- point you've filled your land and are ready for it (the sim earns ~2x a real player, so
+	-- it's halved): West 20, East 35, Orchard 50, Sunny Slope 70, Far West 90, Far East 120,
+	-- Bluebell 150, Hilltop 180. All 20 zones ~16 h, every area ~33 h.
+	North = 5_000,
+	West = 130_000,
+	East = 880_000,
+	NorthWest = 6_200_000,
+	NorthEast = 37_000_000,
+	FarWest = 100_000_000,
+	FarEast = 220_000_000,
+	NorthFarWest = 370_000_000,
+	NorthFarEast = 540_000_000,
 } :: { [string]: number }
 
 Config.Dev = {

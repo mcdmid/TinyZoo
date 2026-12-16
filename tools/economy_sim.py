@@ -44,12 +44,15 @@ RATE_AT_ZERO, RATE_AT_FULL, CAP_AT_ZERO = 0.5, 1.15, 0.6
 # Land areas in buying order: (name, plots, extra walking studs out and back, price)
 AREAS = [
     ("Starter", 4, 0, 0),
-    ("North Meadow", 4, 150, 15_000),
-    ("West Field", 4, 240, 600_000),
-    ("East Field", 4, 240, 6_000_000),
-    ("North West", 4, 240, 12_000_000),
-    ("North East", 4, 240, 18_000_000),
-    ("Far West", 4, 170, 25_000_000),
+    ("North Meadow", 4, 150, 5_000),
+    ("West Field", 4, 240, 130_000),
+    ("East Field", 4, 240, 880_000),
+    ("Orchard", 4, 240, 6_200_000),
+    ("Sunny Slope", 4, 240, 37_000_000),
+    ("Far West Woods", 4, 170, 100_000_000),
+    ("Far East Woods", 4, 170, 220_000_000),
+    ("Bluebell Wood", 4, 170, 370_000_000),
+    ("Hilltop", 4, 170, 540_000_000),
 ]
 STARTER_STUDS = 200      # car park -> ticket office -> round the starter plots -> out
 WALK_FACTOR = 1.3        # queueing, turning and slowing (16 Dec log: ~16 visitors/min at cap 15)

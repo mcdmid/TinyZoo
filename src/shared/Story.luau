@@ -64,6 +64,15 @@ Story.NeedsPath = {
 	"Once visitors can walk up and see the animals, they'll pay to watch them!",
 }
 
+-- The first time visitors get unhappy because there are no toilets (Cam, 16 Dec): Nikki
+-- walks over, explains the Build menu's buildings and suggests a toilet block.
+Story.ToiletTip = {
+	"%s! Have you noticed? Some of our visitors are hopping from foot to foot...",
+	"There's nowhere for them to go to the loo! Unhappy visitors don't pay as much.",
+	"Tap the Build button on the right, then Buildings. Toilets, snack stalls, drinks carts... they're all in there.",
+	"Pop a toilet block somewhere near the paths, and watch the smiles come back!",
+}
+
 -- The line shown at the top of the screen (with the guidance trail) for each objective.
 Story.Objectives = {
 	MeetKeeper = "Say hello to Zookeeper Nikki",

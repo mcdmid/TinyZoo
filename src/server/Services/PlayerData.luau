@@ -57,6 +57,7 @@ export type Data = {
 	Likes: number, -- likes this zoo has had from visitors
 	Photo: { number }, -- the billboard photo camera: position x,y,z + look x,y,z (empty = default view)
 	Settings: { Music: boolean, Sfx: boolean? }, -- the player's Settings menu choices
+	Tips: { [string]: boolean }, -- one-off tips Nikki has already given (e.g. Tips.Toilets)
 }
 
 local PlayerData = {}
@@ -68,6 +69,7 @@ local loaded: { [Player]: boolean } = {}
 local function defaultData(): Data
 	return {
 		Coins = Config.StartingCoins,
+		Tips = {},
 		UnlockedZones = { "Garden" },
 		Animals = {},
 		Plots = {},

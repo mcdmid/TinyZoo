@@ -12,6 +12,7 @@ while Workspace:GetAttribute("ServerMode") == nil do
 end
 local hub = Workspace:GetAttribute("ServerMode") == "Hub"
 
+require(World:WaitForChild("Preload")).Start()
 require(World:WaitForChild("DayNight")).Start()
 require(World:WaitForChild("Music")).Start()
 

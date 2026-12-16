@@ -30,7 +30,8 @@ function BuildMenu.Open(plot: number?, onBuilt: (penId: string) -> ())
 	local choices = PenCatalog.Choices(player:GetAttribute("TutorialDone") == true, if type(nextZone) == "number" then nextZone else 1)
 	local shown = math.clamp(#choices, 1, MAX_SHOWN)
 	local scrolls = #choices > MAX_SHOWN
-	local width = math.max(460, shown * CARD_W + (shown + 1) * GAP + (if scrolls then CARD_W * 0.35 else 0))
+	local SIDE = 30 -- room either side of the row, so cards never touch the panel's edge
+	local width = math.max(460, shown * CARD_W + (shown - 1) * GAP + SIDE * 2 + (if scrolls then CARD_W * 0.35 else 0))
 	local height = TOP + CARD_H + GAP * 2 + (if scrolls then 20 else 0)
 	local popup = Popup.Open("BuildMenu", width, height, { Title = "Build an enclosure" })
 	local panel = popup.Panel
@@ -49,7 +50,9 @@ function BuildMenu.Open(plot: number?, onBuilt: (penId: string) -> ())
 	scroll.ScrollBarThickness = if scrolls then 12 else 0
 	scroll.ScrollBarImageColor3 = Theme.TextSoft
 	scroll.HorizontalScrollBarInset = Enum.ScrollBarInset.Always
-	scroll.AutomaticCanvasSize = Enum.AutomaticSize.X
+	-- Only a row that scrolls grows its canvas; a short row stays the panel's width and centres
+	-- (Cam, 16 Dec: with two cards the row sat off to the right and clipped).
+	scroll.AutomaticCanvasSize = if scrolls then Enum.AutomaticSize.X else Enum.AutomaticSize.None
 	scroll.CanvasSize = UDim2.new()
 	scroll.ScrollingDirection = Enum.ScrollingDirection.X
 	scroll.ElasticBehavior = Enum.ElasticBehavior.Always
@@ -60,7 +63,7 @@ function BuildMenu.Open(plot: number?, onBuilt: (penId: string) -> ())
 	layout.Padding = UDim.new(0, GAP)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = scroll
-	Theme.Pad(scroll, 8, GAP, GAP, GAP)
+	Theme.Pad(scroll, 8, SIDE, GAP, SIDE)
 
 	local busy = false
 	for i, penId in choices do
