@@ -527,9 +527,21 @@ function wishList(data: PlayerData.Data): string?
 end
 
 function VisitorService.Start()
-	local template = AssetLibrary.Get("Visitor")
-	if not template then
-		return
+	-- Visitors come in many outfits (design pass 3: Visitor_01 ... Visitor_11 in
+	-- Assets > Visitors, from blender/build_visitors.py). The original kid is the fallback.
+	local templates: { BasePart } = {}
+	for i = 1, 30 do
+		local part = AssetLibrary.Find(("Visitor_%02d"):format(i))
+		if part then
+			table.insert(templates, part)
+		end
+	end
+	if #templates == 0 then
+		local only = AssetLibrary.Get("Visitor")
+		if not only then
+			return
+		end
+		table.insert(templates, only)
 	end
 	folder = Instance.new("Folder")
 	folder.Name = "Visitors"
@@ -593,7 +605,7 @@ function VisitorService.Start()
 			end
 			if clear then
 				due -= 1
-				spawnVisitor(template :: BasePart, pickAreas(data))
+				spawnVisitor(templates[rng:NextInteger(1, #templates)], pickAreas(data))
 			end
 		end
 	end)
