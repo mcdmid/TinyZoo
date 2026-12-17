@@ -256,9 +256,9 @@ Config.Passport = {
 -- Robux game passes. Id 0 = not made on the Creator Hub yet (Dev.AutoRollInStudio lets you
 -- test it in Studio anyway).
 Config.GamePasses = {
-	AutoRoll = { Id = 0, Price = 249 },
+	AutoRoll = { Id = 2128872358, Price = 249 },
 	-- One-time starter pack (Cam, 17 Dec): see Config.StarterPack.
-	StarterPack = { Id = 0, Price = 249 },
+	StarterPack = { Id = 2130368361, Price = 249 },
 }
 
 -- The starter pack game pass: a free Garden enclosure the player places from the Build
@@ -272,9 +272,9 @@ Config.StarterPack = {
 -- The VIP visitor (Cam, 17 Dec): a developer product (buy as often as you like). A sparkly
 -- visitor in a gold hat tours your zoo, and the whole zoo earns double while they're there.
 -- Buying more adds time to any double income already running (never more than x2).
--- ProductId = 0 until Cam creates the product on Creator Hub (Studio tests it for free).
+-- Created on Creator Hub 17 Dec (Studio purchases are free test purchases).
 Config.Vip = {
-	ProductId = 0,
+	ProductId = 3747302735,
 	Price = 99,
 	Minutes = 10, -- Cam (17 Dec)
 }
