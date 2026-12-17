@@ -381,9 +381,9 @@ ZONES = [
  Z(name='Savanna Plain', floor=C('#e0c070', '#c9a24a', '#ecd48a', '#c8603a'),
    fence=lambda w, x, y: fence_stakes(w, x, y, C('#b5794a', '#9a6542', '#c9905a'), 9, 13, gap=1, band=((5,), H('#e8c060'))),
    feature=lambda w, x, y: climb(w, x, y, [(32, 44, 1, 10), (48, 44, 1, 10), (32, 60, 1, 10), (48, 60, 1, 10)], C('#c8603a', '#a84e2e', '#d87a4a'), 51),
-   cosy=lambda w, x, y: (palm_acacia(w, x + 48, y + 52),),
+   cosy=lambda w, x, y: (palm_acacia(w, x + 66, y + 38, base=0),),
    deco=lambda w, x, y: (water(w, x + 6, y + 8, x + 26, y + 22, 2, seed=3), [tuft(w, x + 8 + i * 8, y + 32 + (i % 2) * 5, H('#d8b050'), 4) for i in range(3)], rock(w, x + 66, y + 18, 3, C('#d87a4a', '#c8603a', '#e8a070'))),
-   animals=[[(0, 18, 30, 0)], [(0, 18, 30, 0), (7, 36, 46, 0)], [(0, 14, 30, 0), (7, 36, 46, 0), (1, 56, 16, 0), (9, 36, 50, 0)]]),
+   animals=[[(0, 18, 30, 0)], [(0, 18, 30, 0), (7, 36, 24, 0)], [(0, 14, 28, 0), (7, 36, 24, 0), (1, 56, 14, 0), (9, 12, 48, 0)]]),
  Z(name='Jungle Canopy', floor=C('#4f9f4a', '#3e8540', '#7a5236', '#66b85a'),
    fence=lambda w, x, y: fence_stakes(w, x, y, C('#a8d06a', '#8ab858', '#c0e080'), 11, 14, gap=1, band=((4, 9), H('#3e8540'))),
    feature=lambda w, x, y: treehouse(w, x + 40, y + 46),
@@ -476,11 +476,11 @@ ZONES = [
 
 # ---------------------------------------------------------------- zone-specific features
 
-def palm_acacia(w, x, y):
-    """flat-topped savanna tree"""
+def palm_acacia(w, x, y, base=10):
+    """flat-topped savanna tree; base = height of the ground it stands on"""
     bark = H('#8a5a38')
-    for i in range(20):
-        w.box(x + (i // 7), y, TOP + 10 + i, x + 2 + (i // 7), y + 2, TOP + 11 + i, bark)
+    for i in range(30 - base):
+        w.box(x + (i * 20 // (30 - base) // 7), y, TOP + base + i, x + 2 + (i * 20 // (30 - base) // 7), y + 2, TOP + base + i + 1, bark)
     blob(w, x + 3, y + 1, TOP + 32, 11, 9, 2, C('#7a9a3a', '#6a8a2e', '#8aaa4a'), 4)
 
 def treehouse(w, x, y):

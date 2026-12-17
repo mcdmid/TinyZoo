@@ -96,13 +96,10 @@ def thumb(raw, name, caption, fill, sub=None):
 def icon():
     S = 1200
     im = Image.open(f'{RAW}/raw_icon.png').convert('RGBA').resize((S, S), Image.LANCZOS)
-    # zoom in a little on the two animals
-    im = im.crop((60, 120, 1140, 1200)).resize((S, S), Image.LANCZOS)
+    # title on top, over the open grass, in the shop/HUD style
+    chip(im, 'Tiny Zoo', S // 2, 112, 118, LEAF)
     d = ImageDraw.Draw(im)
-    # title on top, in the shop/HUD style
-    chip(im, 'Tiny Zoo', S // 2, 165, 150, LEAF)
-    d = ImageDraw.Draw(im)
-    for x, y, r in ((150, 320, 34), (1060, 300, 28), (1000, 420, 18)):
+    for x, y, r in ((90, 330, 30), (1110, 260, 26), (1040, 380, 16)):
         sparkle(d, x, y, r, (255, 255, 255))
     im = im.resize((512, 512), Image.LANCZOS)
     im.convert('RGB').save(f'{OUT}/icon_512.png')

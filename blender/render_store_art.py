@@ -18,6 +18,7 @@ import lib  # noqa: E402
 from lib import Vox, hexc as H  # noqa: E402
 import blocks as B  # noqa: E402
 import pens20 as PZ  # noqa: E402
+import pens as P  # noqa: E402
 import zoo200  # noqa: E402
 import kit  # noqa: E402
 import visitors as VI  # noqa: E402
@@ -169,23 +170,42 @@ def render_lineup(out, names, fname, samples):
     return placed
 
 
+def spec_of(nm):
+    for zname, animals in zoo200.ZONES:
+        for (n2, rar, spec) in animals:
+            if n2 == nm:
+                sp = dict(spec)
+                sp['aquatic'] = False
+                return sp
+    raise KeyError(nm)
+
+
 def render_icon(out, samples):
-    """Puffbun (Garden's bunny) and the Sunflower Owl, close up, for the game icon."""
+    """Game icon: one cosy show enclosure packed with favourite animals."""
     lib.reset()
     lib.setup_scene(res=(1200, 1200), samples=samples, floor='#84c864', bg='#bfe3f7')
     w = Vox()
-    ground(w, -32, -32, 80, 64, GRASS, 2)
-    for nm, x, y in (('Puffbun', 4, 2), ('Sunflower Owl', 30, 18)):
-        for zname, animals in zoo200.ZONES:
-            for (n2, rar, spec) in animals:
-                if n2 == nm:
-                    sp = dict(spec)
-                    sp['aquatic'] = False
-                    w.merge(kit.make(sp), x, y, TOP)
-    thing(w, DI.flower_bush(), 52, 30)
-    thing(w, DI.sunflowers(), -18, 30)
-    lib.build(w, 'Icon')
-    lib.camera((1.6, 1.3, 1.6), dist=40, elev=20, azim=-22, ortho=4.6)
+    ground(w, -48, -48, 128, 128, GRASS, 2)
+    ox, oy = 0, 0
+    for bx in range(5):
+        for by in range(5):
+            PZ.floor_cell(w, ox + bx * N, oy + by * N, GRASS, 60 + bx * 7 + by, base=H('#a8744a'))
+    hill = PZ.C('#a8744a', '#8f6040', '#bf8c5e')
+    PZ.climb(w, ox, oy, [(4, 60, 1), (20, 60, 2), (36, 60, 1)], hill, 11, top=H('#7ccb5c'))
+    PZ.water(w, ox + 50, oy + 30, ox + 76, oy + 54, 3, seed=5)
+    PZ.flowers(w, ox + 8, oy + 40, 10, seed=3)
+    PZ.flowers(w, ox + 56, oy + 8, 8, seed=7)
+    PZ.flowers(w, ox + 30, oy + 4, 6, seed=9)
+    P.tree(w, ox + 64, oy + 64, seed=2, height=18, rad=9)
+    P.picket_fence(w, ox, oy, S)
+    for nm, x, y, z in (('Giant Panda', 20, 60, 32), ('Peacock', 4, 60, 16), ('Unicorn', 36, 58, 16),
+                        ('Puffbun', 8, 10, 0), ('Sunflower Owl', 26, 30, 0), ('Lily-crown Capybara', 6, 30, 0),
+                        ('Sea Otter', 56, 34, 0), ('Axolotl', 42, 28, 0)):
+        w.merge(kit.make(spec_of(nm)), ox + x, oy + y, TOP + z)
+    thing(w, DI.sunflowers(), -24, 20)
+    thing(w, DI.flower_bush(), 90, 30)
+    lib.build(w, 'Icon', water=B.WATER_COLS)
+    lib.camera((2.5, 2.7, 2.0), dist=60, elev=40, azim=-26, ortho=6.6)
     lib.render(os.path.join(out, 'raw_icon.png'))
 
 
