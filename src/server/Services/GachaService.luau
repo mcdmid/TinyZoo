@@ -128,8 +128,10 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 	-- The daily gift's lucky rolls add luck levels to this enclosure's next few spins.
 	local lucky = if data then data.LuckyRolls else nil
 	local isLucky = lucky ~= nil and lucky.Plot == tostring(plot) and lucky.Left > 0
+	-- The daily gift (17 Dec): a few minutes of extra luck on every spin.
+	local boosted = data ~= nil and (data.LuckBoostUntil or 0) > os.time()
 	local luck = if data then data.Luck[pen.Zone] or 0 else 0
-	if isLucky then
+	if isLucky or boosted then
 		luck += Config.DailyGift.LuckBonus
 	end
 	local animal = roll(pen.Zone, luck)

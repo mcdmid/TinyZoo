@@ -239,7 +239,9 @@ Config.Storage = {
 Config.DailyGift = {
 	IncomeMultiplier = 2,
 	IncomeMinutes = 5,
-	LuckyRolls = 5,
+	LuckyRolls = 5, -- (old gift, kept for saves that still have lucky rolls left)
+	-- Cam (17 Dec): the gift is now always 5 minutes of boosted luck on every spin.
+	LuckMinutes = 5,
 	LuckBonus = 3, -- luck levels added on top of the enclosure's own (can go past the luck max)
 }
 
@@ -256,7 +258,7 @@ Config.Passport = {
 Config.GamePasses = {
 	AutoRoll = { Id = 0, Price = 249 },
 	-- One-time starter pack (Cam, 17 Dec): see Config.StarterPack.
-	StarterPack = { Id = 0, Price = 99 },
+	StarterPack = { Id = 0, Price = 249 },
 }
 
 -- The starter pack game pass: a free Garden enclosure the player places from the Build
@@ -274,7 +276,7 @@ Config.StarterPack = {
 Config.Vip = {
 	ProductId = 0,
 	Price = 99,
-	Minutes = 15,
+	Minutes = 10, -- Cam (17 Dec)
 }
 
 Config.Boost = {

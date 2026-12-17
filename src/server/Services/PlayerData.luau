@@ -69,6 +69,7 @@ export type Data = {
 	Gate: string, -- zoo gate (Cam, 17 Dec): "Open" to everyone, "Friends" only, or "Closed"
 	StarterPack: number, -- starter pack enclosures bought but not placed yet (0 or 1)
 	StarterClaimed: boolean, -- the starter pack game pass has been turned into an enclosure
+	LuckBoostUntil: number, -- daily gift (17 Dec): every spin has extra luck until this os.time()
 	VipUntil: number, -- the VIP visitor tours the zoo until this os.time()
 	Receipts: { string }, -- the last few Robux purchase ids granted (so none is granted twice)
 }
@@ -118,6 +119,7 @@ local function defaultData(): Data
 		StarterPack = 0,
 		StarterClaimed = false,
 		VipUntil = 0,
+		LuckBoostUntil = 0,
 		Receipts = {},
 	}
 end
@@ -238,6 +240,7 @@ local function mirror(player: Player)
 	player:SetAttribute("Stamps", #data.Stamps)
 	player:SetAttribute("StarterPack", if data.StarterPack > 0 then data.StarterPack else nil)
 	player:SetAttribute("StarterClaimed", data.StarterClaimed)
+	player:SetAttribute("LuckBoostUntil", if data.LuckBoostUntil > os.time() then data.LuckBoostUntil else nil)
 	player:SetAttribute("VipUntil", if data.VipUntil > os.time() then data.VipUntil else nil)
 	local set = data.Settings
 	player:SetAttribute("MusicVol", set.MusicVol or (if set.Music == false then 0 else 1))

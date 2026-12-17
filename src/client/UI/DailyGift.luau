@@ -73,7 +73,7 @@ local function describe(gift: { [string]: any }): (string, string)
 			("Every coin your visitors pay is doubled for %d minutes. Go and watch them!"):format(gift.Minutes or 5)
 	end
 	return "Lucky spins!",
-		("Your next %d spins in your %s have extra luck: rarer animals are more likely 🍀"):format(gift.Rolls or 5, gift.Pen or "enclosure")
+		("For the next %d minutes every spin has extra luck: rarer animals are more likely 🍀 Go and spin!"):format(gift.Minutes or 5)
 end
 
 local function open()
@@ -169,7 +169,17 @@ function DailyGift.Start()
 			local untilTime = player:GetAttribute("ZooBoostUntil")
 			local left = if type(untilTime) == "number" then untilTime - os.time() else 0
 			local rolls = player:GetAttribute("LuckyRolls")
-			if left > 0 then
+			local luckUntil = player:GetAttribute("LuckBoostUntil")
+			local luckLeft = if type(luckUntil) == "number" then luckUntil - os.time() else 0
+			if luckLeft > 0 and left > 0 then
+				chip.Text = ("🍀 lucky %s  ·  💰 x%d %s"):format(clock(luckLeft), Config.DailyGift.IncomeMultiplier, clock(left))
+				chip.BackgroundColor3 = Theme.Leaf
+				chip.Visible = true
+			elseif luckLeft > 0 then
+				chip.Text = ("🍀 lucky spins  %s"):format(clock(luckLeft))
+				chip.BackgroundColor3 = Theme.Leaf
+				chip.Visible = true
+			elseif left > 0 then
 				chip.Text = ("💰 x%d income  %s"):format(Config.DailyGift.IncomeMultiplier, clock(left))
 				chip.BackgroundColor3 = Theme.Sun
 				chip.Visible = true

@@ -112,7 +112,9 @@ function GachaMenu.Open(plot: number, penId: string?)
 	-- gift's extra luck while this enclosure has lucky spins left.
 	local function luckLevel(): number
 		local rolls = player:GetAttribute("LuckyRolls")
-		local lucky = player:GetAttribute("LuckyPlot") == plot and type(rolls) == "number" and rolls > 0
+		local boostUntil = player:GetAttribute("LuckBoostUntil")
+		local lucky = (player:GetAttribute("LuckyPlot") == plot and type(rolls) == "number" and rolls > 0)
+			or (type(boostUntil) == "number" and boostUntil > os.time())
 		return LuckMenu.Level(pen.Zone) + (if lucky then Config.DailyGift.LuckBonus else 0)
 	end
 	local weights = Luck.Weights(luckLevel())
@@ -298,9 +300,11 @@ function GachaMenu.Open(plot: number, penId: string?)
 	end
 	local luckConn = player:GetAttributeChangedSignal(Luck.Attribute(pen.Zone)):Connect(luckChanged)
 	local luckyConn = player:GetAttributeChangedSignal("LuckyRolls"):Connect(luckChanged)
+	local boostConn = player:GetAttributeChangedSignal("LuckBoostUntil"):Connect(luckChanged)
 	popup.Gui.Destroying:Connect(function()
 		luckConn:Disconnect()
 		luckyConn:Disconnect()
+		boostConn:Disconnect()
 	end)
 
 	-- Fill the reel. Before a spin it shows every animal in the zone once.

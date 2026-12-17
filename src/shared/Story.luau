@@ -78,7 +78,7 @@ Story.ToiletTip = {
 Story.GiftTip = {
 	"%s! Psst... I've left a little present for you. 🎁",
 	"See the gift button on the left of the screen? There's a new one every day.",
-	"Some days it doubles your whole zoo's earnings for a while. Other days it makes your next few spins extra lucky!",
+	"It makes every spin extra lucky for five whole minutes, so rarer animals turn up more often!",
 	"So pop in every day and open it. I like spoiling our keepers.",
 }
 

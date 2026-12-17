@@ -1,16 +1,13 @@
 --!strict
--- The daily gift (Cam, 16 Dec): once every UTC day the keeper has a present to open. Which
--- present changes from day to day (the same for everyone that day):
---   "Income": the whole zoo earns x2 for 5 minutes (Data.ZooBoostUntil, UpgradeService.ZooBoostFor)
---   "Luck": the next 5 spins in one of your enclosures, picked at random, get extra luck
---           levels (Data.LuckyRolls, used by GachaService)
+-- The daily gift (Cam, 16 Dec): once every UTC day the keeper has a present to open.
+-- Cam (17 Dec): it's always 5 minutes of boosted luck on every spin (Data.LuckBoostUntil,
+-- used by GachaService). Double income is now the VIP visitor's job (ShopService).
 -- Opened with the 🎁 button (client UI/DailyGift) through the DailyGift remote.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
-local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local PlotService = require(script.Parent:WaitForChild("PlotService"))
 local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
@@ -18,7 +15,6 @@ local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
 local DailyGiftService = {}
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
-local studioOpens = 0
 
 local function today(): number
 	return os.time() // 86400
@@ -51,37 +47,11 @@ local function open(player: Player): (boolean, any)
 	if data.GiftDay == today() then
 		return false, "You've opened today's gift. Come back tomorrow!"
 	end
-	local kind = DailyGiftService.KindFor(today())
-	if game:GetService("RunService"):IsStudio() then
-		-- Studio: take turns, so the Dev panel's "Gift again" shows both gifts.
-		studioOpens += 1
-		kind = if studioOpens % 2 == 1 then "Luck" else "Income"
-	end
-	-- Lucky rolls need an enclosure to roll in; without one, it's the income boost.
-	local plots: { string } = {}
-	for key, saved in data.Plots do
-		if PenCatalog.ById[saved.Pen] then
-			table.insert(plots, key)
-		end
-	end
-	table.sort(plots)
-	if #plots == 0 then
-		kind = "Income"
-	end
+	-- Cam (17 Dec): the gift is always a few minutes of boosted luck on every spin.
+	local kind = "Luck"
 	data.GiftDay = today()
-	local gift: { [string]: any } = { Kind = kind }
-	if kind == "Income" then
-		gift.Minutes = Config.DailyGift.IncomeMinutes
-		gift.Multiplier = Config.DailyGift.IncomeMultiplier
-		DailyGiftService.AddZooBoost(player, Config.DailyGift.IncomeMinutes)
-	else
-		local key = plots[math.random(1, #plots)]
-		local pen = PenCatalog.ById[data.Plots[key].Pen]
-		data.LuckyRolls = { Plot = key, Left = Config.DailyGift.LuckyRolls }
-		gift.Rolls = Config.DailyGift.LuckyRolls
-		gift.Plot = tonumber(key)
-		gift.Pen = pen.Name
-	end
+	data.LuckBoostUntil = math.max(os.time(), data.LuckBoostUntil or 0) + Config.DailyGift.LuckMinutes * 60
+	local gift: { [string]: any } = { Kind = kind, Minutes = Config.DailyGift.LuckMinutes }
 	EconomyLog.Milestone(player, "DailyGift_" .. kind)
 	PlayerData.Refresh(player)
 	return true, gift
@@ -94,7 +64,7 @@ function DailyGiftService.Start()
 		if action == "Open" then
 			return open(player)
 		elseif action == "Kind" then
-			return true, DailyGiftService.KindFor(today())
+			return true, "Luck"
 		end
 		return false, "Something went wrong."
 	end
