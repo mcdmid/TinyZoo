@@ -87,9 +87,12 @@ def paw(d, cx, cy, s, col):
 def plaque(logo):
     """Wooden zoo sign behind the title: rounded plank board with bear ears,
     a cocoa rim and leafy sprigs at two corners."""
+    lh0 = logo.size[1]
+    # letters 20% larger than the board was sized for (Cam, 17 Dec)
+    logo = logo.resize((int(logo.size[0] * 1.2), int(lh0 * 1.2)), Image.LANCZOS)
     lw, lh = logo.size
-    padx, pady = int(lh * 0.2), int(lh * 0.07)
-    ear = int(lh * 0.36)
+    padx, pady = int(lh0 * 0.2), int(lh0 * 0.07) - int(lh0 * 0.1)
+    ear = int(lh0 * 0.36)
     W, H = lw + padx * 2 + ear, lh + pady * 2 + ear * 2
     out = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     x0, y0 = ear // 2, ear
@@ -146,12 +149,12 @@ def plaque(logo):
     # leafy sprigs at bottom-left and top-right
     for (cx, cy, angs) in ((x0 + rad * 0.35, y1 - rad * 0.05, (150, 200, 245)), (x1 - rad * 0.3, y0 + rad * 0.12, (-30, 20, -75))):
         for a in angs:
-            leaf(d, cx, cy, int(lh * 0.3) + 10 * SS, a, COCOA, COCOA)
+            leaf(d, cx, cy, int(lh0 * 0.3) + 10 * SS, a, COCOA, COCOA)
         for a in angs:
-            leaf(d, cx, cy, int(lh * 0.3) + 5 * SS, a, CREAM, CREAM)
+            leaf(d, cx, cy, int(lh0 * 0.3) + 5 * SS, a, CREAM, CREAM)
         for i, a in enumerate(angs):
             c = (122, 196, 92) if i % 2 == 0 else (92, 170, 72)
-            leaf(d, cx, cy, int(lh * 0.3), a, c, tuple(int(v * 0.8) for v in c))
+            leaf(d, cx, cy, int(lh0 * 0.3), a, c, tuple(int(v * 0.8) for v in c))
     out.alpha_composite(logo, ((W - lw) // 2 + 0, y0 + (y1 - y0 - lh) // 2))
     return out
 
