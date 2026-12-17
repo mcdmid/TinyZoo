@@ -115,7 +115,6 @@ if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     icon()
     thumb('raw_zoo.png', 'thumb_1_zoo', 'Build your dream zoo!', LEAF)
-    thumb('raw_lineup.png', 'thumb_2_animals', 'Collect 200 cute animals!', BERRY,
-          '20 zones, from the Garden to the Volcano')
+    thumb('raw_lineup.png', 'thumb_2_animals', 'Collect over 200 cute animals!', BERRY)
     thumb('raw_close.png', 'thumb_3_visitors', 'Happy visitors, more coins!', SUN)
     thumb('raw_island.png', 'thumb_4_island', "Fly to your friends' zoos!", SKY)

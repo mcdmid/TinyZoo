@@ -132,42 +132,45 @@ def render_zoo(out, close=False):
         lib.render(os.path.join(out, 'raw_zoo.png'))
 
 
-def lineup(names):
-    """Animals standing in a row on a cream stage, by name from zoo200."""
+def lineup(rows):
+    """Rows of animals on a cream stage (first row at the back), by name from zoo200."""
     w = Vox()
-    specs = []
-    for zname, animals in zoo200.ZONES:
-        for (nm, rar, spec) in animals:
-            if nm in names:
-                specs.append((names.index(nm), nm, rar, spec))
-    specs.sort()
-    x = 0
-    placed = []
-    for _, nm, rar, spec in specs:
-        sp = dict(spec)
-        sp['aquatic'] = False
-        v = kit.make(sp)
-        xs = [k[0] for k in v.d]
-        ys = [k[1] for k in v.d]
-        wdt = max(xs) - min(xs) + 1
-        w.merge(v, x - min(xs), -min(ys), 4)
-        placed.append((nm, rar, x + wdt / 2))
-        x += wdt + 8
-    for xx in range(-12, x + 4):
-        for yy in range(-6, 26):
-            for zz in range(0, 4):
-                w.d[(xx, yy, zz)] = H('#fff4e0') if zz == 3 else H('#e8d3a8')
-    return w, x, placed
+    built = []
+    for names in rows:
+        row = []
+        for nm in names:
+            v = kit.make(spec_of(nm))
+            xs = [k[0] for k in v.d]
+            ys = [k[1] for k in v.d]
+            row.append((v, min(xs), max(xs) - min(xs) + 1, min(ys)))
+        built.append(row)
+    widths = [sum(r[2] for r in row) + 8 * (len(row) - 1) for row in built]
+    width = max(widths)
+    depth, step = 30, 14
+    n = len(built)
+    for ri, row in enumerate(built):
+        tier = n - 1 - ri  # back rows stand on higher steps
+        y = tier * depth
+        x = (width - widths[ri]) // 2
+        for v, mx, wdt, my in row:
+            w.merge(v, x - mx, y - my + 4, 4 + tier * step)
+            x += wdt + 8
+    for tier in range(n):
+        top = 3 + tier * step
+        for xx in range(-12, width + 12):
+            for yy in range(tier * depth - 6 if tier else -6, depth * n):
+                for zz in range(0, top + 1):
+                    w.d[(xx, yy, zz)] = H('#fff4e0') if zz == top else H('#e8d3a8')
+    return w, width, len(built) * depth
 
 
-def render_lineup(out, names, fname, samples):
+def render_lineup(out, rows, fname, samples):
     lib.reset()
     lib.setup_scene(res=(1920, 1080), samples=samples, floor='#bfe6c4', bg='#bfe6c4')
-    w, width, placed = lineup(names)
+    w, width, deep = lineup(rows)
     lib.build(w, 'Lineup')
-    lib.camera(((width / 2 - 3) * lib.V, 0.9, 1.1), dist=40, elev=16, azim=-8, ortho=width * lib.V * 1.06)
+    lib.camera((width / 2 * lib.V, deep / 2 * lib.V, 1.95), dist=40, elev=22, azim=-8, ortho=width * lib.V * 1.04)
     lib.render(os.path.join(out, fname))
-    return placed
 
 
 def spec_of(nm):
@@ -247,6 +250,7 @@ if __name__ == '__main__':
     if 'close' in what:
         render_zoo(out, close=True)
     if 'lineup' in what:
-        render_lineup(out, ['Axolotl', 'Peacock', 'Giant Panda', 'Unicorn', 'Lion', 'Snow Leopard', 'Lily-crown Capybara', 'Sea Otter'], 'raw_lineup.png', smp)
+        render_lineup(out, [['Axolotl', 'Peacock', 'Giant Panda', 'Unicorn', 'Lion', 'Snow Leopard', 'Lily-crown Capybara', 'Sea Otter'],
+                            ['Red Panda', 'Koala', 'Penguin', 'Fox Kit', 'Quokka', 'Puffin', 'Moon Bunny', 'Fairy Fox']], 'raw_lineup.png', smp)
     if 'island' in what:
         render_island(out, smp)
