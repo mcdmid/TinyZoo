@@ -100,9 +100,9 @@ def icon():
     im = Image.open(f'{RAW}/raw_icon.png').convert('RGBA').resize((S, S), Image.LANCZOS)
     # title on top, over the open grass, in the shop/HUD style
     import title_sign
-    t = title_sign.build(1000)
-    t = t.resize((900, int(t.height * 900 / t.width)), Image.LANCZOS)
-    im.alpha_composite(t, ((S - t.width) // 2, 6))
+    t = title_sign.build(1000, board=True)
+    t = t.resize((760, int(t.height * 760 / t.width)), Image.LANCZOS)
+    im.alpha_composite(t, ((S - t.width) // 2, 20))
     d = ImageDraw.Draw(im)
     for x, y, r in ((90, 330, 30), (1110, 260, 26), (1040, 380, 16)):
         sparkle(d, x, y, r, (255, 255, 255))

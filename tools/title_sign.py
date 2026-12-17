@@ -84,7 +84,79 @@ def paw(d, cx, cy, s, col):
         d.ellipse([cx + dx * s - r, cy + dy * s - r, cx + dx * s + r, cy + dy * s + r], fill=col)
 
 
-def build(WIDTH=1600):
+def plaque(logo):
+    """Wooden zoo sign behind the title: rounded plank board with bear ears,
+    a cocoa rim and leafy sprigs at two corners."""
+    lw, lh = logo.size
+    padx, pady = int(lh * 0.2), int(lh * 0.07)
+    ear = int(lh * 0.36)
+    W, H = lw + padx * 2 + ear, lh + pady * 2 + ear * 2
+    out = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    x0, y0 = ear // 2, ear
+    x1, y1 = W - ear // 2, H - ear // 2
+    rad = int((y1 - y0) * 0.42)
+    wood, wood_d, wood_l = (196, 140, 92), (168, 112, 70), (214, 164, 112)
+    ear_pos = [(x0 + rad * 0.9, y0 + ear * 0.15), (x1 - rad * 0.9, y0 + ear * 0.15)]
+
+    def shape(grow_by):
+        m = Image.new('L', (W, H), 0)
+        d = ImageDraw.Draw(m)
+        g = grow_by
+        d.rounded_rectangle([x0 - g, y0 - g, x1 + g, y1 + g], radius=rad + g, fill=255)
+        for ex, ey in ear_pos:
+            d.ellipse([ex - ear * 0.62 - g, ey - ear * 0.62 - g, ex + ear * 0.62 + g, ey + ear * 0.62 + g], fill=255)
+        return m
+
+    rim = shape(10 * SS)
+    sh = rim.filter(ImageFilter.GaussianBlur(14 * SS)).point(lambda v: int(v * 0.45))
+    out.alpha_composite(layer_from(sh, COCOA), (0, 0))
+    out.alpha_composite(layer_from(rim, COCOA))
+    body = shape(0)
+    out.alpha_composite(layer_from(body, wood))
+    # planks: horizontal grooves and soft grain
+    d = ImageDraw.Draw(out)
+    planks = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    pd = ImageDraw.Draw(planks)
+    n = 3
+    for i in range(1, n):
+        y = y0 + (y1 - y0) * i // n
+        pd.line([(0, y), (W, y)], fill=wood_d + (255,), width=5 * SS)
+        pd.line([(0, y + 5 * SS), (W, y + 5 * SS)], fill=wood_l + (255,), width=2 * SS)
+    import random
+    rnd = random.Random(4)
+    for k in range(26):
+        y = rnd.randint(y0, y1)
+        x = rnd.randint(x0, x1)
+        pd.rounded_rectangle([x, y, x + rnd.randint(60, 220) * SS // 2, y + 3 * SS], radius=2 * SS, fill=wood_d + (140,))
+    # top highlight band
+    pd.rounded_rectangle([x0 + rad // 2, y0 + 34 * SS, x1 - rad // 2, y0 + 46 * SS], radius=8 * SS, fill=(255, 230, 190, 90))
+    pm = Image.composite(planks.split()[3], Image.new('L', (W, H), 0), body)
+    planks.putalpha(pm)
+    out.alpha_composite(planks)
+    # inner ears
+    d = ImageDraw.Draw(out)
+    for ex, ey in ear_pos:
+        r = ear * 0.34
+        d.ellipse([ex - r, ey - r - ear * 0.06, ex + r, ey + r - ear * 0.06], fill=(240, 170, 150))
+    # nails
+    for nx, ny in ((x0 + rad * 0.45, (y0 + y1) / 2), (x1 - rad * 0.45, (y0 + y1) / 2)):
+        r = 9 * SS
+        d.ellipse([nx - r, ny - r, nx + r, ny + r], fill=(150, 98, 62))
+        d.ellipse([nx - r * 0.5, ny - r * 0.6, nx + r * 0.2, ny - r * 0.1], fill=wood_l)
+    # leafy sprigs at bottom-left and top-right
+    for (cx, cy, angs) in ((x0 + rad * 0.35, y1 - rad * 0.05, (150, 200, 245)), (x1 - rad * 0.3, y0 + rad * 0.12, (-30, 20, -75))):
+        for a in angs:
+            leaf(d, cx, cy, int(lh * 0.3) + 10 * SS, a, COCOA, COCOA)
+        for a in angs:
+            leaf(d, cx, cy, int(lh * 0.3) + 5 * SS, a, CREAM, CREAM)
+        for i, a in enumerate(angs):
+            c = (122, 196, 92) if i % 2 == 0 else (92, 170, 72)
+            leaf(d, cx, cy, int(lh * 0.3), a, c, tuple(int(v * 0.8) for v in c))
+    out.alpha_composite(logo, ((W - lw) // 2 + 0, y0 + (y1 - y0 - lh) // 2))
+    return out
+
+
+def build(WIDTH=1600, board=False):
     size = 300 * SS
     word1 = [('T', 'T', -6, 0), ('i', 'i', 4, -14), ('n', 'n', -3, 8), ('y', 'y', 6, -4)]
     word2 = [('Z', 'Z', -5, 2), ('o', 'o1', 5, -10), ('o', 'o2', -4, 6)]
@@ -178,10 +250,13 @@ def build(WIDTH=1600):
     sparkle(W - int(size * 0.75), H - int(size * 0.62), 15 * SS)
 
     out = out.crop(out.getbbox())
+    if board:
+        out = plaque(out)
+        out = out.crop(out.getbbox())
     w = WIDTH
     h = int(out.height * w / out.width)
     return out.resize((w, h), Image.LANCZOS)
 
 
 if __name__ == '__main__':
-    build(int(sys.argv[2]) if len(sys.argv) > 2 else 1600).save(sys.argv[1])
+    build(int(sys.argv[2]) if len(sys.argv) > 2 else 1600, '--board' in sys.argv).save(sys.argv[1])

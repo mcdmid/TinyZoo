@@ -383,7 +383,7 @@ ZONES = [
    feature=lambda w, x, y: climb(w, x, y, [(32, 44, 1, 10), (48, 44, 1, 10), (32, 60, 1, 10), (48, 60, 1, 10)], C('#c8603a', '#a84e2e', '#d87a4a'), 51),
    cosy=lambda w, x, y: (palm_acacia(w, x + 66, y + 38, base=0),),
    deco=lambda w, x, y: (water(w, x + 6, y + 8, x + 26, y + 22, 2, seed=3), [tuft(w, x + 8 + i * 8, y + 32 + (i % 2) * 5, H('#d8b050'), 4) for i in range(3)], rock(w, x + 66, y + 18, 3, C('#d87a4a', '#c8603a', '#e8a070'))),
-   animals=[[(0, 18, 30, 0)], [(0, 18, 30, 0), (7, 36, 24, 0)], [(0, 14, 28, 0), (7, 36, 24, 0), (1, 56, 14, 0), (9, 12, 48, 0)]]),
+   animals=[[(0, 18, 30, 0)], [(0, 18, 30, 0), (7, 36, 24, 0)], [(0, 14, 28, 0), (7, 36, 24, 0), (1, 56, 14, 0), (9, 38, 45, 0.625)]]),
  Z(name='Jungle Canopy', floor=C('#4f9f4a', '#3e8540', '#7a5236', '#66b85a'),
    fence=lambda w, x, y: fence_stakes(w, x, y, C('#a8d06a', '#8ab858', '#c0e080'), 11, 14, gap=1, band=((4, 9), H('#3e8540'))),
    feature=lambda w, x, y: treehouse(w, x + 40, y + 46),

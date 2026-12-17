@@ -205,7 +205,7 @@ def render_icon(out, samples):
     thing(w, DI.sunflowers(), -24, 20)
     thing(w, DI.flower_bush(), 90, 30)
     lib.build(w, 'Icon', water=B.WATER_COLS)
-    lib.camera((2.5, 2.7, 2.0), dist=60, elev=40, azim=-26, ortho=6.6)
+    lib.camera((2.5, 2.7, 3.0), dist=60, elev=40, azim=-26, ortho=7.0)
     lib.render(os.path.join(out, 'raw_icon.png'))
 
 
