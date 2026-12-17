@@ -28,6 +28,22 @@ export type Box = {
 	Climb: boolean?,
 }
 
+-- A den on the enclosure floor: middle, the way its doorway faces, and half its width.
+export type Den = { Centre: Vector2, Look: Vector2, Half: number }
+
+type DenState = { Den: Den, Busy: any? }
+
+type Hide = {
+	State: DenState,
+	Phase: string, -- "in" (popping in), "hidden" (eyes peeping), "out" (popping out)
+	T: number,
+	From: Vector2, -- the spot outside the doorway
+	Until: number,
+	Blink: number,
+	Eyes: Model?,
+	Transparency: number,
+}
+
 type Animal = {
 	Id: string,
 	Rarity: string,
@@ -42,6 +58,9 @@ type Animal = {
 	Level: number, -- height of what it stands on, studs above the floor
 	JumpFrom: number,
 	JumpT: number, -- 0..1 while hopping between levels, 1 when settled
+	NextDen: number, -- os.clock() when it may hide in a den again
+	DenGoal: DenState?, -- walking to this den's doorway
+	Hide: Hide?,
 }
 
 type Pen = {
@@ -49,6 +68,7 @@ type Pen = {
 	Ground: number,
 	Obstacles: { Box },
 	Climbs: { Box },
+	Dens: { DenState },
 	Animals: { Animal },
 	Folder: Folder,
 }
@@ -209,14 +229,192 @@ local function advanceJump(a: Animal, dt: number)
 	end
 end
 
+-- Dens ---------------------------------------------------------------------------------------
+
+local function doorSpot(den: Den, radius: number): Vector2
+	return den.Centre + den.Look * (den.Half + radius + 0.3)
+end
+
+local function insideSpot(den: Den): Vector2
+	return den.Centre + den.Look * (den.Half * 0.35)
+end
+
+local function makeEyes(pen: Pen, den: Den): Model
+	local eyes = Instance.new("Model")
+	eyes.Name = "DenEyes"
+	local side = Vector2.new(-den.Look.Y, den.Look.X)
+	local base = den.Centre + den.Look * (den.Half - 0.6)
+	for _, s in { -1, 1 } do
+		local p = base + side * (0.3 * s)
+		local eye = Instance.new("Part")
+		eye.Name = "Eye"
+		eye.Shape = Enum.PartType.Ball
+		eye.Size = Vector3.new(0.3, 0.3, 0.3)
+		eye.Material = Enum.Material.Neon
+		eye.Color = Color3.fromRGB(255, 246, 214)
+		eye.Anchored, eye.CanCollide, eye.CanQuery, eye.CanTouch, eye.CastShadow = true, false, false, false, false
+		eye.CFrame = CFrame.lookAt(Vector3.new(p.X, pen.Ground + 0.95, p.Y), Vector3.new(p.X + den.Look.X, pen.Ground + 0.95, p.Y + den.Look.Y))
+		eye.Parent = eyes
+		local pupil = Instance.new("Part")
+		pupil.Name = "Pupil"
+		pupil.Shape = Enum.PartType.Ball
+		pupil.Size = Vector3.new(0.15, 0.15, 0.15)
+		pupil.Material = Enum.Material.SmoothPlastic
+		pupil.Color = Color3.fromRGB(40, 28, 24)
+		pupil.Anchored, pupil.CanCollide, pupil.CanQuery, pupil.CanTouch, pupil.CastShadow = true, false, false, false, false
+		pupil.CFrame = eye.CFrame * CFrame.new(0, 0, -0.1)
+		pupil.Parent = eyes
+	end
+	eyes.Parent = pen.Folder
+	return eyes
+end
+
+local function setBlink(eyes: Model?, closed: boolean)
+	if not eyes then
+		return
+	end
+	for _, part in eyes:GetChildren() do
+		if part:IsA("BasePart") then
+			part.Transparency = if closed then 1 else 0
+		end
+	end
+end
+
+local function releaseDen(a: Animal)
+	if a.DenGoal and a.DenGoal.Busy == a then
+		a.DenGoal.Busy = nil
+	end
+	a.DenGoal = nil
+end
+
+-- Ends a hide at once (den picked up, animal released...): visible again, eyes gone.
+local function abortHide(a: Animal)
+	local h = a.Hide
+	if h then
+		if h.Eyes then
+			h.Eyes:Destroy()
+		end
+		a.Part.Transparency = h.Transparency
+		if h.State.Busy == a then
+			h.State.Busy = nil
+		end
+		a.Hide = nil
+		a.Pos, a.Target = h.From, h.From
+		a.NextDen = os.clock() + Config.Animals.DenCooldown
+	end
+	releaseDen(a)
+end
+
+-- Maybe send an animal that's ready to hide to a free den's doorway. True if it's going.
+local function tryDen(pen: Pen, a: Animal): boolean
+	local cfg = Config.Animals
+	if #pen.Dens == 0 or os.clock() < a.NextDen or rng:NextNumber() > cfg.DenChance then
+		return false
+	end
+	local start = rng:NextInteger(1, #pen.Dens)
+	for i = 0, #pen.Dens - 1 do
+		local state = pen.Dens[(start + i - 1) % #pen.Dens + 1]
+		if state.Busy == nil then
+			local door = doorSpot(state.Den, a.Radius)
+			if
+				standLevel(pen, door, a.Radius) == 0
+				and not tooClose(pen, a, door, a.Radius)
+				and pathClear(pen, a.Pos, door, a.Radius)
+			then
+				state.Busy = a
+				a.DenGoal = state
+				a.Target = door
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function startHide(a: Animal)
+	local state = a.DenGoal :: DenState
+	a.DenGoal = nil
+	local look = state.Den.Look
+	a.Yaw = math.atan2(-look.X, -look.Y)
+	a.Hide = {
+		State = state,
+		Phase = "in",
+		T = 0,
+		From = a.Pos,
+		Until = 0,
+		Blink = rng:NextNumber(2, 4),
+		Eyes = nil,
+		Transparency = a.Part.Transparency,
+	}
+end
+
+local function stepHide(pen: Pen, a: Animal, dt: number)
+	local h = a.Hide :: Hide
+	local den = h.State.Den
+	local inside = insideSpot(den)
+	local hopTime = 0.45
+	if h.Phase == "in" or h.Phase == "out" then
+		h.T = math.min(1, h.T + dt / hopTime)
+		local t = if h.Phase == "in" then h.T else 1 - h.T
+		local p = h.From:Lerp(inside, t)
+		local arc = math.sin(math.pi * h.T) * 1.2
+		-- shrink a little into the dark as it goes in
+		a.Part.CFrame = CFrame.new(p.X, pen.Ground + a.HalfHeight + arc, p.Y)
+			* CFrame.Angles(0, a.Yaw + Config.ModelFacingYaw, 0)
+		if h.T >= 1 then
+			if h.Phase == "in" then
+				a.Part.Transparency = 1
+				h.Eyes = makeEyes(pen, den)
+				h.Phase = "hidden"
+				h.Until = os.clock() + Config.Animals.DenHideTime
+			else
+				a.Hide = nil
+				if h.State.Busy == a then
+					h.State.Busy = nil
+				end
+				a.Pos, a.Target = h.From, h.From
+				a.Level, a.JumpT = 0, 1
+				a.Yaw += math.pi -- facing out of the den
+				a.Wait = rng:NextNumber(1, 2.5)
+				a.NextDen = os.clock() + Config.Animals.DenCooldown
+				place(pen, a, 0)
+			end
+		end
+	elseif h.Phase == "hidden" then
+		h.Blink -= dt
+		if h.Blink <= 0 then
+			setBlink(h.Eyes, true)
+			if h.Blink <= -0.15 then
+				setBlink(h.Eyes, false)
+				h.Blink = rng:NextNumber(2, 4.5)
+			end
+		end
+		if os.clock() >= h.Until then
+			if h.Eyes then
+				h.Eyes:Destroy()
+				h.Eyes = nil
+			end
+			a.Part.Transparency = h.Transparency
+			h.Phase, h.T = "out", 0
+		end
+	end
+end
+
 local function stepAnimal(pen: Pen, a: Animal, dt: number)
 	local cfg = Config.Animals
+	if a.Hide then
+		stepHide(pen, a, dt)
+		return
+	end
 	advanceJump(a, dt)
 	if a.Wait > 0 then
 		a.Wait -= dt
 		place(pen, a, 0)
 		if a.Wait <= 0 then
-			a.Target = randomSpot(pen, a, a.Pos, a.Radius) or a.Pos
+			releaseDen(a)
+			if not tryDen(pen, a) then
+				a.Target = randomSpot(pen, a, a.Pos, a.Radius) or a.Pos
+			end
 		end
 		return
 	end
@@ -224,6 +422,10 @@ local function stepAnimal(pen: Pen, a: Animal, dt: number)
 	local toTarget = a.Target - a.Pos
 	local dist = toTarget.Magnitude
 	if dist < 0.1 then
+		if a.DenGoal and (a.Pos - doorSpot(a.DenGoal.Den, a.Radius)).Magnitude < 0.3 then
+			startHide(a)
+			return
+		end
 		a.Wait = rng:NextNumber(cfg.PauseMin, cfg.PauseMax)
 		return
 	end
@@ -294,6 +496,7 @@ function AnimalService.SetPen(plot: number, centre: Vector3, size: number, obsta
 		Ground = centre.Y,
 		Obstacles = {},
 		Climbs = {},
+		Dens = {},
 		Animals = {},
 		Folder = folder,
 	}
@@ -313,6 +516,9 @@ function AnimalService.SetObstacles(plot: number, obstacles: { Box })
 	end
 	pen.Obstacles, pen.Climbs = solid, climbs
 	for _, a in pen.Animals do
+		if a.Hide then
+			continue
+		end
 		local level = standLevel(pen, a.Pos, a.Radius)
 		if level == nil then
 			local spot = randomSpot(pen, a, nil, a.Radius)
@@ -328,6 +534,45 @@ function AnimalService.SetObstacles(plot: number, obstacles: { Box })
 			a.Target = a.Pos
 		end
 		place(pen, a, 0)
+	end
+end
+
+-- Tells the animals in a plot where its floor dens are (after decor changes).
+function AnimalService.SetDens(plot: number, dens: { Den })
+	local pen = pens[plot]
+	if not pen then
+		return
+	end
+	local old = pen.Dens
+	local new: { DenState } = {}
+	for _, den in dens do
+		local state: DenState = { Den = den, Busy = nil }
+		for _, o in old do
+			if (o.Den.Centre - den.Centre).Magnitude < 0.1 and (o.Den.Look - den.Look).Magnitude < 0.1 then
+				state.Busy = o.Busy -- same den, keep whoever is using it
+				for _, a in pen.Animals do
+					if a.DenGoal == o then
+						a.DenGoal = state
+					end
+					if a.Hide and a.Hide.State == o then
+						a.Hide.State = state
+					end
+				end
+			end
+		end
+		table.insert(new, state)
+	end
+	pen.Dens = new
+	-- Anyone still tied to a den that's gone comes out now.
+	for _, a in pen.Animals do
+		local h = a.Hide
+		if h and not table.find(new, h.State) then
+			abortHide(a)
+			place(pen, a, 0)
+		elseif a.DenGoal and not table.find(new, a.DenGoal) then
+			a.DenGoal = nil
+			a.Target = a.Pos
+		end
 	end
 end
 
@@ -365,6 +610,7 @@ function AnimalService.RemoveAnimal(plot: number, id: string): boolean
 	end
 	for i, a in pen.Animals do
 		if a.Id == id then
+			abortHide(a)
 			a.Part:Destroy()
 			table.remove(pen.Animals, i)
 			return true
@@ -403,6 +649,7 @@ function AnimalService.AddAnimal(plot: number, id: string, pop: boolean?): boole
 		Level = 0,
 		JumpFrom = 0,
 		JumpT = 1,
+		NextDen = os.clock() + rng:NextNumber(Config.Animals.DenFirstMin, Config.Animals.DenFirstMax),
 	}
 	-- Somewhere free if possible; otherwise the middle (it will find room as others move).
 	local spot = randomSpot(pen, nil, nil, radius)

@@ -50,6 +50,7 @@ local tourName: string? = nil
 local plotModels: { [number]: Model } = {}
 local prompts: { [number]: ProximityPrompt } = {}
 local baseBoxes: { [number]: { AnimalService.Box } } = {} -- solid parts of the enclosure itself
+local baseDens: { [number]: { AnimalService.Den } } = {} -- sleeping dens built into a pen design
 local floorTiles: { [number]: { [number]: BasePart } } = {} -- per plot, per cell (x * 5 + z), for pools
 local busy: { [Player]: boolean } = {}
 local signs: { [number]: Model } = {}
@@ -225,6 +226,25 @@ local function footprint(part: BasePart, ground: number, climb: boolean?): Anima
 	}
 end
 
+-- A sleeping den on the enclosure floor, for animals to hide in (Cam, 17 Dec). Its doorway is
+-- on the piece's front (Config.Animals.DenDoorTurn quarter turns if a model faces another way).
+local function denOf(cell: BasePart, ground: number): AnimalService.Den?
+	local bottom = cell.Position.Y - cell.Size.Y / 2 - ground
+	if math.abs(bottom) > 0.6 then
+		return nil -- up on a block: animals only hide in dens on the floor
+	end
+	local cf = cell.CFrame * CFrame.Angles(0, math.rad(90 * Config.Animals.DenDoorTurn), 0)
+	local look = Vector2.new(cf.LookVector.X, cf.LookVector.Z)
+	if look.Magnitude < 0.5 then
+		return nil
+	end
+	return {
+		Centre = Vector2.new(cell.Position.X, cell.Position.Z),
+		Look = look.Unit,
+		Half = math.max(cell.Size.X, cell.Size.Z) / 2,
+	}
+end
+
 -- Puts a hand-built pen kit design on the plot. Returns its parts and the solid boxes.
 local function buildDesign(source: Model, plot: number, model: Model): ({ BasePart }, { AnimalService.Box })
 	local design = MapBuilder.PlaceDesign(source, plot)
@@ -236,8 +256,19 @@ local function buildDesign(source: Model, plot: number, model: Model): ({ BasePa
 			table.insert(parts, inst)
 		end
 	end
+	local dens = {}
+	baseDens[plot] = dens
 	for _, piece in design:GetChildren() do
 		local kind = piece:GetAttribute("Kind")
+		if kind == "Den" and piece:IsA("Model") then
+			local cell = piece:FindFirstChild("Cell")
+			if cell and cell:IsA("BasePart") then
+				local den = denOf(cell, ground)
+				if den then
+					table.insert(dens, den)
+				end
+			end
+		end
 		if piece:IsA("Model") and kind ~= nil and not WALK_OVER[kind] then
 			for _, part in piece:GetChildren() do
 				if part:IsA("BasePart") and part.Name ~= "Cell" then
@@ -257,6 +288,7 @@ local function buildPieces(pen: PenCatalog.Pen, plot: number, model: Model): ({ 
 	local centre = ZooPlots.Centres[plot]
 	local plotTurn = CFrame.Angles(0, math.rad(90 * ZooPlots.Turns[plot]), 0)
 	local parts, boxes = {}, {}
+	baseDens[plot] = {}
 	for _, piece in pen.Pieces do
 		local template = AssetLibrary.Get(piece.Name)
 		if template then
@@ -345,6 +377,7 @@ function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
 	folder.Name = "Decor"
 	local frame = PlotService.Frame(plot)
 	local boxes = table.clone(baseBoxes[plot] or {})
+	local dens = table.clone(baseDens[plot] or {})
 	local now = Workspace:GetServerTimeNow()
 	local items = (if saved then saved.Decor else nil) or {}
 	-- Pool blocks replace their cell's floor tile.
@@ -407,6 +440,12 @@ function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
 				end
 			end
 		end
+		if info.Kind == "Den" then
+			local den = denOf(cell, ZooPlots.Centres[plot].Y)
+			if den then
+				table.insert(dens, den)
+			end
+		end
 		if not WALK_OVER[info.Kind] then
 			for _, part in piece:GetChildren() do
 				if part:IsA("BasePart") and part ~= cell then
@@ -421,6 +460,7 @@ function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
 	end
 	folder.Parent = model
 	AnimalService.SetObstacles(plot, boxes)
+	AnimalService.SetDens(plot, dens)
 end
 
 -- Rebuilds one plot from the owner's save. With pop, the enclosure bounces in, rippling

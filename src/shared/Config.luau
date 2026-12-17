@@ -71,6 +71,14 @@ Config.Animals = {
 	ClimbChance = 0.35, -- how often a stroll heads for the top of a climb block
 	JumpTime = 0.4, -- seconds for a hop up or down
 	JumpArc = 1.6, -- studs above the higher level at the top of the hop
+	-- Dens (Cam, 17 Dec): now and then an animal pops into a den on the floor and only its
+	-- eyes peep out of the dark doorway, then it pops back out and won't do it again for a while.
+	DenHideTime = 30, -- seconds inside
+	DenCooldown = 600, -- seconds before that animal hides again
+	DenFirstMin = 30, -- a new animal's first hide comes this many seconds after it arrives...
+	DenFirstMax = 150, -- ...at most this many
+	DenChance = 0.5, -- chance a stroll heads for a den once the animal is allowed to hide
+	DenDoorTurn = 0, -- quarter turns from the den model's front to its doorway (fix if it's wrong)
 }
 
 -- The ticket office at the zoo entrance. Visitors only come once it's built. The starting
