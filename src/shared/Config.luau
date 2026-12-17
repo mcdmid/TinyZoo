@@ -121,6 +121,10 @@ Config.Zookeeper = {
 	-- If a player hasn't used the Build button after this many seconds of play (this visit),
 	-- she walks over and suggests it (once per visit; only if they can afford a piece).
 	BuildNudgeAfter = 600,
+	-- Feature tips after the tutorial (daily gift, passport, Auto-roll), once each ever.
+	TipQuietSeconds = 45, -- she waits this long after her last chat before the next tip
+	PassportTipAfter = 180, -- seconds after the gift tip before the passport tip
+	AutoRollTipSpins = 15, -- spins in one visit before she mentions Auto-roll
 }
 
 -- Studio-only test buttons (the dev panel never appears in a live server).

@@ -293,7 +293,7 @@ local function refresh()
 	local open: { [number]: boolean } = {}
 	for _, id in ids do
 		local card = VisitService.LoadCard(id)
-		if card then
+		if card and card.G ~= "Closed" then -- closed gates stay off the island
 			table.insert(list, card)
 			open[id] = VisitService.IsOpen(id)
 		end

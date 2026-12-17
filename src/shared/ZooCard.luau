@@ -35,6 +35,7 @@ export type Card = {
 	Tk: boolean, -- has the ticket office
 	Ph: { number }, -- photo camera (position + look), empty = default
 	At: number, -- os.time() written
+	G: string?, -- zoo gate: "Open", "Friends" or "Closed" (nil = open)
 }
 
 local MAX_DECOR = 120
@@ -81,12 +82,13 @@ function ZooCard.FromData(data: any, userId: number, name: string, centres: { [n
 		Tk = data.TicketOffice == true,
 		Ph = table.clone(data.Photo),
 		At = os.time(),
+		G = data.Gate,
 	}
 end
 
 -- A short fingerprint, so the zoo's server only rewrites the card when something changed.
 function ZooCard.Fingerprint(card: Card): string
-	local parts = { card.N, card.C, tostring(card.L), table.concat(card.Ar, ","), card.Pa, tostring(card.Tk), table.concat(card.Ph, ",") }
+	local parts = { card.N, card.C, tostring(card.L), table.concat(card.Ar, ","), card.Pa, tostring(card.Tk), table.concat(card.Ph, ","), card.G or "Open" }
 	for _, p in card.Pl do
 		table.insert(parts, ("%s@%g,%g,%d:%s"):format(p.P, p.X, p.Z, p.T, table.concat(p.A, ",")))
 	end

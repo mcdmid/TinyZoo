@@ -73,6 +73,29 @@ Story.ToiletTip = {
 	"Pop a toilet block somewhere near the paths, and watch the smiles come back!",
 }
 
+-- Feature tips (Cam, 17 Dec): once the tutorial is over, Nikki tells each new keeper about
+-- the daily gift, then the passport, and about Auto-roll after they've spun a lot. Once each.
+Story.GiftTip = {
+	"%s! Psst... I've left a little present for you. 🎁",
+	"See the gift button on the left of the screen? There's a new one every day.",
+	"Some days it doubles your whole zoo's earnings for a while. Other days it makes your next few spins extra lucky!",
+	"So pop in every day and open it. I like spoiling our keepers.",
+}
+
+Story.PassportTip = {
+	"Oh, %s! Have you got your Zoo Passport yet? It's the little book button on the left of the screen.",
+	"Fly to another keeper's zoo with the airplane in the car park, and you'll get a stamp.",
+	"Every few stamps, the zoo gives you a reward: double earnings for ten whole minutes!",
+	"And Zoo Island counts too. Collect them all!",
+}
+
+Story.AutoRollTip = {
+	"Wow, %s, you've been spinning a LOT! My thumbs ache just watching. 😅",
+	"Did you know there's an Auto button in the gacha box?",
+	"With Auto-roll it keeps spinning for you, and stops when the enclosure's full or the coins run out.",
+	"Then you can sit back and watch the animals roll in!",
+}
+
 -- The line shown at the top of the screen (with the guidance trail) for each objective.
 Story.Objectives = {
 	MeetKeeper = "Say hello to Zookeeper Nikki",

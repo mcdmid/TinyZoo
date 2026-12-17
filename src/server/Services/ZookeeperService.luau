@@ -732,12 +732,49 @@ local function checkToilets(owner: Player, data: PlayerData.Data)
 	nudgeFor = owner
 end
 
+-- Feature tips (Cam, 17 Dec): after the tutorial she tells each keeper about the daily
+-- gift, then the passport a few minutes later, and about Auto-roll once they've spun a lot
+-- in one go. Each tip is given once ever (Data.Tips.Gift / Passport / AutoRoll), and only
+-- after she's been quiet for a while, so she doesn't chatter.
+local quietSince = os.clock()
+local giftTipAt = 0
+local function checkFeatureTips(owner: Player, data: PlayerData.Data)
+	if nudgeFor ~= nil or talking[owner] ~= nil or not PlayerData.TutorialDone(data) or not data.TicketOffice then
+		quietSince = os.clock()
+		return
+	end
+	if os.clock() - quietSince < Config.Zookeeper.TipQuietSeconds then
+		return
+	end
+	local lines, id = nil, ""
+	if not data.Tips.Gift and owner:GetAttribute("GiftReady") == true then
+		lines, id = Story.GiftTip, "GiftTip"
+		data.Tips.Gift = true
+		giftTipAt = os.clock()
+	elseif not data.Tips.Passport and (data.Tips.Gift and os.clock() - giftTipAt >= Config.Zookeeper.PassportTipAfter) then
+		lines, id = Story.PassportTip, "PassportTip"
+		data.Tips.Passport = true
+	elseif not data.Tips.AutoRoll and ((owner:GetAttribute("SessionSpins") :: number?) or 0) >= Config.Zookeeper.AutoRollTipSpins then
+		lines, id = Story.AutoRollTip, "AutoRollTip"
+		data.Tips.AutoRoll = true
+	end
+	if lines then
+		nudgeLines = lines
+		nudgeId = id
+		nudgeFor = owner
+		quietSince = os.clock()
+	end
+end
+
 local function update()
 	local owner = PlotService.GetOwner()
 	local ownerData = PlotService.ZooData()
 	if owner and ownerData then
 		checkPaths(owner, ownerData)
 		checkToilets(owner, ownerData)
+		if not PlotService.IsTour() then
+			checkFeatureTips(owner, ownerData)
+		end
 	end
 	local rating = if ownerData then ZooRating.Compute(ownerData) else 0
 	local open = ownerData ~= nil and ownerData.TicketOffice

@@ -35,6 +35,7 @@ type Info = {
 	Liked: boolean,
 	Likes: number,
 	Studio: boolean,
+	Gate: string?,
 }
 
 local function call(action: string, arg: any?): (boolean, any)
@@ -155,6 +156,62 @@ local function photoMode()
 	end)
 end
 
+-- Friends' zoos ---------------------------------------------------------------------------------
+
+-- A list of your Roblox friends who have a zoo: 🟢 playing now, 💤 away (look round on a
+-- tour). Tap Fly to go. Zoos with a closed or friends-only gate say so on their row.
+local function friendsMenu(onFly: (number) -> ())
+	local popup = Popup.Open("FriendZoos", 560, 500, { Title = "Friends' zoos 👫", TitleColor = Theme.Leaf })
+	local panel = popup.Panel
+	local status = Theme.Body(panel, "Looking for your friends...", 18, UDim2.new(1, -80, 0, 30), UDim2.fromOffset(40, 50))
+	local ok, rows = call("Friends")
+	if not panel.Parent then
+		return
+	end
+	if not ok or type(rows) ~= "table" or #rows == 0 then
+		status.Text = if ok then "None of your friends has a zoo yet. Share your zoo code with them!" else "Couldn't find your friends just now."
+		status.TextWrapped = true
+		status.Size = UDim2.new(1, -80, 0, 60)
+		return
+	end
+	status.Text = ("%d friend%s with a zoo"):format(#rows, if #rows == 1 then "" else "s")
+	local list = Instance.new("ScrollingFrame")
+	list.BackgroundTransparency = 1
+	list.BorderSizePixel = 0
+	list.Position = UDim2.fromOffset(30, 90)
+	list.Size = UDim2.new(1, -60, 1, -110)
+	list.CanvasSize = UDim2.new()
+	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	list.ScrollBarThickness = 8
+	list.ScrollBarImageColor3 = Theme.PanelStroke
+	list.Parent = panel
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 8)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = list
+	for i, row in rows do
+		local card = Theme.CardFrame(list)
+		card.LayoutOrder = i
+		card.Size = UDim2.new(1, -12, 0, 70)
+		local name = Theme.Label(card, ("%s %s"):format(if row.Open then "🟢" else "💤", tostring(row.N)), UDim2.new(1, -190, 0, 32), UDim2.fromOffset(16, 6))
+		name.TextXAlignment = Enum.TextXAlignment.Left
+		Theme.MaxText(name, 24)
+		local note = if row.Gate == "Closed" then "🔒 Gate closed"
+			elseif row.Gate == "Friends" then "👫 Friends only"
+			elseif row.Open then "Playing now"
+			else "Away: have a look round"
+		local sub = Theme.Body(card, note, 15, UDim2.new(1, -190, 0, 22), UDim2.fromOffset(18, 40))
+		sub.TextXAlignment = Enum.TextXAlignment.Left
+		if row.Gate ~= "Closed" then
+			local go = Theme.Button(card, "Fly ✈", Theme.Leaf, UDim2.fromOffset(140, 50), UDim2.new(1, -156, 0, 10))
+			go.Activated:Connect(function()
+				popup:Close()
+				onFly(row.U)
+			end)
+		end
+	end
+end
+
 -- The menu ----------------------------------------------------------------------------------------
 
 function TravelMenu.Open()
@@ -170,7 +227,8 @@ function TravelMenu.Open()
 	local hub = info.Mode == "Hub"
 	local visiting = info.Host ~= nil
 	local title = if hub then "Zoo Island ✈" elseif visiting then ("%s's zoo"):format(info.Host :: string) else "Travel ✈"
-	local popup = Popup.Open("TravelMenu", 580, if visiting then (if info.Away then 560 else 520) else 470, { Title = title, TitleColor = Theme.Sky })
+	local extra = if not hub and not visiting then 150 else 76 -- friends button (+ gate row at home)
+	local popup = Popup.Open("TravelMenu", 580, (if visiting then (if info.Away then 560 else 520) else 470) + extra, { Title = title, TitleColor = Theme.Sky })
 	local panel = popup.Panel
 
 	local function fly(action: string, arg: any?)
@@ -210,6 +268,41 @@ function TravelMenu.Open()
 			popup:Close()
 			task.wait(0.3)
 			photoMode()
+		end)
+		y += 70
+		-- The zoo gate (Cam, 17 Dec): who may fly in.
+		line("Your zoo gate:")
+		local gates = { { "Open", "🔓 Everyone" }, { "Friends", "👫 Friends" }, { "Closed", "🔒 Closed" } }
+		local gateButtons: { TextButton } = {}
+		local current = info.Gate or "Open"
+		local function paintGates()
+			for i, g in gates do
+				gateButtons[i].BackgroundColor3 = if g[1] == current then Theme.Leaf else Theme.ButtonCream
+			end
+		end
+		for i, g in gates do
+			local b = Theme.Button(panel, g[2], Theme.ButtonCream, UDim2.new(1 / 3, -24, 0, 52), UDim2.new((i - 1) / 3, if i == 1 then 40 else 24 - (i - 2) * 8, 0, y))
+			b.TextSize = 20
+			gateButtons[i] = b
+			b.Activated:Connect(function()
+				local done, msg = call("Gate", g[1])
+				if done then
+					current = g[1]
+					paintGates()
+				end
+				if msg then
+					Popup.Toast(msg)
+				end
+			end)
+		end
+		paintGates()
+		y += 66
+		local friends = Theme.Button(panel, "👫 Friends' zoos", Theme.Leaf, UDim2.new(1, -80, 0, 56), UDim2.fromOffset(40, y))
+		friends.Activated:Connect(function()
+			popup:Close()
+			friendsMenu(function(userId)
+				fly("GoUser", userId)
+			end)
 		end)
 		y += 70
 		if info.Studio then
@@ -259,6 +352,14 @@ function TravelMenu.Open()
 			fly("Go", code)
 		end)
 		y += 76
+		local friends = Theme.Button(panel, "👫 Friends' zoos", Theme.Leaf, UDim2.new(1, -80, 0, 56), UDim2.fromOffset(40, y))
+		friends.Activated:Connect(function()
+			popup:Close()
+			friendsMenu(function(userId)
+				fly("GoUser", userId)
+			end)
+		end)
+		y += 70
 		if hub then
 			line("Or walk up to a billboard and tap it to fly to that zoo.", 15)
 		end

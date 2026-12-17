@@ -254,7 +254,8 @@ local function registerTour()
 	if not (online and tourHost and accessCode) or game.JobId == "" then
 		return
 	end
-	local entry = { J = game.JobId, A = accessCode, N = PlotService.ZooName(), T = true }
+	local zoo = PlotService.ZooData()
+	local entry = { J = game.JobId, A = accessCode, N = PlotService.ZooName(), T = true, G = if zoo then zoo.Gate else "Open" }
 	pcall(function()
 		(online :: MemoryStoreSortedMap):UpdateAsync(tostring(tourHost), function(old: any)
 			if type(old) == "table" and not old.T and old.J ~= game.JobId then
@@ -298,7 +299,8 @@ local function register()
 	if not o or game.JobId == "" then
 		return
 	end
-	local entry = { J = game.JobId, A = accessCode, N = o.DisplayName }
+	local data = PlayerData.Get(o)
+	local entry = { J = game.JobId, A = accessCode, N = o.DisplayName, G = if data then data.Gate else "Open" }
 	local ok = pcall(function()
 		(online :: MemoryStoreSortedMap):SetAsync(tostring(o.UserId), entry, cfg.OnlineSeconds)
 	end)
@@ -336,6 +338,23 @@ local function reserved(code: string, data: { [string]: any }): TeleportOptions
 	return options
 end
 
+-- The zoo gate (Cam, 17 Dec): keepers choose who may fly in.
+local function gateAllows(player: Player, userId: number, gate: unknown, name: unknown): (boolean, string?)
+	local who = if type(name) == "string" then name .. "'s" else "That"
+	if gate == "Closed" then
+		return false, ("🔒 %s zoo gate is closed right now."):format(who)
+	end
+	if gate == "Friends" then
+		local ok, friends = pcall(function()
+			return player:IsFriendsWithAsync(userId)
+		end)
+		if not (ok and friends) then
+			return false, ("👫 %s zoo is open to friends only."):format(who)
+		end
+	end
+	return true, nil
+end
+
 -- Flies the player to the zoo of userId (only while that zoo is open).
 local function flyToZoo(player: Player, userId: number): (boolean, any)
 	if userId == player.UserId and mode == "Hub" then
@@ -362,8 +381,13 @@ local function flyToZoo(player: Player, userId: number): (boolean, any)
 	end
 	if type(entry) ~= "table" or type(entry.J) ~= "string" or entry.J == "" then
 		-- Keeper offline and no tour open: start one, if they have a zoo to show.
-		if not VisitService.LoadCard(userId) then
+		local card = VisitService.LoadCard(userId)
+		if not card then
 			return false, "That zoo isn't open for visitors yet."
+		end
+		local allowed, why = gateAllows(player, userId, card.G, card.N)
+		if not allowed then
+			return false, why
 		end
 		if RunService:IsStudio() then
 			return false, "Flying works in the live game, not in a Studio test."
@@ -377,6 +401,10 @@ local function flyToZoo(player: Player, userId: number): (boolean, any)
 		EconomyLog.Count(player, "Visit")
 		EconomyLog.Count(player, "Tour")
 		return teleport(player, reserved(code, { Mode = "Zoo", Tour = userId }))
+	end
+	local allowed, why = gateAllows(player, userId, entry.G, entry.N)
+	if not allowed then
+		return false, why
 	end
 	local options
 	if type(entry.A) == "string" then
@@ -648,6 +676,87 @@ local function savePhoto(player: Player, value: unknown): (boolean, any)
 	return true, "Snap! 📷 That's your zoo's billboard photo now."
 end
 
+-- Sets this keeper's zoo gate (only at their own zoo).
+local function setGate(player: Player, value: unknown): (boolean, any)
+	if value ~= "Open" and value ~= "Friends" and value ~= "Closed" then
+		return false, "Something went wrong."
+	end
+	local data = PlayerData.Get(player)
+	if not data or mode ~= "Zoo" or owner() ~= player then
+		return false, "Change your gate at your own zoo."
+	end
+	data.Gate = value :: string
+	task.spawn(function()
+		register()
+		saveCard(player)
+	end)
+	return true, if value == "Open" then "🔓 Your zoo is open to everyone."
+		elseif value == "Friends" then "👫 Only your friends can fly in now."
+		else "🔒 Your gate is closed. Nobody new can fly in."
+end
+
+-- Friends' zoos for the travel menu: friends playing now first (🟢), then friends whose
+-- zoo can be toured while they're away (💤). Cards are cached for a few minutes.
+local cardCache: { [number]: { Card: ZooCard.Card?, At: number } } = {}
+local function cachedCard(userId: number): ZooCard.Card?
+	local hit = cardCache[userId]
+	if hit and os.clock() - hit.At < 300 then
+		return hit.Card
+	end
+	local card = VisitService.LoadCard(userId)
+	cardCache[userId] = { Card = card, At = os.clock() }
+	return card
+end
+
+local function friendZoos(player: Player): { any }
+	local friends: { { Id: number, Name: string } } = {}
+	pcall(function()
+		local pages = Players:GetFriendsAsync(player.UserId)
+		while #friends < 200 do
+			for _, f in pages:GetCurrentPage() do
+				table.insert(friends, { Id = f.Id, Name = f.DisplayName or f.Username })
+			end
+			if pages.IsFinished then
+				break
+			end
+			pages:AdvanceToNextPageAsync()
+		end
+	end)
+	local live: { [number]: any } = {}
+	if online then
+		pcall(function()
+			for _, e in (online :: MemoryStoreSortedMap):GetRangeAsync(Enum.SortDirection.Descending, 200) do
+				local id = tonumber(e.key)
+				if id and type(e.value) == "table" and not e.value.T and e.value.J ~= "" then
+					live[id] = e.value
+				end
+			end
+		end)
+	end
+	type Row = { U: number, N: string, Open: boolean, Gate: string, L: number? }
+	local rows: { Row } = {}
+	local looked = 0
+	for _, f in friends do
+		local entry = live[f.Id]
+		if entry then
+			table.insert(rows, { U = f.Id, N = f.Name, Open = true, Gate = entry.G or "Open" })
+		elseif looked < 30 then
+			looked += 1
+			local card = cachedCard(f.Id)
+			if card then
+				table.insert(rows, { U = f.Id, N = f.Name, Open = false, Gate = card.G or "Open", L = card.L })
+			end
+		end
+	end
+	table.sort(rows, function(a: Row, b: Row): boolean
+		if a.Open ~= b.Open then
+			return a.Open
+		end
+		return a.N < b.N
+	end)
+	return rows
+end
+
 local function info(player: Player): (boolean, any)
 	local h = host()
 	local data = PlayerData.Get(player)
@@ -663,6 +772,7 @@ local function info(player: Player): (boolean, any)
 		Liked = data ~= nil and data.Liked[key] == week(),
 		Likes = if h then h.Data.Likes else (if data then data.Likes else 0),
 		Studio = RunService:IsStudio(),
+		Gate = if data then data.Gate else "Open",
 	}
 end
 
@@ -701,6 +811,10 @@ local function onInvoke(player: Player, action: unknown, arg: unknown): (boolean
 			return like(player)
 		elseif action == "Photo" then
 			return savePhoto(player, arg)
+		elseif action == "Gate" then
+			return setGate(player, arg)
+		elseif action == "Friends" then
+			return true, friendZoos(player)
 		end
 		return false, "Something went wrong."
 	end)

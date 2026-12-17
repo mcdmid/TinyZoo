@@ -66,6 +66,7 @@ export type Data = {
 	LuckyRolls: { Plot: string, Left: number }?, -- daily gift: extra luck on the next spins in one enclosure
 	Stamps: { { U: number, N: string, D: number } }, -- zoo passport: zoos visited (UserId, name, UTC day); U = 0 is Zoo Island
 	StampRewards: number, -- passport milestones already rewarded (Config.Passport.Milestones)
+	Gate: string, -- zoo gate (Cam, 17 Dec): "Open" to everyone, "Friends" only, or "Closed"
 }
 
 local PlayerData = {}
@@ -109,6 +110,7 @@ local function defaultData(): Data
 		LuckyRolls = nil,
 		Stamps = {},
 		StampRewards = 0,
+		Gate = "Open",
 	}
 end
 
