@@ -94,15 +94,15 @@ for s in (-1,1):
 d.ellipse([cx-360,by0-430,cx-40,by0-170],fill=BERRY,outline=COCOA,width=28)
 d.ellipse([cx+40,by0-430,cx+360,by0-170],fill=BERRY,outline=COCOA,width=28)
 d.ellipse([cx-110,by0-300,cx+110,by0-120],fill=shade(BERRY,0.9),outline=COCOA,width=28)
-# paw print on front
-px,py=cx+250,by0+400
-d.ellipse([px-120,py-60,px+120,py+140],fill=CREAM)
-for (ox,oy) in ((-140,-120),(-50,-185),(50,-185),(140,-120)):
-    d.ellipse([px+ox-55,py+oy-55,px+ox+55,py+oy+55],fill=CREAM)
-px,py=cx-260,by0+420
-d.ellipse([px-90,py-45,px+90,py+105],fill=CREAM)
-for (ox,oy) in ((-112,-98),(-41,-150),(41,-150),(112,-98)):
-    d.ellipse([px+ox-42,py+oy-42,px+ox+42,py+oy+42],fill=CREAM)
+# paw prints on front: one in each panel, like little footsteps
+def paw(px,py,k,tilt):
+    c,sn=math.cos(tilt),math.sin(tilt)
+    def at(ox,oy): return (px+ (ox*c-oy*sn)*k, py+(ox*sn+oy*c)*k)
+    x,y=at(0,40); d.ellipse([x-95*k,y-78*k,x+95*k,y+78*k],fill=CREAM)
+    for (ox,oy,r) in ((-118,-62,40),(-46,-128,42),(46,-128,42),(118,-62,40)):
+        x,y=at(ox,oy); d.ellipse([x-r*k,y-r*k,x+r*k,y+r*k],fill=CREAM)
+paw(760,1370,1.0,-0.18)
+paw(1290,1130,1.0,0.18)
 im=sticker(im,L)
 d=ImageDraw.Draw(im); sparkle(d,1600,520,120); sparkle(d,430,600,85); sparkle(d,1620,1640,70)
 save(im,'icon_starterpack')
