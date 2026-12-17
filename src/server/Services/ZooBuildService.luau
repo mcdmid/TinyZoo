@@ -234,6 +234,10 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 		x = math.floor(x * 20 + 0.5) / 20
 		z = math.floor(z * 20 + 0.5) / 20
 		r = math.floor(r + 0.5) % 360
+		-- Robux decor pack pieces: free to place once the pack's game pass is owned.
+		if info.Pack and player:GetAttribute("Pass_" .. info.Pack) ~= true then
+			return false, "Get this decor pack in the Shop first."
+		end
 		local ok, err = ZooLand.CheckDecor(ZooLand.FromData(data), info, x, z)
 		if not ok then
 			return false, err

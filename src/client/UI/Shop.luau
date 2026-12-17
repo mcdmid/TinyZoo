@@ -1,6 +1,7 @@
 --!strict
 -- The Robux shop (Cam, 17 Dec): a 🛍 button on the left, beside the gift and passport. It
--- opens three cosy cards: the Starter pack (once), the VIP visitor and Auto-roll. Until Cam
+-- opens cosy cards in a row that scrolls sideways: the Starter pack (once), the VIP visitor,
+-- Auto-roll and the decor packs (Config.DecorPacks). Until Cam
 -- puts the real ids in Config, the live game says "coming soon"; Studio hands them over
 -- for free so they can be tested (ShopService "StudioBuy").
 
@@ -63,14 +64,29 @@ local function buy(item: string, id: number, isPass: boolean, onDone: () -> ())
 	end
 end
 
+-- Buy one of the decor packs (the Build menu's Packs tab uses this too).
+function Shop.BuyPack(key: string)
+	local pass = (Config.GamePasses :: any)[key]
+	if pass then
+		buy(key, pass.Id, true, function() end)
+	end
+end
+
 local function open()
 	local player = Players.LocalPlayer
-	local popup = Popup.Open("ShopMenu", 3 * CARD_W + 4 * 18, CARD_H + 110, { Title = "Shop 🛍", TitleColor = Theme.Berry })
+	local popup = Popup.Open("ShopMenu", 3 * CARD_W + 4 * 18, CARD_H + 126, { Title = "Shop 🛍", TitleColor = Theme.Berry })
 	local panel = popup.Panel
-	local row = Instance.new("Frame")
+	local row = Instance.new("ScrollingFrame")
 	row.BackgroundTransparency = 1
+	row.BorderSizePixel = 0
 	row.Position = UDim2.fromOffset(18, 56)
-	row.Size = UDim2.new(1, -36, 0, CARD_H)
+	row.Size = UDim2.new(1, -36, 0, CARD_H + 16)
+	row.ScrollingDirection = Enum.ScrollingDirection.X
+	row.AutomaticCanvasSize = Enum.AutomaticSize.X
+	row.CanvasSize = UDim2.new()
+	row.ScrollBarThickness = 8
+	row.ScrollBarImageColor3 = Theme.TextSoft
+	row.HorizontalScrollBarInset = Enum.ScrollBarInset.Always
 	row.Parent = panel
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
@@ -132,6 +148,16 @@ local function open()
 		Theme.Lilac, if owned then "Owned ✓" else ("R$ %d"):format(Config.GamePasses.AutoRoll.Price), not owned, function()
 			buy("AutoRoll", Config.GamePasses.AutoRoll.Id, true, close)
 		end)
+
+	-- Decor packs: pieces show up in Build > Packs, free to place once owned.
+	for i, pack in Config.DecorPacks do
+		local pass = (Config.GamePasses :: any)[pack.Key]
+		local have = player:GetAttribute("Pass_" .. pack.Key) == true
+		card(3 + i, pack.Icon, pack.Name .. " pack", pack.Blurb, if i == 1 then Theme.Berry else Theme.Leaf,
+			if have then "Owned ✓" else ("R$ %d"):format(pass.Price), not have, function()
+				buy(pack.Key, pass.Id, true, close)
+			end)
+	end
 end
 
 function Shop.Start()
@@ -168,6 +194,13 @@ function Shop.Start()
 		end
 		lastVip = now
 	end)
+	for _, pack in Config.DecorPacks do
+		player:GetAttributeChangedSignal("Pass_" .. pack.Key):Connect(function()
+			if player:GetAttribute("Pass_" .. pack.Key) == true then
+				Popup.Toast(("%s %s pack is yours! Find it in Build, then Packs."):format(pack.Icon, pack.Name))
+			end
+		end)
+	end
 end
 
 return Shop

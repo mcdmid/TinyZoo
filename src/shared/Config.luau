@@ -274,6 +274,18 @@ Config.GamePasses = {
 	AutoRoll = { Id = 2128872358, Price = 249 },
 	-- One-time starter pack (Cam, 17 Dec): see Config.StarterPack.
 	StarterPack = { Id = 2130368361, Price = 249 },
+	-- Robux decor packs (Cam, 17 Dec). Id 0 until the passes are made on Creator Hub.
+	SweetTreats = { Id = 0, Price = 299 },
+	SpringBlossom = { Id = 0, Price = 399 },
+}
+
+-- The decor packs as the Shop and Build menu show them. Key = the game pass above; the pieces
+-- are the DecorSet entries with Pack = Key. Once owned, they cost no coins to place.
+Config.DecorPacks = {
+	{ Key = "SweetTreats", Name = "Sweet Treats", Icon = "🍭",
+		Blurb = "A candy land for your zoo: lollipop trees, cupcake seats, a donut arch and more. 6 pieces, place as many as you like!" },
+	{ Key = "SpringBlossom", Name = "Spring Blossom", Icon = "🌸",
+		Blurb = "Blossom, tulips, bees and butterflies: a swing tree, little bridge, picnic blanket and more. 12 pieces, place as many as you like!" },
 }
 
 -- The starter pack game pass: a free Garden enclosure the player places from the Build

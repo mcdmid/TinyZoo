@@ -98,6 +98,12 @@ function ShopService.Start()
 			player:SetAttribute("Pass_AutoRoll", true)
 			return true, "Auto-roll (free in Studio)"
 		end
+		for _, pack in Config.DecorPacks do
+			if item == pack.Key then
+				player:SetAttribute("Pass_" .. pack.Key, true)
+				return true, pack.Name .. " decor pack (free in Studio)"
+			end
+		end
 		return false, "Something went wrong."
 	end
 	remote.Parent = ReplicatedStorage:WaitForChild("Remotes")

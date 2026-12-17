@@ -286,6 +286,99 @@ def birdhouse_post():
     return v
 
 
+def blossom_arch():
+    v = Vox()
+    for x in (2, 29):
+        box(v, x, 14, 0, x + 3, 18, 30, C['wood_l'])
+    for i in range(0, 40):
+        a = math.pi * i / 39
+        x = 16 - 14 * math.cos(a)
+        z = 28 + 9 * math.sin(a)
+        ball(v, x, 16, z, 3.0, speckle(shade(P['blossom'], P['blossom_d'], 32), P['petal'], 6, i))
+    for z in range(4, 26, 5):
+        for x in (1, 32):
+            ball(v, x + 0.5, 16, z, 1.8, P['leaf'] if z % 2 else P['blossom'])
+    return v
+
+
+def picnic_blanket():
+    v = Vox()
+    for x in range(0, 32):
+        for y in range(4, 28):
+            v.d[(x, y, 0)] = P['tulip_r'] if ((x // 4) + (y // 4)) % 2 else P['petal']
+    box(v, 18, 14, 1, 28, 22, 7, C['wood_l'])  # basket
+    box(v, 19, 15, 7, 27, 21, 8, P['tulip_r'])
+    for x in range(19, 28):
+        v.d[(x, 18, 8 + int(3 * math.sin(math.pi * (x - 19) / 8)))] = C['wood_d']
+    ball(v, 8, 10, 2, 2.4, P['tulip_y'])  # lemon cake
+    ball(v, 9, 20, 2, 1.8, P['tulip_r'])  # apple
+    return v
+
+
+def watering_can_fountain():
+    v = Vox()
+    cyl(v, 16, 16, 0, 4, 13, C['cream_d'])
+    cyl(v, 16, 16, 2, 4, 11, H('#8fd3ee'))
+    box(v, 9, 11, 10, 23, 21, 24, P['leaf'])  # can
+    box(v, 10, 12, 24, 22, 20, 25, P['leaf_d'])
+    for i in range(0, 10):
+        ball(v, 23 + i * 0.9, 16, 15 + i * 1.1, 1.3, P['leaf_d'])  # spout
+    for i in range(0, 8):
+        ball(v, 31 - i * 0.5, 16, 24 - i * 2.4, 0.8, H('#bfe9ff'))  # water drops
+    for i in range(0, 12):
+        a = math.pi * i / 11
+        ball(v, 16 - 6 * math.cos(a), 16, 25 + 5 * math.sin(a), 1.0, P['leaf_d'])  # handle
+    box(v, 12, 10, 4, 20, 22, 10, C['wood_l'])  # stand
+    return v
+
+
+def beehive_stand():
+    v = Vox()
+    box(v, 9, 9, 0, 23, 23, 8, C['wood'])
+    for z in range(8, 24):
+        r = 7.5 - abs(z - 15) * 0.32
+        cyl(v, 16, 16, z, z + 1, r, P['tulip_y'] if (z // 2) % 2 else H('#e8b840'))
+    box(v, 15, 8, 10, 18, 10, 13, C['wood_d'])  # door
+    for (x, y, z) in ((5, 10, 22), (27, 14, 26), (22, 6, 30)):
+        box(v, x, y, z, x + 2, y + 1, z + 2, H('#3a3030'))
+        v.d[(x + 1, y, z + 2)] = P['petal']
+    for (x, y) in ((4, 4), (26, 26), (28, 6)):
+        ball(v, x, y, 2, 1.8, P['tulip_p'])
+        v.d[(x, y, 0)] = P['leaf']
+    return v
+
+
+def blossom_lantern():
+    v = Vox()
+    box(v, 13, 13, 0, 19, 19, 3, C['wood_d'])
+    box(v, 15, 15, 3, 17, 17, 34, C['wood'])
+    for i in range(0, 9):
+        box(v, 16, 15, 34 + i // 3, 17 + i, 17, 35 + i // 3, C['wood'])  # hook arm
+    box(v, 22, 14, 22, 29, 18, 31, P['blossom'])  # lantern
+    box(v, 23, 13, 23, 28, 19, 30, P['petal'])
+    box(v, 21, 13, 31, 30, 19, 32, C['wood_d'])
+    box(v, 25, 15, 32, 26, 17, 34, C['wood_d'])
+    for (x, y, z) in ((12, 12, 28), (20, 17, 36), (11, 18, 20)):
+        ball(v, x, y, z, 2.0, P['blossom_d'])
+    return v
+
+
+def bunny_topiary():
+    v = Vox()
+    box(v, 8, 8, 0, 24, 24, 6, P['roof'])
+    box(v, 7, 7, 6, 25, 25, 7, C['wood_l'])
+    ball(v, 16, 16, 14, 7.0, speckle(P['leaf'], P['blossom'], 7, 3))  # body
+    ball(v, 16, 13, 24, 5.0, speckle(P['leaf'], P['leaf_d'], 5, 4))  # head
+    for x in (13, 19):
+        for z in range(27, 37):
+            ball(v, x, 14, z, 1.6, P['leaf'])
+    ball(v, 16, 24, 12, 2.6, P['petal'])  # tail
+    for x in (14, 18):
+        v.d[(x, 8, 25)] = H('#3a3030')
+    ball(v, 16, 8, 22, 1.0, P['blossom_d'])
+    return v
+
+
 PACKS = [
     ('Sweet Treats', 'A candy land for your paths: everything looks good enough to eat.', 299, (255, 158, 196), [
         ('Lollipop tree', lollipop_tree), ('Cupcake seat', cupcake_seat), ('Gumdrop bushes', gumdrop_bushes),
@@ -293,7 +386,9 @@ PACKS = [
     ('Starry Night', 'Dreamy moonlit pieces with glowing mushrooms and stars.', 299, (120, 140, 220), [
         ('Moon bench', moon_bench), ('Star lamp', star_lamp), ('Glow mushrooms', glow_mushrooms),
         ('Telescope', telescope), ('Cloud bush', cloud_bush), ('Shooting-star arch', shooting_star_arch)]),
-    ('Spring Blossom', 'Blossom, tulips and butterflies for a sunny spring zoo.', 249, (132, 206, 112), [
+    ('Spring Blossom', 'Blossom, tulips, bees and butterflies for a sunny spring zoo.', 399, (132, 206, 112), [
         ('Blossom swing tree', swing_tree), ('Flower cart', flower_cart), ('Little bridge', arch_bridge),
-        ('Butterfly topiary', butterfly_topiary), ('Tulip planter', tulip_planter), ('Birdhouse', birdhouse_post)]),
+        ('Butterfly topiary', butterfly_topiary), ('Tulip planter', tulip_planter), ('Birdhouse', birdhouse_post),
+        ('Blossom arch', blossom_arch), ('Picnic blanket', picnic_blanket), ('Watering-can fountain', watering_can_fountain),
+        ('Beehive', beehive_stand), ('Blossom lantern', blossom_lantern), ('Blossom bunny', bunny_topiary)]),
 ]

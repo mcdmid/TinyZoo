@@ -3,7 +3,7 @@
 -- The zoo decoration set (Assets.Decor): Build menu entries for Config.ZooDecor.
 -- Radius = half the footprint in studs (how close other pieces may go).
 
-export type Item = { Id: string, Name: string, Icon: string, Price: number, Radius: number, Group: string, Solid: boolean }
+export type Item = { Id: string, Name: string, Icon: string, Price: number, Radius: number, Group: string, Solid: boolean, Pack: string? }
 
 return {
 	{ Id = "Dec_BlossomTree", Name = "Blossom tree", Icon = "🌸", Price = 40, Radius = 4.69, Group = "Nature", Solid = true },
@@ -34,4 +34,22 @@ return {
 	{ Id = "Dec_PicketFence", Name = "Picket fence", Icon = "🏡", Price = 10, Radius = 6.25, Group = "Garden", Solid = true },
 	{ Id = "Dec_PinwheelBed", Name = "Pinwheel bed", Icon = "🎡", Price = 30, Radius = 4.69, Group = "Garden", Solid = true },
 	{ Id = "Dec_ZooBin", Name = "Zoo bin", Icon = "🗑", Price = 15, Radius = 2.19, Group = "Garden", Solid = true },
+	{ Id = "Dec_LollipopTree", Name = "Lollipop tree", Icon = "🍭", Price = 0, Radius = 3.75, Group = "Sweet Treats", Solid = true, Pack = "SweetTreats" },
+	{ Id = "Dec_CupcakeSeat", Name = "Cupcake seat", Icon = "🧁", Price = 0, Radius = 3.44, Group = "Sweet Treats", Solid = true, Pack = "SweetTreats" },
+	{ Id = "Dec_GumdropBushes", Name = "Gumdrop bushes", Icon = "🍬", Price = 0, Radius = 3.91, Group = "Sweet Treats", Solid = true, Pack = "SweetTreats" },
+	{ Id = "Dec_CandyCaneLamp", Name = "Candy-cane lamp", Icon = "🍬", Price = 0, Radius = 2.66, Group = "Sweet Treats", Solid = true, Pack = "SweetTreats" },
+	{ Id = "Dec_IceCreamFountain", Name = "Ice cream fountain", Icon = "🍦", Price = 0, Radius = 4.06, Group = "Sweet Treats", Solid = true, Pack = "SweetTreats" },
+	{ Id = "Dec_DonutArch", Name = "Donut arch", Icon = "🍩", Price = 0, Radius = 5.62, Group = "Sweet Treats", Solid = false, Pack = "SweetTreats" },
+	{ Id = "Dec_BlossomSwingTree", Name = "Blossom swing tree", Icon = "🌸", Price = 0, Radius = 4.84, Group = "Spring Blossom", Solid = true, Pack = "SpringBlossom" },
+	{ Id = "Dec_FlowerCart", Name = "Flower cart", Icon = "💐", Price = 0, Radius = 5.31, Group = "Spring Blossom", Solid = true, Pack = "SpringBlossom" },
+	{ Id = "Dec_LittleBridge", Name = "Little bridge", Icon = "🌉", Price = 0, Radius = 6.25, Group = "Spring Blossom", Solid = false, Pack = "SpringBlossom" },
+	{ Id = "Dec_ButterflyTopiary", Name = "Butterfly topiary", Icon = "🦋", Price = 0, Radius = 3.75, Group = "Spring Blossom", Solid = true, Pack = "SpringBlossom" },
+	{ Id = "Dec_TulipPlanter", Name = "Tulip planter", Icon = "🌷", Price = 0, Radius = 4.38, Group = "Spring Blossom", Solid = true, Pack = "SpringBlossom" },
+	{ Id = "Dec_Birdhouse", Name = "Birdhouse", Icon = "🐦", Price = 0, Radius = 2.19, Group = "Spring Blossom", Solid = true, Pack = "SpringBlossom" },
+	{ Id = "Dec_BlossomArch", Name = "Blossom arch", Icon = "🌸", Price = 0, Radius = 5.47, Group = "Spring Blossom", Solid = false, Pack = "SpringBlossom" },
+	{ Id = "Dec_PicnicBlanket", Name = "Picnic blanket", Icon = "🧺", Price = 0, Radius = 5.0, Group = "Spring Blossom", Solid = false, Pack = "SpringBlossom" },
+	{ Id = "Dec_WateringCanFountain", Name = "Watering-can fountain", Icon = "🚿", Price = 0, Radius = 4.53, Group = "Spring Blossom", Solid = true, Pack = "SpringBlossom" },
+	{ Id = "Dec_Beehive", Name = "Beehive", Icon = "🐝", Price = 0, Radius = 4.38, Group = "Spring Blossom", Solid = true, Pack = "SpringBlossom" },
+	{ Id = "Dec_BlossomLantern", Name = "Blossom lantern", Icon = "🏮", Price = 0, Radius = 3.28, Group = "Spring Blossom", Solid = true, Pack = "SpringBlossom" },
+	{ Id = "Dec_BlossomBunny", Name = "Blossom bunny", Icon = "🐰", Price = 0, Radius = 3.12, Group = "Spring Blossom", Solid = true, Pack = "SpringBlossom" },
 } :: { Item }

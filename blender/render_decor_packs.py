@@ -48,7 +48,8 @@ def sheet(out, n, pack, paths, dirs):
     name, blurb, price, col, items = pack
     cols, pad, head, label = 3, 30, 190, 70
     W = cols * TILE + (cols + 1) * pad
-    Hh = head + 2 * (TILE + label) + 3 * pad
+    rows = -(-len(items) // cols)
+    Hh = head + rows * (TILE + label) + (rows + 1) * pad
     img = Image.new('RGB', (W, Hh), (255, 250, 236))
     d = ImageDraw.Draw(img)
     big, mid, small = font(dirs, 'Fredoka.ttf', 76), font(dirs, 'Fredoka.ttf', 36), font(dirs, 'Nunito.ttf', 28)

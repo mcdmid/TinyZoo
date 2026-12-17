@@ -4,6 +4,7 @@
 --   Enclosures pick one, then place it on your land
 --   Buildings  toilets, snack stalls, carts... (on a half-size grid, fine on paths)
 --   Decor      trees, benches, lamps... placed anywhere on the grass
+--   Packs      the Robux decor packs (Config.DecorPacks): locked pieces open the Shop's offer
 -- plus a button to decorate the nearest enclosure, and move mode (move or sell things). Picking anything starts
 -- ZooPlacer.
 
@@ -21,12 +22,13 @@ local ZooPlacer = require(script.Parent:WaitForChild("ZooPlacer"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local PenCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PenCatalog"))
 local Config = require(Shared:WaitForChild("Config"))
+local Shop = require(script.Parent:WaitForChild("Shop"))
 
 local ZooBuildMenu = {}
 
 local WIDTH, HEIGHT = 720, 450
 local CARD_W, CARD_H = 140, 196
-local TABS = { "Paths", "Enclosures", "Buildings", "Decor" }
+local TABS = { "Paths", "Enclosures", "Buildings", "Decor", "Packs ✨" }
 local lastTab = "Buildings"
 
 local function ownsLand(): boolean
@@ -171,9 +173,31 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 					price.Text = "Built"
 				end
 			end
+		elseif current == "Packs ✨" then
+			sub.Text = "Decor packs: buy a pack once, then place its pieces as often as you like, for free."
+			local order = 0
+			for _, pack in Config.DecorPacks do
+				local have = player:GetAttribute("Pass_" .. pack.Key) == true
+				local price = (Config.GamePasses :: any)[pack.Key].Price
+				for _, info in ZooLand.Decor do
+					if info.Pack == pack.Key then
+						order += 1
+						card(order, info.Icon, info.Name, pack.Name .. " pack", if have then "Free" else ("🔒 R$ %d pack"):format(price), true, function()
+							if have then
+								ZooPlacer.Start({ Kind = "Decor", Id = info.Id }, reopen)
+							else
+								Shop.BuyPack(pack.Key)
+							end
+						end)
+					end
+				end
+			end
 		else
 			sub.Text = "Trees, benches and lamps go anywhere in your zoo, on grass or path. Turn them any way you like."
 			for i, info in ZooLand.Decor do
+				if info.Pack then
+					continue
+				end
 				local priceText = if info.Price > 0 then ("%s coins"):format(Economy.Format(info.Price)) else "Free"
 				card(i, info.Icon, info.Name, if info.Group then info.Group else "Place it anywhere in your zoo", priceText, canPay(info.Price), function()
 					ZooPlacer.Start({ Kind = "Decor", Id = info.Id }, reopen)
