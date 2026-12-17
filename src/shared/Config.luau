@@ -255,6 +255,26 @@ Config.Passport = {
 -- test it in Studio anyway).
 Config.GamePasses = {
 	AutoRoll = { Id = 0, Price = 249 },
+	-- One-time starter pack (Cam, 17 Dec): see Config.StarterPack.
+	StarterPack = { Id = 0, Price = 99 },
+}
+
+-- The starter pack game pass: a free Garden enclosure the player places from the Build
+-- menu, with these four animals already inside (a full pen: 1 Epic, 2 Rare, 1 Uncommon).
+-- Fixed animals, not random, so players know exactly what they're buying.
+Config.StarterPack = {
+	Pen = "Garden_Enclosure",
+	Animals = { "SunflowerOwl", "TulipShellTortoise", "PetalTailHummingbird", "PipTheRobin" },
+}
+
+-- The VIP visitor (Cam, 17 Dec): a developer product (buy as often as you like). A sparkly
+-- visitor in a gold hat tours your zoo, and the whole zoo earns double while they're there.
+-- Buying more adds time to any double income already running (never more than x2).
+-- ProductId = 0 until Cam creates the product on Creator Hub (Studio tests it for free).
+Config.Vip = {
+	ProductId = 0,
+	Price = 99,
+	Minutes = 15,
 }
 
 Config.Boost = {

@@ -555,7 +555,9 @@ function PlotService.PlaceEnclosure(player: Player, penId: unknown, cx: unknown,
 		return false, err
 	end
 	local pen = PenCatalog.ById[penId]
-	if not PlayerData.SpendCoins(player, pen.Cost, "Enclosure") then
+	-- The starter pack (Robux): a free Garden enclosure that comes with its animals.
+	local starter = penId == Config.StarterPack.Pen and (data.StarterPack or 0) > 0
+	if not starter and not PlayerData.SpendCoins(player, pen.Cost, "Enclosure") then
 		return false, ("You need %d coins for this one."):format(pen.Cost)
 	end
 	busy[player] = true
@@ -564,6 +566,18 @@ function PlotService.PlaceEnclosure(player: Player, penId: unknown, cx: unknown,
 		n += 1
 	end
 	data.Plots[key(n)] = { Pen = penId, Animals = {}, At = { X = x, Z = z, T = t } }
+	if starter then
+		data.StarterPack -= 1
+		local saved = data.Plots[key(n)]
+		for _, id in Config.StarterPack.Animals do
+			for _, a in AnimalCatalog do
+				if a.Id == id and #saved.Animals < Config.MaxAnimalsPerPen then
+					table.insert(saved.Animals, id)
+					table.insert(data.Animals, { Id = id, Rarity = a.Rarity })
+				end
+			end
+		end
+	end
 	data.UsedBuild = true
 	PlotService.SyncLand()
 	for _, fn in landChanged do

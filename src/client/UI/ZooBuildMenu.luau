@@ -20,6 +20,7 @@ local Popup = require(script.Parent:WaitForChild("Popup"))
 local ZooPlacer = require(script.Parent:WaitForChild("ZooPlacer"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local PenCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PenCatalog"))
+local Config = require(Shared:WaitForChild("Config"))
 
 local ZooBuildMenu = {}
 
@@ -148,7 +149,13 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 				for i, penId in choices do
 					local pen = PenCatalog.ById[penId]
 					local priceText = if pen.Cost == 0 then "Free" else ("%s coins"):format(Economy.Format(pen.Cost))
-					card(i, "", pen.Name, pen.Blurb, priceText, canPay(pen.Cost), function()
+					-- A starter pack waiting to be placed: this Garden enclosure is free, animals and all.
+					local pack = player:GetAttribute("StarterPack")
+					local starter = penId == Config.StarterPack.Pen and type(pack) == "number" and pack > 0
+					if starter then
+						priceText = "🎁 Free + 4 animals"
+					end
+					card(i, "", pen.Name, pen.Blurb, priceText, starter or canPay(pen.Cost), function()
 						ZooPlacer.Start({ Kind = "Enclosure", Id = penId }, reopen)
 					end, pen)
 				end

@@ -460,13 +460,101 @@ local function runVisitor(v: Visitor, areas: { [string]: boolean })
 	end
 end
 
-local function spawnVisitor(template: BasePart, areas: { [string]: boolean })
+-- The VIP visitor (Robux, ShopService): tours while the zoo's VipUntil lasts.
+local vipOut = false
+local function vipTime(): boolean
+	local data = PlotService.ZooData()
+	return data ~= nil and (data.VipUntil or 0) > os.time() and not PlotService.IsTour()
+end
+
+local VIP_GOLD = Color3.fromRGB(255, 206, 84)
+
+-- A little gold crown, a "⭐ VIP" name tag and a few soft sparkles.
+local function dressVip(part: BasePart)
+	local crown = Instance.new("Part")
+	crown.Name = "VipCrown"
+	crown.Size = Vector3.new(math.max(1.2, part.Size.X * 0.45), 0.55, math.max(1.2, part.Size.Z * 0.45))
+	crown.Color = VIP_GOLD
+	crown.Material = Enum.Material.SmoothPlastic
+	crown.CanCollide = false
+	crown.CanQuery = false
+	crown.CanTouch = false
+	crown.Massless = true
+	crown.Anchored = false
+	crown.CFrame = part.CFrame * CFrame.new(0, part.Size.Y / 2 + 0.25, 0)
+	for i = -1, 1 do
+		local point = Instance.new("Part")
+		point.Size = Vector3.new(0.35, 0.45, 0.35)
+		point.Color = VIP_GOLD
+		point.Material = Enum.Material.SmoothPlastic
+		point.CanCollide = false
+		point.CanQuery = false
+		point.CanTouch = false
+		point.Massless = true
+		point.CFrame = crown.CFrame * CFrame.new(i * crown.Size.X * 0.36, 0.5, 0)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = crown
+		weld.Part1 = point
+		weld.Parent = point
+		point.Parent = crown
+	end
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = part
+	weld.Part1 = crown
+	weld.Parent = crown
+	crown.Parent = part
+
+	local tag = Instance.new("BillboardGui")
+	tag.Name = "VipTag"
+	tag.Size = UDim2.fromOffset(84, 28)
+	tag.StudsOffsetWorldSpace = Vector3.new(0, part.Size.Y / 2 + 1.5, 0)
+	tag.MaxDistance = 90
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundColor3 = VIP_GOLD
+	label.TextColor3 = Color3.fromRGB(92, 64, 51)
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.Text = "⭐ VIP"
+	label.Parent = tag
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = label
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 252, 244)
+	stroke.Thickness = 2
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = label
+	tag.Parent = part
+
+	local sparkles = Instance.new("ParticleEmitter")
+	sparkles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparkles.Color = ColorSequence.new(VIP_GOLD)
+	sparkles.LightEmission = 0.6
+	sparkles.Rate = 5
+	sparkles.Lifetime = NumberRange.new(0.8, 1.4)
+	sparkles.Speed = NumberRange.new(0.5, 1.5)
+	sparkles.SpreadAngle = Vector2.new(180, 180)
+	sparkles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	sparkles.Parent = part
+end
+
+local function spawnVisitor(template: BasePart, areas: { [string]: boolean }, vip: boolean?)
 	local part = template:Clone()
 	part.Anchored = true
 	part.CanCollide = false
 	local start = Landmarks.VisitorIn[1]
 	local v: Visitor = { Part = part, Pos = start, Heading = Vector3.new(0, 0, -1), Moving = false, Watching = false }
 	setCFrame(v, 0)
+	if vip then
+		vipOut = true
+		dressVip(part)
+		task.delay(3, function()
+			if part.Parent then
+				say(part, "⭐ I've heard wonderful things about this zoo!")
+			end
+		end)
+	end
 	part.Parent = folder
 	-- Some visitors say what they wish the zoo had (more of them the less it's met).
 	local wants = mood.Wants
@@ -489,9 +577,20 @@ local function spawnVisitor(template: BasePart, areas: { [string]: boolean })
 	end
 	EconomyLog.SetVisitorsNow(#visitors)
 	task.spawn(function()
-		local ok, err = pcall(runVisitor, v, areas)
-		if not ok then
-			warn("[VisitorService] " .. tostring(err))
+		-- The VIP goes round again (from the car park) for as long as their visit lasts.
+		repeat
+			local ok, err = pcall(runVisitor, v, areas)
+			if not ok then
+				warn("[VisitorService] " .. tostring(err))
+			end
+			if vip and vipTime() then
+				task.wait(1)
+				v.Pos = start
+				setCFrame(v, 0)
+			end
+		until not vip or not vipTime() or not part.Parent
+		if vip then
+			vipOut = false
 		end
 		local i = table.find(visitors, v)
 		if i then
@@ -591,6 +690,10 @@ function VisitorService.Start()
 			if not (data and data.TicketOffice) then
 				due = 1 -- so the first visitor walks in as soon as the gates open
 				continue
+			end
+			-- A VIP visitor (Robux) walks in as soon as one is bought.
+			if not vipOut and vipTime() then
+				spawnVisitor(templates[rng:NextInteger(1, #templates)], pickAreas(data), true)
 			end
 			-- How happy visitors are with the amenities right now.
 			mood = Amenities.Mood(data.Amenities, #visitors)

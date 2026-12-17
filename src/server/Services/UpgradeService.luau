@@ -67,7 +67,7 @@ end
 
 -- The daily gift's (and passport rewards') whole-zoo income boost: every coin visitors pay.
 function UpgradeService.ZooBoostFor(data: PlayerData.Data): number
-	if (data.ZooBoostUntil or 0) > os.time() then
+	if (data.ZooBoostUntil or 0) > os.time() or (data.VipUntil or 0) > os.time() then
 		return Config.DailyGift.IncomeMultiplier
 	end
 	return 1
