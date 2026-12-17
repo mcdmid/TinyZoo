@@ -182,9 +182,9 @@ local function reconcile(data: any): Data
 	return data :: Data
 end
 
-local function withRetries<T>(label: string, fn: () -> T): (boolean, T?)
+local function withRetries<T>(label: string, fn: () -> T, attempts: number?): (boolean, T?)
 	local lastErr: any = nil
-	for attempt = 1, 3 do
+	for attempt = 1, attempts or 3 do
 		local ok, result = pcall(fn)
 		if ok then
 			return true, result
@@ -259,12 +259,73 @@ local function key(player: Player): string
 	return "Player_" .. player.UserId
 end
 
+-- Safe saving (Cam, 17 Dec, before launch) -----------------------------------------------
+-- Every read-and-write goes through UpdateAsync with a SESSION LOCK stored in the save
+-- (_Lock = { J = server JobId, T = time }). Only the server holding the lock may write, so
+-- two servers can never both save the same zoo (no lost or duplicated progress when players
+-- fly between zoos). The lock is released when the player leaves or teleports; if a server
+-- crashes, the lock goes stale after LOCK_STALE seconds (autosaves keep it fresh) or is taken
+-- over after the new server has waited LOCK_WAIT seconds for the old one to let go.
+-- A copy of each save is also kept once a day in a backup store (BACKUP_STORE) so a bad save
+-- can be rolled back by hand.
+local LOCK_STALE = 300
+local LOCK_WAIT = 20
+local BACKUP_STORE = Config.DataStoreName .. "_Backup"
+local backupStore: DataStore? = nil
+local jobId = if game.JobId ~= "" then game.JobId else "Studio"
+
+local function lockOf(raw: any): { J: string, T: number }?
+	local lock = if type(raw) == "table" then raw._Lock else nil
+	return if type(lock) == "table" and type(lock.J) == "string" and type(lock.T) == "number" then lock else nil
+end
+
+-- What gets written: the player's data plus this server's lock (or no lock when releasing).
+local function stamped(data: Data, release: boolean): any
+	local out = table.clone(data :: any)
+	out._Lock = if release then nil else { J = jobId, T = os.time() }
+	return out
+end
+
+local function keepBackup(player: Player, data: any)
+	if not backupStore or type(data) ~= "table" then
+		return
+	end
+	local day = os.time() // 86400
+	task.spawn(function()
+		pcall(function()
+			(backupStore :: DataStore):SetAsync(("Player_%d_%d"):format(player.UserId, day % 7), data, { player.UserId })
+		end)
+	end)
+end
+
 local function load(player: Player)
 	local data: Data
 	if store then
-		local ok, result = withRetries("Load " .. player.Name, function()
-			return (store :: DataStore):GetAsync(key(player))
-		end)
+		local started = os.clock()
+		local result: any = nil
+		local ok = false
+		while true do
+			local busy = false
+			ok = withRetries("Load " .. player.Name, function()
+				return (store :: DataStore):UpdateAsync(key(player), function(old: any)
+					busy = false
+					local lock = lockOf(old)
+					local waited = os.clock() - started
+					if lock and lock.J ~= jobId and os.time() - lock.T < LOCK_STALE and waited < LOCK_WAIT then
+						busy = true -- another server still has this zoo open: wait for it to save
+						return nil
+					end
+					result = old
+					local out = if type(old) == "table" then table.clone(old) else {}
+					out._Lock = { J = jobId, T = os.time() }
+					return out, { player.UserId }
+				end)
+			end)
+			if not ok or not busy or player.Parent == nil then
+				break
+			end
+			task.wait(2)
+		end
 		if not ok then
 			if RunService:IsStudio() then
 				-- Usually means Studio API access is off. Play with a fresh,
@@ -280,11 +341,32 @@ local function load(player: Player)
 			player:Kick("Tiny Zoo couldn't load your zoo. Please rejoin in a moment.")
 			return
 		end
+		if type(result) == "table" then
+			keepBackup(player, result)
+			result = table.clone(result)
+			result._Lock = nil
+		end
 		data = reconcile(result)
 	else
 		data = defaultData()
 	end
 	if player.Parent == nil then
+		-- They left while loading: let go of the lock straight away.
+		if store then
+			task.spawn(function()
+				pcall(function()
+					(store :: DataStore):UpdateAsync(key(player), function(old: any)
+						local lock = lockOf(old)
+						if not lock or lock.J ~= jobId then
+							return nil
+						end
+						local out = table.clone(old)
+						out._Lock = nil
+						return out
+					end)
+				end)
+			end)
+		end
 		return
 	end
 	cache[player] = data
@@ -295,15 +377,39 @@ local function load(player: Player)
 	player:SetAttribute("DataLoaded", true)
 end
 
-local function save(player: Player)
+-- Writes the player's data if this server still holds their lock. release = let go of the
+-- lock (leaving or teleporting). Returns true once the data is safely in the DataStore.
+local function write(player: Player, release: boolean): boolean
 	local data = cache[player]
 	if not (store and data and loaded[player]) then
-		return
+		return false
 	end
-	withRetries("Save " .. player.Name, function()
-		(store :: DataStore):SetAsync(key(player), data, { player.UserId })
-		return nil
-	end)
+	local lostLock = false
+	local ok = withRetries("Save " .. player.Name, function()
+		(store :: DataStore):UpdateAsync(key(player), function(old: any)
+			lostLock = false
+			local lock = lockOf(old)
+			if lock and lock.J ~= jobId then
+				lostLock = true -- another server took this zoo over: never overwrite its progress
+				return nil
+			end
+			return stamped(data, release), { player.UserId }
+		end)
+		return true
+	end, if release then 5 else 3)
+	if lostLock then
+		warn(("[PlayerData] %s's zoo is open on another server; this server stops saving it."):format(player.Name))
+		loaded[player] = false
+		if player.Parent and not release then
+			player:Kick("Your zoo was opened somewhere else. Please rejoin.")
+		end
+		return false
+	end
+	return ok == true
+end
+
+local function save(player: Player)
+	write(player, false)
 end
 
 -- Public API -----------------------------------------------------------------
@@ -330,10 +436,7 @@ function PlayerData.SaveForTeleport(player: Player): boolean
 	if not (store and cache[player] and loaded[player]) then
 		return store == nil or not loaded[player]
 	end
-	local ok = withRetries("Save " .. player.Name, function()
-		(store :: DataStore):SetAsync(key(player), cache[player], { player.UserId })
-		return true
-	end)
+	local ok = write(player, true)
 	if ok then
 		loaded[player] = false
 	end
@@ -343,12 +446,14 @@ end
 function PlayerData.Resume(player: Player)
 	if cache[player] and store then
 		loaded[player] = true
+		task.spawn(save, player) -- take the lock back
 	end
 end
 
 -- Saves now (after a Robux purchase), rather than waiting for the player to leave.
-function PlayerData.SaveNow(player: Player)
-	save(player)
+-- True once the save is safely stored.
+function PlayerData.SaveNow(player: Player): boolean
+	return write(player, false)
 end
 
 -- True once the player's real save has loaded (not the stand-in used while loading).
@@ -413,11 +518,7 @@ function PlayerData.Wipe(player: Player): boolean
 	if not (store and loaded[player]) then
 		return false
 	end
-	local ok = withRetries("Wipe " .. player.Name, function()
-		(store :: DataStore):SetAsync(key(player), cache[player], { player.UserId })
-		return true
-	end)
-	return ok == true
+	return write(player, false)
 end
 
 function PlayerData.Refresh(player: Player)
@@ -445,6 +546,10 @@ function PlayerData.Start()
 	end)
 	if ok then
 		store = result
+		local okBackup, backup = pcall(function()
+			return DataStoreService:GetDataStore(BACKUP_STORE)
+		end)
+		backupStore = if okBackup then backup else nil
 	else
 		warn("[PlayerData] DataStore unavailable, progress will not save this session.",
 			"In Studio, turn on Experience Settings > Security > Enable Studio Access to API Services.")
@@ -456,7 +561,7 @@ function PlayerData.Start()
 	end
 
 	Players.PlayerRemoving:Connect(function(player)
-		save(player)
+		write(player, true)
 		cache[player] = nil
 		loaded[player] = nil
 	end)
@@ -475,7 +580,7 @@ function PlayerData.Start()
 		for player in pairs(cache) do
 			pending += 1
 			task.spawn(function()
-				save(player)
+				write(player, true)
 				pending -= 1
 			end)
 		end

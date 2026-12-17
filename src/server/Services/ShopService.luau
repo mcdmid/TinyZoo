@@ -55,8 +55,10 @@ local function processReceipt(info: { PlayerId: number, ProductId: number, Purch
 	if not player or not data or not PlayerData.IsLoaded(player) then
 		return Enum.ProductPurchaseDecision.NotProcessedYet -- Roblox tries again later
 	end
+	-- Already granted (an earlier try whose save didn't land): grant only once it's saved.
 	if table.find(data.Receipts, info.PurchaseId) then
-		return Enum.ProductPurchaseDecision.PurchaseGranted
+		return if PlayerData.SaveNow(player) then Enum.ProductPurchaseDecision.PurchaseGranted
+			else Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	if info.ProductId ~= Config.Vip.ProductId or not grantVip(player) then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
@@ -65,7 +67,11 @@ local function processReceipt(info: { PlayerId: number, ProductId: number, Purch
 	while #data.Receipts > MAX_RECEIPTS do
 		table.remove(data.Receipts, 1)
 	end
-	PlayerData.SaveNow(player)
+	-- Only tell Roblox it's done once the save holding it is stored. If this server crashes
+	-- first, Roblox asks again later and the purchase is granted from the last good save.
+	if not PlayerData.SaveNow(player) then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
