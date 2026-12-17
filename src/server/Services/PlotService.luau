@@ -577,6 +577,24 @@ function PlotService.SetBeforeRender(fn: () -> ())
 	table.insert(beforeRender, fn)
 end
 
+-- Takes up the player's paths under a new or moved enclosure (Cam, 17 Dec), coins back.
+local function clearPathsUnder(player: Player, data: PlayerData.Data, x: number, z: number)
+	local refund = 0
+	for _, k in ZooLand.PathsUnderEnclosure(ZooLand.FromData(data), x, z) do
+		local i = table.find(data.Paths, k)
+		if i then
+			table.remove(data.Paths, i)
+			local style = ZooLand.PathStyleById[data.PathStyle[k] or Config.Land.DefaultPathStyle]
+			refund += if style then style.Price else 0
+			data.PathStyle[k] = nil
+			data.PathTurn[k] = nil
+		end
+	end
+	if refund > 0 then
+		PlayerData.AddCoins(player, refund, "PathRefund")
+	end
+end
+
 -- Places a new enclosure on bought land (build mode): corner cell (cx, cz), sign side turn.
 -- Returns the new plot number.
 function PlotService.PlaceEnclosure(player: Player, penId: unknown, cx: unknown, cz: unknown, turn: unknown): (boolean, any)
@@ -611,6 +629,7 @@ function PlotService.PlaceEnclosure(player: Player, penId: unknown, cx: unknown,
 		return false, ("You need %d coins for this one."):format(pen.Cost)
 	end
 	busy[player] = true
+	clearPathsUnder(player, data, x, z)
 	local n = ZooPlots.FixedCount + 1
 	while data.Plots[key(n)] do
 		n += 1
@@ -661,6 +680,7 @@ function PlotService.MoveEnclosure(player: Player, plotArg: unknown, cx: unknown
 		return false, err
 	end
 	busy[player] = true
+	clearPathsUnder(player, data, x, z)
 	saved.At = { X = x, Z = z, T = t }
 	PlotService.SyncLand()
 	for _, fn in landChanged do

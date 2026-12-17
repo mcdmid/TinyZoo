@@ -212,6 +212,20 @@ local function decorInRect(state: State, minX: number, minZ: number, maxX: numbe
 	return false
 end
 
+-- The player's path cells an enclosure here would cover (they're removed when it's built).
+function ZooLand.PathsUnderEnclosure(state: State, cx: number, cz: number): { string }
+	local list = {}
+	for i = 0, PLOT - 1 do
+		for j = 0, PLOT - 1 do
+			local k = ZooLand.Key(cx + i, cz + j)
+			if state.Paths[k] then
+				table.insert(list, k)
+			end
+		end
+	end
+	return list
+end
+
 function ZooLand.CheckEnclosure(state: State, cx: number, cz: number, turn: number, skipPlot: number?): (boolean, string?)
 	for i = 0, PLOT - 1 do
 		for j = 0, PLOT - 1 do
@@ -219,9 +233,7 @@ function ZooLand.CheckEnclosure(state: State, cx: number, cz: number, turn: numb
 			if not ZooLand.AreaAt(state.Owned, x, z) then
 				return false, "Enclosures go on land you've bought (past the starter garden)."
 			end
-			if state.Paths[ZooLand.Key(cx + i, cz + j)] then
-				return false, "There's a path in the way."
-			end
+			-- Paths underneath are fine (Cam, 17 Dec): they're taken up when it's built.
 			local other = ZooLand.PlotAtCell(state, cx + i, cz + j)
 			if other and other ~= skipPlot then
 				return false, "That's on top of another enclosure."

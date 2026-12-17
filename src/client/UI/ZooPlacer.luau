@@ -520,6 +520,28 @@ local function paintTo(s: State, cx: number, cz: number)
 	s.LastCell = { cx, cz }
 end
 
+-- A small yes/no box; yields until the player answers. True = go ahead.
+local function confirm(text: string, yes: string): boolean
+	local answered = Instance.new("BindableEvent")
+	local result = false
+	local popup = Popup.Open("PathConfirm", 440, 220, { Title = "Build over the path?", TitleColor = Theme.Sun, CloseButton = false })
+	local body = Theme.Body(popup.Panel, text, 20, UDim2.new(1, -48, 0, 90), UDim2.fromOffset(24, 30))
+	body.TextWrapped = true
+	local no = Theme.Button(popup.Panel, "Cancel", Theme.ButtonCream, UDim2.new(0.5, -36, 0, 56), UDim2.new(0, 24, 1, -80))
+	local go = Theme.Button(popup.Panel, yes, Theme.Leaf, UDim2.new(0.5, -36, 0, 56), UDim2.new(0.5, 12, 1, -80))
+	no.Activated:Connect(function()
+		answered:Fire()
+	end)
+	go.Activated:Connect(function()
+		result = true
+		answered:Fire()
+	end)
+	answered.Event:Wait()
+	popup:Close()
+	answered:Destroy()
+	return result
+end
+
 local function act(s: State)
 	if s.Busy then
 		return
@@ -560,6 +582,18 @@ local function act(s: State)
 	if not spot.Ok then
 		Popup.Toast(spot.Reason or "That won't fit there.")
 		return
+	end
+	-- Building over paths takes them up (Cam, 17 Dec): check first.
+	if tool.Kind == "Enclosure" then
+		local under = #ZooLand.PathsUnderEnclosure(landState(s), spot.X, spot.Z)
+		if under > 0 then
+			s.Busy = true
+			local go = confirm(("This will remove %d path tile%s under the enclosure (you get their coins back)."):format(under, if under == 1 then "" else "s"), "Build here")
+			s.Busy = false
+			if not go or state ~= s then
+				return
+			end
+		end
 	end
 	s.Busy = true
 	local ok, err
