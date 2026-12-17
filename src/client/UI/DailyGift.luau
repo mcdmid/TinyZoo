@@ -142,7 +142,9 @@ function DailyGift.Start()
 	gui.DisplayOrder = -1 -- under the HUD's wishes card when it drops down
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	local button = Theme.IconButton(gui, "", "Gift", Theme.ButtonCream, 60, UDim2.fromOffset(100, 212))
+	-- Mobile layout (Cam, 17 Dec): the 4th round button in the row, no labels under them.
+	local button = Theme.IconButton(gui, "", nil, Theme.ButtonCream, 60, UDim2.fromOffset(256, 212))
+	button.Name = "Gift"
 	local icon = DailyGift.Present(button, 40)
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
 	icon.Position = UDim2.fromScale(0.5, 0.5)
@@ -150,12 +152,31 @@ function DailyGift.Start()
 	local bounce = TweenService:Create(icon, TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 8 })
 	bounce:Play()
 	button.Activated:Connect(function()
+		if player:GetAttribute("GiftReady") ~= true then
+			local left = 86400 - os.time() % 86400
+			Popup.Toast(("🎁 Your next present arrives in %dh %02dm."):format(left // 3600, (left % 3600) // 60))
+			return
+		end
 		if not player.PlayerGui:FindFirstChild("DailyGiftMenu") then
 			open()
 		end
 	end)
+	-- Always in the row; faded (and still) until today's present is ready.
 	local function refresh()
-		button.Visible = player:GetAttribute("GiftReady") == true
+		local ready = player:GetAttribute("GiftReady") == true
+		button.BackgroundTransparency = if ready then 0 else 0.35
+		for _, d in icon:GetDescendants() do
+			if d:IsA("GuiObject") then
+				d:SetAttribute("BaseT", d:GetAttribute("BaseT") or d.BackgroundTransparency)
+				d.BackgroundTransparency = if ready then d:GetAttribute("BaseT") :: number else math.min(1, (d:GetAttribute("BaseT") :: number) + 0.45)
+			end
+		end
+		if ready then
+			bounce:Play()
+		else
+			bounce:Cancel()
+			icon.Rotation = 0
+		end
 	end
 	player:GetAttributeChangedSignal("GiftReady"):Connect(refresh)
 	refresh()

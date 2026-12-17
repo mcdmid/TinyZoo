@@ -104,8 +104,9 @@ function SettingsButton.Start()
 	gui.DisplayOrder = 2
 	gui.Parent = player:WaitForChild("PlayerGui")
 	local button = Theme.IconButton(gui, "⚙", nil, Theme.ButtonCream, 56)
-	button.AnchorPoint = Vector2.new(1, 0.5)
-	button.Position = UDim2.new(1, -34, 0.24, 0)
+	-- Top right (Cam, 17 Dec mobile layout), with Build just below.
+	button.AnchorPoint = Vector2.new(1, 0)
+	button.Position = UDim2.new(1, -24, 0, 16)
 	button.Activated:Connect(function()
 		if not player.PlayerGui:FindFirstChild("SettingsMenu") then
 			open()

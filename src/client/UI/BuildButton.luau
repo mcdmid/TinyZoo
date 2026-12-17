@@ -42,9 +42,10 @@ function BuildButton.Start()
 	gui.DisplayOrder = 2
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	local button = Theme.IconButton(gui, "🔨", "Build", Theme.Sun, 72)
-	button.AnchorPoint = Vector2.new(1, 0.5)
-	button.Position = UDim2.new(1, -26, 0.42, 0)
+	local button = Theme.IconButton(gui, "🔨", nil, Theme.Sun, 72)
+	button.Name = "Build"
+	button.AnchorPoint = Vector2.new(1, 0)
+	button.Position = UDim2.new(1, -16, 0, 88) -- just below Settings (top right)
 	button.Visible = false
 
 	-- Nikki suggested building: the button bobs until it's pressed.

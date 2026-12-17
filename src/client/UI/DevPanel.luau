@@ -27,7 +27,7 @@ function DevPanel.Start()
 	local toggle = Instance.new("TextButton")
 	toggle.Name = "Toggle"
 	toggle.AnchorPoint = Vector2.new(1, 0)
-	toggle.Position = UDim2.new(1, -16, 0, 16)
+	toggle.Position = UDim2.new(1, -96, 0, 16) -- left of Settings (Studio only)
 	toggle.Size = UDim2.new(0, 120, 0, 40)
 	toggle.BackgroundColor3 = Theme.Accent
 	toggle.Font = Theme.Font
@@ -40,7 +40,7 @@ function DevPanel.Start()
 	local list = Instance.new("Frame")
 	list.Name = "List"
 	list.AnchorPoint = Vector2.new(1, 0)
-	list.Position = UDim2.new(1, -16, 0, 62)
+	list.Position = UDim2.new(1, -96, 0, 62)
 	list.Size = UDim2.new(0, 200, 0, 0)
 	list.AutomaticSize = Enum.AutomaticSize.Y
 	list.BackgroundColor3 = Theme.Panel

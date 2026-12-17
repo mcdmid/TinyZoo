@@ -217,7 +217,7 @@ function Book.Start()
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.DisplayOrder = -1
 	gui.Parent = player:WaitForChild("PlayerGui")
-	local button = Theme.IconButton(gui, "📖", "Book", Theme.Leaf, 60, UDim2.fromOffset(256, 212))
+	local button = Theme.IconButton(gui, "📖", nil, Theme.Leaf, 60, UDim2.fromOffset(178, 212))
 
 	-- A little red dot while a page's reward is waiting.
 	local dot = Instance.new("TextLabel")

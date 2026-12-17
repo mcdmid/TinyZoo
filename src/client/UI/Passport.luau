@@ -127,7 +127,7 @@ function Passport.Start()
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.DisplayOrder = -1 -- under the HUD's wishes card when it drops down
 	gui.Parent = player:WaitForChild("PlayerGui")
-	local button = Theme.IconButton(gui, "📔", "Passport", Theme.Sky, 60, UDim2.fromOffset(22, 212))
+	local button = Theme.IconButton(gui, "📔", nil, Theme.Sky, 60, UDim2.fromOffset(22, 212))
 	button.Activated:Connect(function()
 		if not player.PlayerGui:FindFirstChild("PassportMenu") then
 			open()
