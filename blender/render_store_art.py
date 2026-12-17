@@ -227,6 +227,6 @@ if __name__ == '__main__':
     if 'close' in what:
         render_zoo(out, close=True)
     if 'lineup' in what:
-        render_lineup(out, ['Axolotl', 'Peacock', 'Giant Panda', 'Unicorn', 'Lion', 'Snow Leopard', 'Dragon'], 'raw_lineup.png', smp)
+        render_lineup(out, ['Axolotl', 'Peacock', 'Giant Panda', 'Unicorn', 'Lion', 'Snow Leopard', 'Lily-crown Capybara', 'Sea Otter'], 'raw_lineup.png', smp)
     if 'island' in what:
         render_island(out, smp)
