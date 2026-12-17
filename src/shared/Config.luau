@@ -328,8 +328,9 @@ Config.Music = {
 			Name = "Afternoon", From = 15, To = 19.5,
 			Tracks = {
 				{ File = "Deluxe Loopable/07 Afternoon Boredom (Loopable Version).mp3", Id = 132265043820565 },
-				-- 5pm (106076429564009) is "not approved" by Roblox moderation (16 Dec): off until re-uploaded.
-				{ File = "Towball's Crossing/13 5pm _ Towball's Crossing.mp3", Id = 0 },
+				-- The 5pm track failed Roblox moderation twice (16 + 17 Dec: "Violation"), so Island
+				-- Life from the same pack plays in its place (uploaded 17 Dec).
+				{ File = "Deluxe Standard/04 Island Life.mp3", Id = 86630400752660 },
 			},
 		},
 		{
