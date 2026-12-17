@@ -64,6 +64,13 @@ Config.Animals = {
 	PauseMin = 1.5, -- seconds standing still between strolls
 	PauseMax = 4,
 	HopHeight = 0.35,
+	-- Climbing (Cam, 17 Dec): animals hop up onto climb blocks, wander on top and hop down.
+	-- One hop goes up or down at most ClimbStep studs (one block), so a stack of two
+	-- needs a one-block step beside it. The fence always keeps them in.
+	ClimbStep = 5.6,
+	ClimbChance = 0.35, -- how often a stroll heads for the top of a climb block
+	JumpTime = 0.4, -- seconds for a hop up or down
+	JumpArc = 1.6, -- studs above the higher level at the top of the hop
 }
 
 -- The ticket office at the zoo entrance. Visitors only come once it's built. The starting

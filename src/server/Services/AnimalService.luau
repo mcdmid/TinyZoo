@@ -1,7 +1,9 @@
 --!strict
 -- Puts animals into the enclosures and lets them wander: each one strolls to a random free
 -- spot, pauses, and picks another. They stay inside the fence, walk around solid pieces
--- (hutch, grass steps...) and keep apart from each other so they never overlap.
+-- (hutch, den...) and keep apart from each other so they never overlap.
+-- Climb blocks are surfaces: animals hop up onto them (one block at a time, so stacks
+-- need a step), wander on top and hop down. The fence area is a hard limit at every height.
 -- PlotService tells this service where each enclosure is and which animals live in it.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,7 +17,16 @@ local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 
 local AnimalService = {}
 
-export type Box = { MinX: number, MaxX: number, MinZ: number, MaxZ: number }
+-- Bottom/Top are studs above the enclosure floor. Climb boxes can be stood on (at Top).
+export type Box = {
+	MinX: number,
+	MaxX: number,
+	MinZ: number,
+	MaxZ: number,
+	Bottom: number?,
+	Top: number?,
+	Climb: boolean?,
+}
 
 type Animal = {
 	Id: string,
@@ -28,12 +39,16 @@ type Animal = {
 	Yaw: number,
 	Wait: number,
 	Phase: number,
+	Level: number, -- height of what it stands on, studs above the floor
+	JumpFrom: number,
+	JumpT: number, -- 0..1 while hopping between levels, 1 when settled
 }
 
 type Pen = {
 	Area: Box,
 	Ground: number,
 	Obstacles: { Box },
+	Climbs: { Box },
 	Animals: { Animal },
 	Folder: Folder,
 }
@@ -52,27 +67,90 @@ local function inBox(p: Vector2, b: Box, pad: number): boolean
 	return p.X > b.MinX - pad and p.X < b.MaxX + pad and p.Y > b.MinZ - pad and p.Y < b.MaxZ + pad
 end
 
-local function blocked(pen: Pen, p: Vector2, radius: number): boolean
+local function inArea(pen: Pen, p: Vector2, radius: number): boolean
 	local a = pen.Area
-	if p.X < a.MinX + radius or p.X > a.MaxX - radius or p.Y < a.MinZ + radius or p.Y > a.MaxZ - radius then
-		return true
+	return p.X >= a.MinX + radius and p.X <= a.MaxX - radius and p.Y >= a.MinZ + radius and p.Y <= a.MaxZ - radius
+end
+
+-- Height of the ground at a point: the top of the highest climb block under it, or 0.
+local function heightAt(pen: Pen, p: Vector2): number
+	local h = 0
+	for _, b in pen.Climbs do
+		if inBox(p, b, 0) then
+			h = math.max(h, b.Top or 0)
+		end
 	end
+	return h
+end
+
+-- Is something solid in the way of an animal standing at this level?
+local function solidAt(pen: Pen, p: Vector2, radius: number, level: number): boolean
 	for _, b in pen.Obstacles do
-		if inBox(p, b, radius) then
+		local bottom, top = b.Bottom or 0, b.Top or 2
+		if bottom < level + 1.8 and top > level + 0.2 and inBox(p, b, radius) then
 			return true
 		end
 	end
 	return false
 end
 
-local function pathClear(pen: Pen, a: Vector2, b: Vector2, radius: number): boolean
-	local steps = math.max(2, math.ceil((b - a).Magnitude / 0.75))
-	for i = 1, steps do
-		if blocked(pen, a:Lerp(b, i / steps), radius) then
-			return false
+-- The level an animal would stand at here, or nil if it can't stand here (outside the fence,
+-- in something solid, or hanging half off the edge of a block).
+local function standLevel(pen: Pen, p: Vector2, radius: number): number?
+	if not inArea(pen, p, radius) then
+		return nil
+	end
+	local level = heightAt(pen, p)
+	local r = radius * 0.8
+	for _, off in { Vector2.new(r, r), Vector2.new(-r, r), Vector2.new(r, -r), Vector2.new(-r, -r) } do
+		if math.abs(heightAt(pen, p + off) - level) > 0.3 then
+			return nil
 		end
 	end
-	return true
+	if solidAt(pen, p, radius, level) then
+		return nil
+	end
+	return level
+end
+
+local function blocked(pen: Pen, p: Vector2, radius: number): boolean
+	return standLevel(pen, p, radius) == nil
+end
+
+-- Can an animal walk (and hop) in a straight line from a to b? Each hop is one block at most,
+-- and it never brushes along the side of a block it isn't hopping onto.
+local function pathClear(pen: Pen, a: Vector2, b: Vector2, radius: number): boolean
+	local delta = b - a
+	if delta.Magnitude < 0.05 then
+		return true
+	end
+	local dir = delta.Unit
+	local step = Config.Animals.ClimbStep
+	local steps = math.max(2, math.ceil(delta.Magnitude / 0.75))
+	local prev = heightAt(pen, a)
+	for i = 1, steps do
+		local p = a:Lerp(b, i / steps)
+		if not inArea(pen, p, radius) then
+			return false
+		end
+		local level = heightAt(pen, p)
+		if math.abs(level - prev) > step then
+			return false
+		end
+		if solidAt(pen, p, radius * 0.8, level) then
+			return false
+		end
+		-- Higher blocks beside the path are walls unless it's about to hop onto them.
+		local ahead = heightAt(pen, p + dir * radius)
+		for _, c in pen.Climbs do
+			local top = c.Top or 0
+			if top > level + 0.3 and math.abs(top - ahead) > 0.3 and inBox(p, c, radius * 0.6) then
+				return false
+			end
+		end
+		prev = level
+	end
+	return standLevel(pen, b, radius) ~= nil
 end
 
 local function tooClose(pen: Pen, me: Animal?, p: Vector2, radius: number): boolean
@@ -89,8 +167,13 @@ end
 
 local function randomSpot(pen: Pen, me: Animal?, from: Vector2?, radius: number): Vector2?
 	local a = pen.Area
-	for _ = 1, 40 do
+	local climbFirst = #pen.Climbs > 0 and rng:NextNumber() < Config.Animals.ClimbChance
+	for i = 1, 40 do
 		local p = Vector2.new(rng:NextNumber(a.MinX, a.MaxX), rng:NextNumber(a.MinZ, a.MaxZ))
+		if climbFirst and i <= 20 then
+			local c = pen.Climbs[rng:NextInteger(1, #pen.Climbs)]
+			p = Vector2.new(rng:NextNumber(c.MinX, c.MaxX), rng:NextNumber(c.MinZ, c.MaxZ))
+		end
 		if
 			not blocked(pen, p, radius)
 			and not tooClose(pen, me, p, radius)
@@ -103,12 +186,32 @@ local function randomSpot(pen: Pen, me: Animal?, from: Vector2?, radius: number)
 end
 
 local function place(pen: Pen, a: Animal, hop: number)
-	a.Part.CFrame = CFrame.new(a.Pos.X, pen.Ground + a.HalfHeight + hop, a.Pos.Y)
+	local y = a.Level
+	if a.JumpT < 1 then
+		local t = a.JumpT
+		y = a.JumpFrom + (a.Level - a.JumpFrom) * t + math.sin(math.pi * t) * Config.Animals.JumpArc
+		hop = 0
+	end
+	a.Part.CFrame = CFrame.new(a.Pos.X, pen.Ground + y + a.HalfHeight + hop, a.Pos.Y)
 		* CFrame.Angles(0, a.Yaw + Config.ModelFacingYaw, 0)
+end
+
+-- Moves an animal straight to a spot (no hop), e.g. when it's added or its spot is built over.
+local function setSpot(pen: Pen, a: Animal, spot: Vector2)
+	a.Pos, a.Target = spot, spot
+	a.Level = heightAt(pen, spot)
+	a.JumpT = 1
+end
+
+local function advanceJump(a: Animal, dt: number)
+	if a.JumpT < 1 then
+		a.JumpT = math.min(1, a.JumpT + dt / Config.Animals.JumpTime)
+	end
 end
 
 local function stepAnimal(pen: Pen, a: Animal, dt: number)
 	local cfg = Config.Animals
+	advanceJump(a, dt)
 	if a.Wait > 0 then
 		a.Wait -= dt
 		place(pen, a, 0)
@@ -137,6 +240,15 @@ local function stepAnimal(pen: Pen, a: Animal, dt: number)
 	end
 
 	a.Pos = nextPos
+	local level = heightAt(pen, nextPos)
+	if math.abs(level - a.Level) > 0.05 then
+		-- Hop up onto (or down off) a block, starting from wherever it is mid-air.
+		local from = a.Level
+		if a.JumpT < 1 then
+			from = a.JumpFrom + (a.Level - a.JumpFrom) * a.JumpT
+		end
+		a.JumpFrom, a.Level, a.JumpT = from, level, 0
+	end
 	local wantYaw = math.atan2(dir.X, dir.Y) -- heading; Config.ModelFacingYaw is added when placing
 	local diff = (wantYaw - a.Yaw + math.pi) % (2 * math.pi) - math.pi
 	a.Yaw += diff * math.min(1, dt * 8)
@@ -180,10 +292,12 @@ function AnimalService.SetPen(plot: number, centre: Vector3, size: number, obsta
 			MaxZ = centre.Z + half - INSET,
 		},
 		Ground = centre.Y,
-		Obstacles = obstacles,
+		Obstacles = {},
+		Climbs = {},
 		Animals = {},
 		Folder = folder,
 	}
+	AnimalService.SetObstacles(plot, obstacles)
 end
 
 -- Changes what the animals in a plot walk round (after decor is placed or picked up). Any
@@ -193,18 +307,27 @@ function AnimalService.SetObstacles(plot: number, obstacles: { Box })
 	if not pen then
 		return
 	end
-	pen.Obstacles = obstacles
+	local solid, climbs = {}, {}
+	for _, b in obstacles do
+		table.insert(if b.Climb then climbs else solid, b)
+	end
+	pen.Obstacles, pen.Climbs = solid, climbs
 	for _, a in pen.Animals do
-		if blocked(pen, a.Pos, a.Radius) then
+		local level = standLevel(pen, a.Pos, a.Radius)
+		if level == nil then
 			local spot = randomSpot(pen, a, nil, a.Radius)
 			if spot then
-				a.Pos, a.Target = spot, spot
+				setSpot(pen, a, spot)
 				a.Wait = rng:NextNumber(0.5, 1.5)
-				place(pen, a, 0)
 			end
+		elseif math.abs(level - a.Level) > 0.05 then
+			-- A block was built under it or picked up from under it: hop to the new level.
+			a.JumpFrom, a.Level, a.JumpT = a.Level, level, 0
+			a.Target = a.Pos
 		elseif not pathClear(pen, a.Pos, a.Target, a.Radius) then
 			a.Target = a.Pos
 		end
+		place(pen, a, 0)
 	end
 end
 
@@ -277,6 +400,9 @@ function AnimalService.AddAnimal(plot: number, id: string, pop: boolean?): boole
 		Yaw = rng:NextNumber(0, 2 * math.pi),
 		Wait = rng:NextNumber(1, 2.5),
 		Phase = 0,
+		Level = 0,
+		JumpFrom = 0,
+		JumpT = 1,
 	}
 	-- Somewhere free if possible; otherwise the middle (it will find room as others move).
 	local spot = randomSpot(pen, nil, nil, radius)
@@ -284,7 +410,7 @@ function AnimalService.AddAnimal(plot: number, id: string, pop: boolean?): boole
 		local area = pen.Area
 		spot = Vector2.new((area.MinX + area.MaxX) / 2, (area.MinZ + area.MaxZ) / 2)
 	end
-	a.Pos, a.Target = spot :: Vector2, spot :: Vector2
+	setSpot(pen, a, spot :: Vector2)
 	table.insert(pen.Animals, a)
 	place(pen, a, 0)
 	if pop then

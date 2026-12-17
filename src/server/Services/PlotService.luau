@@ -201,7 +201,8 @@ end
 
 -- A part's footprint on the ground, as a box for the animals to walk round. Only things an
 -- animal would bump into count (not clouds or treetops overhead).
-local function footprint(part: BasePart, ground: number): AnimalService.Box?
+-- climb = a climb block animals can stand on (Cam 17 Dec); anything else is solid where it is.
+local function footprint(part: BasePart, ground: number, climb: boolean?): AnimalService.Box?
 	local cf, size = part.CFrame, part.Size
 	local half = Vector3.new(
 		math.abs(cf.RightVector.X) * size.X + math.abs(cf.UpVector.X) * size.Y + math.abs(cf.LookVector.X) * size.Z,
@@ -209,10 +210,19 @@ local function footprint(part: BasePart, ground: number): AnimalService.Box?
 		math.abs(cf.RightVector.Z) * size.X + math.abs(cf.UpVector.Z) * size.Y + math.abs(cf.LookVector.Z) * size.Z
 	) / 2
 	local p = cf.Position
-	if p.Y - half.Y < ground + 2 and p.Y + half.Y > ground + 0.2 then
-		return { MinX = p.X - half.X, MaxX = p.X + half.X, MinZ = p.Z - half.Z, MaxZ = p.Z + half.Z }
+	local bottom, top = p.Y - half.Y - ground, p.Y + half.Y - ground
+	if top <= 0.2 or part.Transparency >= 1 then
+		return nil -- flat on the floor, or an invisible helper box
 	end
-	return nil
+	return {
+		MinX = p.X - half.X,
+		MaxX = p.X + half.X,
+		MinZ = p.Z - half.Z,
+		MaxZ = p.Z + half.Z,
+		Bottom = bottom,
+		Top = top,
+		Climb = climb,
+	}
 end
 
 -- Puts a hand-built pen kit design on the plot. Returns its parts and the solid boxes.
@@ -231,7 +241,7 @@ local function buildDesign(source: Model, plot: number, model: Model): ({ BasePa
 		if piece:IsA("Model") and kind ~= nil and not WALK_OVER[kind] then
 			for _, part in piece:GetChildren() do
 				if part:IsA("BasePart") and part.Name ~= "Cell" then
-					local box = footprint(part, ground)
+					local box = footprint(part, ground, kind == "Climb")
 					if box then
 						table.insert(boxes, box)
 					end
@@ -400,7 +410,7 @@ function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
 		if not WALK_OVER[info.Kind] then
 			for _, part in piece:GetChildren() do
 				if part:IsA("BasePart") and part ~= cell then
-					local box = footprint(part, ZooPlots.Centres[plot].Y)
+					local box = footprint(part, ZooPlots.Centres[plot].Y, info.Kind == "Climb")
 					if box then
 						table.insert(boxes, box)
 					end
