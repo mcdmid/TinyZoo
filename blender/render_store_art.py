@@ -198,7 +198,7 @@ def render_icon(out, samples):
     PZ.flowers(w, ox + 30, oy + 4, 6, seed=9)
     P.tree(w, ox + 64, oy + 64, seed=2, height=18, rad=9)
     P.picket_fence(w, ox, oy, S)
-    for nm, x, y, z in (('Giant Panda', 20, 60, 32), ('Peacock', 4, 60, 16), ('Unicorn', 36, 58, 16),
+    for nm, x, y, z in (('Giant Panda', 20, 60, 32), ('Peacock', 6, 61, 16), ('Unicorn', 36, 58, 16),
                         ('Puffbun', 8, 10, 0), ('Sunflower Owl', 26, 30, 0), ('Lily-crown Capybara', 6, 30, 0),
                         ('Sea Otter', 56, 34, 0), ('Axolotl', 42, 28, 0)):
         w.merge(kit.make(spec_of(nm)), ox + x, oy + y, TOP + z)

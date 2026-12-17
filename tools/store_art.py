@@ -3,7 +3,9 @@ into the 512x512 game icon and 1920x1080 thumbnails, in the cosy UI style.
 
 python tools/store_art.py RAW_DIR OUT_DIR
 """
+import os
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 RAW, OUT = sys.argv[1], sys.argv[2]
@@ -97,7 +99,10 @@ def icon():
     S = 1200
     im = Image.open(f'{RAW}/raw_icon.png').convert('RGBA').resize((S, S), Image.LANCZOS)
     # title on top, over the open grass, in the shop/HUD style
-    chip(im, 'Tiny Zoo', S // 2, 112, 118, LEAF)
+    import title_sign
+    t = title_sign.build(1000)
+    t = t.resize((900, int(t.height * 900 / t.width)), Image.LANCZOS)
+    im.alpha_composite(t, ((S - t.width) // 2, 6))
     d = ImageDraw.Draw(im)
     for x, y, r in ((90, 330, 30), (1110, 260, 26), (1040, 380, 16)):
         sparkle(d, x, y, r, (255, 255, 255))
