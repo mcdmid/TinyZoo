@@ -404,4 +404,10 @@ Config.Dev = {
 	AutoRollInStudio = true,
 }
 
+-- Collection book (Cam's plan, built 17 Dec): every animal a player has ever got, a page per
+-- zone. Finding all 10 animals in a zone gives a reward worth this many of that zone's spins.
+Config.Book = {
+	RewardSpins = 25,
+}
+
 return Config

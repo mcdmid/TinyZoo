@@ -97,6 +97,7 @@ require(Services:WaitForChild("DailyGiftService")).Start()
 require(Services:WaitForChild("PassportService")).Start("Zoo")
 require(Services:WaitForChild("GamePassService")).Start()
 require(Services:WaitForChild("ShopService")).Start()
+require(Services:WaitForChild("BookService")).Start()
 EconomyLog.SetSources(PlayerData.GetCoins, function(player: Player): number
 	local data = PlayerData.Get(player)
 	return if data then ZooRating.Compute(data) else 0

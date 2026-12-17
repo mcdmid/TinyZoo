@@ -151,6 +151,7 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 		PlayerData.Refresh(player)
 	end
 	player:SetAttribute("SessionSpins", ((player:GetAttribute("SessionSpins") :: number?) or 0) + 1)
+	PlayerData.MarkFound(player, animal.Id)
 	EconomyLog.Count(player, "Got_" .. animal.Rarity)
 	EconomyLog.Milestone(player, "FirstAnimal_" .. animal.Rarity)
 	local won: { [string]: any } = { Id = animal.Id, Name = animal.Name, Rarity = animal.Rarity }

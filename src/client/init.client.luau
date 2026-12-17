@@ -37,6 +37,7 @@ end
 require(UI:WaitForChild("DevPanel")).Start()
 require(UI:WaitForChild("DailyGift")).Start()
 require(UI:WaitForChild("Shop")).Start()
+require(UI:WaitForChild("Book")).Start()
 require(UI:WaitForChild("PopEffects")).Start()
 require(UI:WaitForChild("PlotMenus")).Start()
 require(UI:WaitForChild("ZooPlacer")).StartSync()

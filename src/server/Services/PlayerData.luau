@@ -11,7 +11,16 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local PenCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PenCatalog"))
 local ZooAreas = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ZooAreas"))
+local AnimalCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("AnimalCatalog"))
 local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
+
+-- Collection book: the animal ids in each zone, e.g. zoneIds["01_Garden"] = { "Puffbun", ... }.
+local zoneIds: { [string]: { string } } = {}
+for _, entry in AnimalCatalog do
+	local list = zoneIds[entry.Zone] or {}
+	zoneIds[entry.Zone] = list
+	table.insert(list, entry.Id)
+end
 
 export type Animal = {
 	Id: string, -- species id, e.g. "Garden_Bunny"
@@ -72,6 +81,8 @@ export type Data = {
 	LuckBoostUntil: number, -- daily gift (17 Dec): every spin has extra luck until this os.time()
 	VipUntil: number, -- the VIP visitor tours the zoo until this os.time()
 	Receipts: { string }, -- the last few Robux purchase ids granted (so none is granted twice)
+	Found: { string }, -- collection book: every animal id the player has ever got
+	BookRewards: { string }, -- collection book: zones whose completion reward was claimed
 }
 
 local PlayerData = {}
@@ -121,6 +132,8 @@ local function defaultData(): Data
 		VipUntil = 0,
 		LuckBoostUntil = 0,
 		Receipts = {},
+		Found = {},
+		BookRewards = {},
 	}
 end
 
@@ -196,11 +209,69 @@ local function withRetries<T>(label: string, fn: () -> T, attempts: number?): (b
 	return false, nil
 end
 
+-- Adds every animal the player has now (enclosures, Animal House, history) to the
+-- collection book, so saves from before the book fill it in.
+local function fillBook(data: Data)
+	local found = data.Found
+	local seen: { [string]: boolean } = {}
+	for _, id in found do
+		seen[id] = true
+	end
+	local function add(id: string?)
+		if id and not seen[id] then
+			seen[id] = true
+			table.insert(found, id)
+		end
+	end
+	for _, a in data.Animals do
+		add(a.Id)
+	end
+	for _, a in data.Storage do
+		add(a.Id)
+	end
+	for _, plot in data.Plots do
+		for _, id in plot.Animals do
+			add(id)
+		end
+	end
+end
+
+-- Zones with every animal found, and whether each one's reward is still to claim.
+function PlayerData.BookZones(data: Data): { [string]: boolean }
+	local seen: { [string]: boolean } = {}
+	for _, id in data.Found do
+		seen[id] = true
+	end
+	local done = {}
+	for zone, ids in zoneIds do
+		local all = true
+		for _, id in ids do
+			if not seen[id] then
+				all = false
+				break
+			end
+		end
+		if all then
+			done[zone] = not table.find(data.BookRewards, zone)
+		end
+	end
+	return done
+end
+
 local function mirror(player: Player)
 	local data = cache[player]
 	if not data then
 		return
 	end
+	fillBook(data)
+	local claimable = 0
+	for _, waiting in PlayerData.BookZones(data) do
+		if waiting then
+			claimable += 1
+		end
+	end
+	player:SetAttribute("BookFound", #data.Found)
+	player:SetAttribute("BookReward", if claimable > 0 then claimable else nil)
 	player:SetAttribute("Coins", data.Coins)
 	player:SetAttribute("UnlockedZones", table.concat(data.UnlockedZones, ","))
 	player:SetAttribute("AnimalCount", #data.Animals)
@@ -459,6 +530,15 @@ end
 -- True once the player's real save has loaded (not the stand-in used while loading).
 function PlayerData.IsLoaded(player: Player): boolean
 	return loaded[player] == true
+end
+
+-- Puts an animal in the player's collection book (as soon as it's won, even if released).
+function PlayerData.MarkFound(player: Player, id: string)
+	local data = cache[player]
+	if data and not table.find(data.Found, id) then
+		table.insert(data.Found, id)
+		mirror(player)
+	end
 end
 
 function PlayerData.Get(player: Player): Data?

@@ -41,6 +41,23 @@ function DevTools.Start()
 			-- A pretend zoo visit, to see the passport fill up (and its presents).
 			local PassportService = require(script.Parent:WaitForChild("PassportService")) :: any
 			PassportService.Stamp(player, -math.random(1, 1e6), ("Test Zoo %d"):format(math.random(1, 99)))
+		elseif action == "BookPage" then
+			-- Finds the next zone's animals in the collection book (to test a page reward).
+			local AnimalCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("AnimalCatalog")) :: any
+			local data = PlayerData.Get(player)
+			if data then
+				for _, entry in AnimalCatalog do
+					if not table.find(data.Found, entry.Id) then
+						local zone = entry.Zone
+						for _, e in AnimalCatalog do
+							if e.Zone == zone then
+								PlayerData.MarkFound(player, e.Id)
+							end
+						end
+						break
+					end
+				end
+			end
 		elseif action == "WipeSave" then
 			-- A full fresh start: blank save written now, then the player is removed so every
 			-- service rebuilds from scratch on the next Play (enclosures, land, Nikki, tutorial).
