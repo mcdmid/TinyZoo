@@ -1,0 +1,232 @@
+"""Store page art for Tiny Zoo (Cam, 17 Dec): the game icon and thumbnails.
+
+    python blender/render_store_art.py OUT_DIR [--fast]
+
+Renders voxel scenes from the same kits the game models come from (pens20 enclosures,
+zoo200 animals, cube visitors, cosy buildings and decor). tools/store_art.py then adds
+the cosy title chips and frames them as 512x512 icon and 1920x1080 thumbnails.
+"""
+import math
+import os
+import random
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, 'kit'))
+
+import lib  # noqa: E402
+from lib import Vox, hexc as H  # noqa: E402
+import blocks as B  # noqa: E402
+import pens20 as PZ  # noqa: E402
+import zoo200  # noqa: E402
+import kit  # noqa: E402
+import visitors as VI  # noqa: E402
+import buildings as BL  # noqa: E402
+import decor_ideas as DI  # noqa: E402
+
+N, S, TOP = PZ.N, PZ.S, PZ.TOP
+GAP = 32  # path between pens (2 blocks)
+PATH = PZ.C('#e2aa78', '#cf956a', '#efc093')
+GRASS = PZ.C('#84c864', '#74b858', '#98d676', '#ffd84d')
+FAST = '--fast' in sys.argv
+
+
+def pen(w, zi, ox, oy, level=2):
+    """One enclosure from the design pass, decorated, with its animals (pens20 build_zone, one pen)."""
+    z = PZ.ZONES[zi]
+    for bx in range(5):
+        for by in range(5):
+            PZ.floor_cell(w, ox + bx * N, oy + by * N, z['floor'], zi * 100 + 60 + bx * 7 + by, base=H('#a8744a'))
+    z['feature'](w, ox, oy)
+    if level >= 1:
+        z['cosy'](w, ox, oy)
+    if level >= 2:
+        z['deco'](w, ox, oy)
+    z['fence'](w, ox, oy)
+    for (idx, ax, ay, lev) in z['animals'][level]:
+        PZ.animal(w, idx, zi, ox + ax, oy + ay, TOP + int(round(lev * 16)))
+    if z.get('water_fill'):
+        wc = H('#7cc8ef')
+        B.WATER_COLS.add(wc)
+        for x in range(ox + 2, ox + S - 2):
+            for y in range(oy + 2, oy + S - 2):
+                if (x, y, TOP + 26) not in w.d:
+                    w.d[(x, y, TOP + 26)] = wc
+
+
+def ground(w, x0, y0, x1, y1, cols, seed):
+    """Cells of path or grass (one block thick) over a rectangle in voxels."""
+    for x in range(x0, x1, N):
+        for y in range(y0, y1, N):
+            PZ.floor_cell(w, x, y, cols, seed + x * 3 + y)
+
+
+def visitor(w, i, x, y, turn=0):
+    v = VI.visitor(**VI.VISITORS[i % len(VI.VISITORS)][1])
+    if turn:
+        v = lib.rot(v, turn)
+    w.merge(v, x, y, TOP)
+
+
+def thing(w, v, x, y, z=TOP, turn=0):
+    if turn:
+        v = lib.rot(v, turn, size=max(16, max(k[0] for k in v.d) + 1))
+    w.merge(v, x, y, z)
+
+
+def zoo_scene():
+    """Six decorated enclosures round a path, with visitors, buildings and decor."""
+    w = Vox()
+    zones = [[0, 5, 6], [8, 2, 1]]  # Garden, Savanna, Jungle / Bamboo, Lily Pond, Farm
+    step = S + GAP
+    W = 3 * S + 2 * GAP
+    Hh = 2 * S + GAP
+    # grass border round everything, path cross between the pens
+    ground(w, -48, -64, W + 48, Hh + 48, GRASS, 5)
+    for r in range(2):
+        for c in range(3):
+            ox, oy = c * step, r * step
+            pen(w, zones[r][c], ox, oy)
+    for x in range(-32, W + 32):
+        for y in range(-48, Hh + 32):
+            inside = any(c * step <= x < c * step + S and r * step <= y < r * step + S for r in range(2) for c in range(3))
+            band = -48 <= y < -16 or -32 <= x < -16 + 16 or W <= x < W + 32 or Hh <= y < Hh + 16
+            gap = (S <= y - 0 < S + GAP) or any(c * step + S <= x < (c + 1) * step for c in range(2))
+            if inside or not (band or gap):
+                continue
+            col = PZ.pick(PATH, lib.noise(x, y, 0, 5, 3))
+            for zz in range(TOP - 3, TOP):
+                w.d[(x, y, zz)] = col
+    rng = random.Random(7)
+    # visitors on the paths
+    spots = [(40, -40), (120, -36), (200, -44), (260, -38), (60, S + 8), (150, S + 6), (230, S + 10),
+             (S + 6, 30), (step + S + 6, 120), (-26, 100), (W + 8, 60), (300, -30)]
+    for i, (x, y) in enumerate(spots):
+        visitor(w, i, x, y, turn=rng.choice([0, 0, 1, 3]))
+    # buildings and decor outside the pens
+    thing(w, BL.snack_stall(), W + 40, 40)
+    thing(w, BL.ice_cream_cart(), -80, 30)
+    thing(w, DI.palm_tree(), -90, -60)
+    thing(w, DI.blossom_tree(), W + 40, Hh - 40)
+    thing(w, DI.flower_bush(), -60, Hh - 30)
+    thing(w, DI.log_bench(), 100, -62)
+    thing(w, DI.balloon_cart(), 180, -66)
+    thing(w, DI.lantern_post(), 20, -62)
+    thing(w, DI.lantern_post(), W - 20, -62)
+    thing(w, DI.flower_bush(), 260, -64)
+    return w, W, Hh
+
+
+def render_zoo(out, close=False):
+    lib.reset()
+    lib.setup_scene(res=(1920, 1080), samples=12 if FAST else 48, floor='#84c864', bg='#cfe6f5')
+    w, W, Hh = zoo_scene()
+    lib.build(w, 'Zoo', water=B.WATER_COLS)
+    cx, cy = W / 2 * lib.V, Hh / 2 * lib.V
+    if close:
+        lib.camera((cx + 0.2, cy - 1.4, 0.6), dist=60, elev=34, azim=-28, ortho=9.5)
+        lib.render(os.path.join(out, 'raw_close.png'))
+    else:
+        lib.camera((cx, cy - 0.5, 0.6), dist=60, elev=38, azim=-28, ortho=19.5)
+        lib.render(os.path.join(out, 'raw_zoo.png'))
+
+
+def lineup(names):
+    """Animals standing in a row on a cream stage, by name from zoo200."""
+    w = Vox()
+    specs = []
+    for zname, animals in zoo200.ZONES:
+        for (nm, rar, spec) in animals:
+            if nm in names:
+                specs.append((names.index(nm), nm, rar, spec))
+    specs.sort()
+    x = 0
+    placed = []
+    for _, nm, rar, spec in specs:
+        sp = dict(spec)
+        sp['aquatic'] = False
+        v = kit.make(sp)
+        xs = [k[0] for k in v.d]
+        ys = [k[1] for k in v.d]
+        wdt = max(xs) - min(xs) + 1
+        w.merge(v, x - min(xs), -min(ys), 4)
+        placed.append((nm, rar, x + wdt / 2))
+        x += wdt + 8
+    for xx in range(-12, x + 4):
+        for yy in range(-6, 26):
+            for zz in range(0, 4):
+                w.d[(xx, yy, zz)] = H('#fff4e0') if zz == 3 else H('#e8d3a8')
+    return w, x, placed
+
+
+def render_lineup(out, names, fname, samples):
+    lib.reset()
+    lib.setup_scene(res=(1920, 1080), samples=samples, floor='#bfe6c4', bg='#bfe6c4')
+    w, width, placed = lineup(names)
+    lib.build(w, 'Lineup')
+    lib.camera(((width / 2 - 3) * lib.V, 0.9, 1.1), dist=40, elev=16, azim=-8, ortho=width * lib.V * 1.06)
+    lib.render(os.path.join(out, fname))
+    return placed
+
+
+def render_icon(out, samples):
+    """Puffbun (Garden's bunny) and the Sunflower Owl, close up, for the game icon."""
+    lib.reset()
+    lib.setup_scene(res=(1200, 1200), samples=samples, floor='#84c864', bg='#bfe3f7')
+    w = Vox()
+    ground(w, -32, -32, 80, 64, GRASS, 2)
+    for nm, x, y in (('Puffbun', 4, 2), ('Sunflower Owl', 30, 18)):
+        for zname, animals in zoo200.ZONES:
+            for (n2, rar, spec) in animals:
+                if n2 == nm:
+                    sp = dict(spec)
+                    sp['aquatic'] = False
+                    w.merge(kit.make(sp), x, y, TOP)
+    thing(w, DI.flower_bush(), 52, 30)
+    thing(w, DI.sunflowers(), -18, 30)
+    lib.build(w, 'Icon')
+    lib.camera((1.6, 1.3, 1.6), dist=40, elev=20, azim=-22, ortho=4.6)
+    lib.render(os.path.join(out, 'raw_icon.png'))
+
+
+def render_island(out, samples):
+    """Zoo Island, reusing the approved island design render."""
+    import render_island_design as RI
+    lib.reset()
+    lib.setup_scene(res=(1920, 1080), samples=samples, floor='#6ec8eb')
+    RI.island()
+    RI.place(RI.hut(), 'Hut', (0, 0, 0))
+    RI.place(RI.lighthouse(), 'Lighthouse', (78, 52, 0))
+    n = 12
+    for i in range(n):
+        a = (i + 0.5) / n * math.pi * 2
+        v, _, _ = RI.billboard(1, i + 3, (i * 7 + 5) % 31, i % 3 != 1)
+        RI.place(v, 'Board%d' % i, (math.cos(a) * RI.RING, math.sin(a) * RI.RING, 1), rot=a - math.pi / 2)
+    for i in range(8):
+        a = i / 8 * math.pi * 2 + 0.2
+        RI.place_kit(DI.palm_tree(), 'Palm%d' % i, (math.cos(a) * 92, math.sin(a) * 92, 0.4), (18, 16), rot=random.Random(i).random() * 6)
+    for i in range(8):
+        a = i / 8 * math.pi * 2 + math.pi / 8
+        RI.place_kit(DI.flower_bush(), 'Bush%d' % i, (math.cos(a) * 46, math.sin(a) * 46, 1), (12, 12))
+    RI.place_kit(DI.string_lights(), 'Lights', (0, -24, 1), (24, 7))
+    RI.place_kit(BL.airplane(), 'Plane', (0, -36, 1), (32, 24), rot=math.pi)
+    lib.camera((0, -4 * RI.STUD, 0), dist=200, elev=34, azim=160, ortho=34)
+    lib.render(os.path.join(out, 'raw_island.png'))
+
+
+if __name__ == '__main__':
+    out = sys.argv[1]
+    os.makedirs(out, exist_ok=True)
+    smp = 12 if FAST else 48
+    sys.path.insert(0, HERE)
+    what = [a for a in sys.argv[2:] if not a.startswith('--')] or ['icon', 'zoo', 'lineup', 'island']
+    if 'icon' in what:
+        render_icon(out, smp)
+    if 'zoo' in what:
+        render_zoo(out)
+    if 'close' in what:
+        render_zoo(out, close=True)
+    if 'lineup' in what:
+        render_lineup(out, ['Axolotl', 'Peacock', 'Giant Panda', 'Unicorn', 'Lion', 'Snow Leopard', 'Dragon'], 'raw_lineup.png', smp)
+    if 'island' in what:
+        render_island(out, smp)
