@@ -237,6 +237,121 @@ def render_island(out, samples):
     lib.render(os.path.join(out, 'raw_island.png'))
 
 
+def life_scene():
+    """A busy zoo walk (Cam, 18 Dec): two rows of decorated pens either side of a wide path,
+    crowded with visitors watching the animals, and decor everywhere."""
+    w = Vox()
+    SIDE = 48                     # side path between pens (3 blocks)
+    MAIN = 64                     # main path (4 blocks)
+    step = S + SIDE
+    front = [2, 0, 5, 1]          # Lily Pond, Garden, Savanna, Farm (nearest the camera)
+    back = [8, 6, 10, 17]         # Bamboo, Jungle, Arctic, Fairy Glade
+    W = 4 * S + 3 * SIDE
+    yb = S + MAIN                 # back row starts here
+    Hh = yb + S
+    ground(w, -96, -176, W + 160, Hh + 64, GRASS, 11)
+    for c in range(4):
+        pen(w, front[c], c * step, 0)
+        pen(w, back[c], c * step, yb)
+
+    def in_pen(x, y):
+        for c in range(4):
+            if c * step <= x < c * step + S and (0 <= y < S or yb <= y < Hh):
+                return True
+        return False
+    for x in range(-24, W + 24):
+        for y in range(-40, Hh + 24):
+            if in_pen(x, y):
+                continue
+            main = S <= y < yb
+            side = any(c * step + S <= x < (c + 1) * step - 0 for c in range(3)) and -40 <= y < Hh + 24
+            edge = -24 <= x < 0 or W <= x < W + 24
+            if not (main or side or edge or -40 <= y < -16):
+                continue
+            col = PZ.pick(PATH, lib.noise(x, y, 0, 5, 3))
+            for zz in range(TOP - 3, TOP):
+                w.d[(x, y, zz)] = col
+    rng = random.Random(18)
+    vi = 0
+
+    def guest(x, y, turn):
+        nonlocal vi
+        visitor(w, vi, x, y, turn=turn)
+        vi += 1
+    # crowd at the front pens' back fences, looking at the animals (towards the camera)
+    for c in range(4):
+        x0 = c * step
+        for k, dx in enumerate((4, 26, 50)):
+            if (c, k) in ((0, 2), (3, 0)):
+                continue
+            guest(x0 + dx + rng.randint(-2, 2), S + 2 + rng.randint(0, 3), 0)
+    # people at the back pens' fences (seen from behind) and strolling along the path
+    for c, dx in ((0, 30), (1, 10), (1, 52), (2, 28), (3, 12), (3, 56)):
+        guest(c * step + dx, yb - 18, 2)
+    for x, y, t in ((S + 14, S + 30, 3), (step + S + 20, S + 34, 0), (2 * step + S + 6, S + 28, 3),
+                    (-20, S + 26, 0), (W + 4, S + 34, 3)):
+        guest(x, y, t)
+    # in the side paths, turned to the pens either side
+    for c in range(3):
+        gx = c * step + S
+        guest(gx + 2, 44 + 8 * (c % 2), 3)
+        guest(gx + 4, 12 + 6 * (c % 2), 3)
+    # front path: a few guests peeking over the front fences
+    for x in (step + 54, 3 * step + 44):
+        guest(x, -34, 2)
+    for x, t in ((step - 26, 0), (2 * step - 10, 3), (3 * step - 20, 3)):
+        guest(x, -36, t)
+    # decor along the walk
+    for c in range(5):
+        x = c * step - SIDE // 2 - 4 if c else -22
+        if c == 4:
+            x = W + 6
+        thing(w, DI.lantern_post(), x, S + 4)
+        thing(w, DI.flower_bush(), x - 4, yb - 14)
+    for c in range(3):
+        gx = c * step + S
+        thing(w, DI.flower_bed_half(), gx + 6, -30)
+        thing(w, DI.sunflowers() if c % 2 else DI.flower_bush(), gx + 14, 4)
+        thing(w, DI.zoo_bin(), gx + 30, yb + 50)
+    thing(w, DI.balloon_cart(), step + S + 8, yb + 14)
+    thing(w, BL.ice_cream_cart(), 2 * step + S + 4, yb + 10)
+    thing(w, DI.log_bench(), S + 4, yb + 30, turn=1)
+    thing(w, DI.viewer(), 3 * step - 30, S + 34)
+    thing(w, DI.photo_board(), -90, S + 10, turn=1)
+    thing(w, DI.blossom_tree(), -96, -40)
+    thing(w, DI.blossom_tree(), W + 40, Hh - 30)
+    thing(w, DI.maple_tree(), W + 40, -40)
+    thing(w, DI.palm_tree(), -90, Hh - 20)
+    thing(w, DI.sunflowers(), -60, 40)
+    thing(w, DI.pinwheels(), W + 30, 50)
+    thing(w, DI.bunny_topiary(), W + 50, S + 30)
+    thing(w, DI.bird_bath(), -70, S + 60)
+    # grass verge in front: trees, benches and beds
+    for k, x in enumerate(range(-40, W + 40, 70)):
+        r = k % 4
+        if r == 0:
+            thing(w, DI.blossom_tree(), x, -86)
+        elif r == 1:
+            thing(w, DI.log_bench(), x, -64)
+        elif r == 2:
+            thing(w, DI.flower_bed_half(), x, -60)
+        else:
+            thing(w, DI.maple_tree(), x, -90)
+    thing(w, DI.lantern_post(), step - 30, -60)
+    thing(w, DI.lantern_post(), 3 * step - 30, -60)
+    return w, W, Hh
+
+
+def render_life(out, samples):
+    lib.reset()
+    lib.setup_scene(res=(1920, 1080), samples=samples, floor='#84c864', bg='#cfe6f5')
+    w, W, Hh = life_scene()
+    lib.build(w, 'Life', water=B.WATER_COLS)
+    cx, cy = W / 2 * lib.V, S * lib.V
+    lib.camera((cx + 0.6, cy + 0.4, 0.6), dist=60, elev=36, azim=-24, ortho=float(os.environ.get('ORTHO', 20)))
+    lib.render(os.path.join(out, 'raw_life.png'))
+
+
 if __name__ == '__main__':
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
@@ -254,3 +369,5 @@ if __name__ == '__main__':
                             ['Red Panda', 'Koala', 'Penguin', 'Fox Kit', 'Quokka', 'Puffin', 'Moon Bunny', 'Fairy Fox']], 'raw_lineup.png', smp)
     if 'island' in what:
         render_island(out, smp)
+    if 'life' in what:
+        render_life(out, smp)

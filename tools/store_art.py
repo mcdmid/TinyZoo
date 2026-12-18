@@ -113,8 +113,17 @@ def icon():
 if __name__ == '__main__':
     import os
     os.makedirs(OUT, exist_ok=True)
+    only = sys.argv[3:]
+    if only:  # e.g. thumb_5_life: frame just that one
+        names = {'thumb_5_life': ('raw_life.png', 'A zoo full of life!', LILAC)}
+        for n in only:
+            r, cap, col = names[n]
+            thumb(r, n, cap, col)
+        sys.exit()
     icon()
     thumb('raw_zoo.png', 'thumb_1_zoo', 'Build your dream zoo!', LEAF)
     thumb('raw_lineup.png', 'thumb_2_animals', 'Collect over 200 cute animals!', BERRY)
     thumb('raw_close.png', 'thumb_3_visitors', 'Happy visitors, more coins!', SUN)
     thumb('raw_island.png', 'thumb_4_island', "Fly to your friends' zoos!", SKY)
+    if os.path.exists(f'{RAW}/raw_life.png'):
+        thumb('raw_life.png', 'thumb_5_life', 'A zoo full of life!', LILAC)
