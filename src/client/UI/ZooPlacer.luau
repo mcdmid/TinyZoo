@@ -317,6 +317,10 @@ local function setTool(s: State, tool: Tool?)
 		s.Ghost = makeGhost(tool)
 		if not tool.Move and (tool.Kind == "Decor" or tool.Kind == "Enclosure" or tool.Kind == "Path") then
 			s.Turn = 0
+		elseif not tool.Move and tool.Kind == "Amenity" then
+			-- The building meshes have their doors on the +Z side at turn 0, so start new ones half a
+			-- turn round, doors facing -Z (Cam, 18 Dec). Placed buildings keep the turn they were saved with.
+			s.Turn = 2
 		end
 	end
 	s.Highlight.Adornee = s.Ghost
