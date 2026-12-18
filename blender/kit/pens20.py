@@ -210,11 +210,13 @@ def tuft(w, x, y, col, h=3, z=TOP):
         for zz in range(z, z + max(hh, 1)):
             w.set(x + dx, y + dy, zz, col)
 
-def cactus(w, x, y, h=12, col=None):
+def cactus(w, x, y, h=12, col=None, arms=0):
+    # arms: voxels to lift both arms by, for a taller cactus
     col = col or H('#5fa850'); d = H('#4a8a3e')
     w.box(x, y, TOP, x + 3, y + 3, TOP + h, lambda a, b, c: d if (a + c) % 3 == 0 else col)
-    w.box(x - 3, y + 1, TOP + 5, x, y + 2, TOP + 6, col); w.box(x - 3, y + 1, TOP + 6, x - 2, y + 2, TOP + 9, col)
-    w.box(x + 3, y + 1, TOP + 7, x + 5, y + 2, TOP + 8, col); w.box(x + 4, y + 1, TOP + 8, x + 5, y + 2, TOP + 11, col)
+    a = TOP + arms
+    w.box(x - 3, y + 1, a + 5, x, y + 2, a + 6, col); w.box(x - 3, y + 1, a + 6, x - 2, y + 2, a + 9, col)
+    w.box(x + 3, y + 1, a + 7, x + 5, y + 2, a + 8, col); w.box(x + 4, y + 1, a + 8, x + 5, y + 2, a + 11, col)
     w.set(x + 1, y + 1, TOP + h, H('#ff9ec4'))
 
 def palm(w, x, y, h=20, z=TOP):

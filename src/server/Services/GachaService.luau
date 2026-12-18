@@ -106,7 +106,9 @@ local function sellWaiting(player: Player, saved: PlayerData.Plot, zone: string)
 	return value
 end
 
-local function onSpin(player: Player, plot: unknown): (boolean, any)
+-- auto: an Auto-roll spin. Auto-roll releases ticked rarities even while there's room, so it
+-- fills an enclosure with the animals you're after, not whatever comes first (Cam, 18 Dec).
+local function onSpin(player: Player, plot: unknown, auto: unknown): (boolean, any)
 	if type(plot) ~= "number" then
 		return false, "Something went wrong."
 	end
@@ -155,9 +157,12 @@ local function onSpin(player: Player, plot: unknown): (boolean, any)
 	EconomyLog.Count(player, "Got_" .. animal.Rarity)
 	EconomyLog.Milestone(player, "FirstAnimal_" .. animal.Rarity)
 	local won: { [string]: any } = { Id = animal.Id, Name = animal.Name, Rarity = animal.Rarity }
-	if full then
+	local ticked = saved.AutoSell ~= nil and table.find(saved.AutoSell, animal.Rarity) ~= nil
+	-- With every rarity ticked nothing could ever move in, so then fill the room first as usual.
+	local picky = auto == true and saved.AutoSell ~= nil and #saved.AutoSell < #Config.Gacha.AutoSellChoices
+	if full or (picky and ticked) then
 		local value = Economy.SellValue(animal.Rarity, pen.Zone)
-		if saved.AutoSell and table.find(saved.AutoSell, animal.Rarity) then
+		if ticked then
 			PlayerData.AddCoins(player, value, "SellAnimal")
 			EconomyLog.Count(player, "AutoSold_" .. animal.Rarity)
 			won.Sold = value

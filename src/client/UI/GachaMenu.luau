@@ -264,7 +264,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 						bump:Destroy()
 					end)
 					tween:Play()
-					Popup.Toast(if on then ("%s animals will be released when this enclosure is full."):format(rarity) else ("You'll choose what to do with %s animals."):format(rarity))
+					Popup.Toast(if on then ("%s animals will be released when this enclosure is full, or any time on Auto."):format(rarity) else ("You'll choose what to do with %s animals."):format(rarity))
 					task.spawn(function()
 						chooseRemote:InvokeServer(plot, "AutoSell", rarity, on)
 					end)
@@ -273,7 +273,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 		end
 	end
 	oddsChips()
-	local autoHint = Theme.Body(panel, "Tap a rarity to always release it when this enclosure is full", 14, UDim2.new(1, -60, 0, 20), UDim2.fromOffset(30, REEL_Y + REEL_H + 92))
+	local autoHint = Theme.Body(panel, "Tap a rarity to release it when the enclosure is full, or any time on Auto", 14, UDim2.new(1, -60, 0, 20), UDim2.fromOffset(30, REEL_Y + REEL_H + 92))
 	autoHint.TextColor3 = Theme.TextSoft
 
 	local spinCost = Economy.SpinCost(pen.Zone)
@@ -561,7 +561,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 	local function startSpin()
 		state = "Spinning"
 		Theme.CoinText(spin, "Spinning...", true)
-		local ok, won = spinRemote:InvokeServer(plot)
+		local ok, won = spinRemote:InvokeServer(plot, auto)
 		if not ok then
 			if auto then
 				setAuto(false)

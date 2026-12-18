@@ -32,15 +32,18 @@ local function block(model: Model, name: string, size: Vector3, offset: CFrame, 
 end
 
 -- A sign standing on the ground at `at`, its face looking along `facing`. Returns the model
--- and its board (put ProximityPrompts on the board).
-function WoodSign.Build(at: Vector3, facing: Vector3, title: string, subtitle: string?, wide: boolean?): (Model, BasePart)
+-- and its board (put ProximityPrompts on the board). mounted: the board hangs on the front of an
+-- enclosure's fence, with its post standing in the fence line behind it.
+function WoodSign.Build(at: Vector3, facing: Vector3, title: string, subtitle: string?, wide: boolean?, mounted: boolean?): (Model, BasePart)
 	local model = Instance.new("Model")
 	model.Name = "WoodSign"
 	local root = CFrame.lookAt(at, at + Vector3.new(facing.X, 0, facing.Z))
 	local w = if wide then 5.4 else 4
-	-- Post, with a little foot block.
-	block(model, "Post", Vector3.new(0.7, BOARD_HEIGHT, 0.7), CFrame.new(0, BOARD_HEIGHT / 2, 0.15), WOOD_DARK, root)
-	block(model, "Foot", Vector3.new(1.1, 0.4, 1.1), CFrame.new(0, 0.2, 0.15), WOOD_DARK, root)
+	-- Post, with a little foot block (no foot in a fence).
+	block(model, "Post", Vector3.new(0.7, BOARD_HEIGHT, 0.7), CFrame.new(0, BOARD_HEIGHT / 2, if mounted then 0.7 else 0.15), WOOD_DARK, root)
+	if not mounted then
+		block(model, "Foot", Vector3.new(1.1, 0.4, 1.1), CFrame.new(0, 0.2, 0.15), WOOD_DARK, root)
+	end
 	-- The board: stacked blocks that step in at the top and bottom, so it reads as round.
 	local y = BOARD_HEIGHT
 	local board = block(model, "Board", Vector3.new(w, 1.9, 0.5), CFrame.new(0, y, 0), WOOD, root)

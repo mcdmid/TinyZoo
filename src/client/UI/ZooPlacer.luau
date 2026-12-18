@@ -179,8 +179,8 @@ local function enclosureGhost(): Model
 		ghostPart(model, side[1], CFrame.new(side[2]), Color3.fromRGB(255, 248, 231), 0.3)
 	end
 	-- The sign, on the side visitors will look in from (PlotService puts it here too).
-	ghostPart(model, Vector3.new(0.6, 4, 0.6), CFrame.new(half + 1.75, 2, 7.5), Color3.fromRGB(192, 133, 73), 0.2)
-	ghostPart(model, Vector3.new(0.4, 2.4, 3.6), CFrame.new(half + 1.75, 4.2, 7.5), Color3.fromRGB(192, 133, 73), 0.2)
+	ghostPart(model, Vector3.new(0.6, 4, 0.6), CFrame.new(half - 0.6, 2, 7.5), Color3.fromRGB(192, 133, 73), 0.2)
+	ghostPart(model, Vector3.new(0.4, 2.4, 3.6), CFrame.new(half + 0.05, 3.8, 7.5), Color3.fromRGB(192, 133, 73), 0.2)
 	model.WorldPivot = CFrame.new()
 	return model
 end
@@ -302,6 +302,16 @@ local function setTitle(s: State)
 	end
 end
 
+-- The turn that starts a new building with its doors towards the player (Cam, 18 Dec). The
+-- building meshes' doors are on the +Z side at turn 0, then -X, -Z, +X as they turn.
+local function doorsToCamera(): number
+	local look = Workspace.CurrentCamera.CFrame.LookVector
+	if math.abs(look.X) > math.abs(look.Z) then
+		return if look.X > 0 then 1 else 3
+	end
+	return if look.Z < 0 then 0 else 2
+end
+
 local function setTool(s: State, tool: Tool?)
 	if s.Ghost then
 		(s.Ghost :: Instance):Destroy()
@@ -318,9 +328,7 @@ local function setTool(s: State, tool: Tool?)
 		if not tool.Move and (tool.Kind == "Decor" or tool.Kind == "Enclosure" or tool.Kind == "Path") then
 			s.Turn = 0
 		elseif not tool.Move and tool.Kind == "Amenity" then
-			-- The building meshes have their doors on the +Z side at turn 0, so start new ones half a
-			-- turn round, doors facing -Z (Cam, 18 Dec). Placed buildings keep the turn they were saved with.
-			s.Turn = 2
+			s.Turn = doorsToCamera()
 		end
 	end
 	s.Highlight.Adornee = s.Ghost

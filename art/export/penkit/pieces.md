@@ -109,7 +109,7 @@
 | Desert | ClimbHalf | Climb | 1 x 1 x 1 | 344 |
 | Desert | Den | Den | 1 x 1 x 1 | 694 |
 | Desert | Platform | Platform | 2 x 2 x 3 | 3462 |
-| Desert | Cactus | Prop | 1 x 1 x 1 | 238 |
+| Desert | Cactus | Prop | 1 x 1 x 2 | 334 |
 | Desert | Bone | Decor | 1 x 1 x 1 | 66 |
 | Desert | Rock | Prop | 1 x 1 x 1 | 142 |
 | Desert | WaterBowl | Decor | 1 x 1 x 1 | 508 |

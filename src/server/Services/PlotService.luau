@@ -1,7 +1,7 @@
 --!strict
 -- The enclosure plots: 4 fixed ones in the starter area, plus the enclosures the player
 -- places on their bought land (free-build land, src/shared/ZooLand.luau; numbered from 5).
--- Each plot has a little wooden sign on its path side, and its prompts are on that sign.
+-- Each plot has a little wooden sign on its path-side fence, and its prompts are on that sign.
 -- Empty plots show a sign and a prompt to build; the player
 -- picks one of PenCatalog.Choices(), pays for it, and it pops in. A built plot with room
 -- offers the animal gacha (GachaService, which also has gacha luck). Decor pieces are placed
@@ -517,13 +517,15 @@ local function renderPlot(plot: number, pop: boolean)
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model.WorldPivot = CFrame.new(centre)
 
-	-- The plot's sign, on the path a block in from the corner, facing the path. Its prompts
-	-- is on the board: walk up to the sign to add an animal.
+	-- The plot's sign, a block in from the corner, facing the path. On a built enclosure it hangs
+	-- on the fence (outer face 12.19 studs from the middle), never on the path (Cam, 18 Dec); on an
+	-- empty plot it stands just inside the edge. Its prompt is on the board: walk up to it.
 	local turn = ZooPlots.Turns[plot]
 	local out = ZooAreas.PathDirection(turn)
 	local along = ZooAreas.PathDirection(turn + 1)
-	local signAt = centre + out * (ZooPlots.Size / 2 + 1.75) - along * 7.5
-	local sign, anchor = WoodSign.Build(signAt, out, "Empty plot", "Build here!")
+	local built = PlotService.GetPlot(plot) ~= nil
+	local signAt = centre + out * (ZooPlots.Size / 2 + (if built then 0.05 else -0.7)) - along * 7.5
+	local sign, anchor = WoodSign.Build(signAt, out, "Empty plot", "Build here!", false, built)
 	sign.Name = "PlotSign"
 	sign.Parent = model
 	signs[plot] = sign

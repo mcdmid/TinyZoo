@@ -137,8 +137,8 @@ function ZooLand.PlotCentre(at: PlotAt): Vector3
 	return Vector3.new((at.X + PLOT / 2) * CELL, ZooLand.Ground, (at.Z + PLOT / 2) * CELL)
 end
 
--- Where an enclosure's wooden sign stands: just outside the side it faces, near one corner
--- (PlotService builds it here).
+-- The spot right in front of an enclosure's wooden sign, where players stand to use it. The sign
+-- itself hangs on the fence beside it (PlotService). Another enclosure mustn't cover this spot.
 function ZooLand.SignPoint(at: PlotAt): Vector3
 	local out = ZooAreas.PathDirection(at.T)
 	local along = ZooAreas.PathDirection(at.T + 1)

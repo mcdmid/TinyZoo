@@ -79,7 +79,8 @@ local function meshPlane(): (Model?, BasePart?)
 	end
 	mesh.CFrame = CFrame.new(fit.Offset) * CFrame.Angles(0, math.rad(MESH_TURN), 0) * stand
 	mesh.Parent = model
-	model.PrimaryPart = mesh
+	-- No PrimaryPart: with one, PivotTo would use the mesh's own middle and tilt, which sank the
+	-- plane into the ground and undid standUp (Cam's 18 Dec play-test).
 	model.WorldPivot = CFrame.new(0, 0, 0)
 	-- The prompt anchor, by the round door on the left side, just behind the wing.
 	local door = Instance.new("Part")
@@ -103,7 +104,7 @@ function Airplane.Build(): (Model, BasePart)
 	local model = Instance.new("Model")
 	model.Name = "Airplane"
 	-- Round body: a fat cylinder along Z with a rounded nose and a tapering tail.
-	local body = box(model, Vector3.new(16, 5.5, 5.5), Vector3.new(0, 4.2, 0), C.Body, Enum.PartType.Cylinder, CFrame.Angles(0, math.rad(90), 0))
+	box(model, Vector3.new(16, 5.5, 5.5), Vector3.new(0, 4.2, 0), C.Body, Enum.PartType.Cylinder, CFrame.Angles(0, math.rad(90), 0))
 	box(model, Vector3.new(5.6, 1.1, 14), Vector3.new(0, 4.2, 0.5), C.Stripe)
 	box(model, Vector3.new(5.6, 5.6, 5.6), Vector3.new(0, 4.2, -7.6), C.Body, Enum.PartType.Ball)
 	box(model, Vector3.new(4, 4, 5), Vector3.new(0, 4.8, 9.5), C.Body)
@@ -130,7 +131,6 @@ function Airplane.Build(): (Model, BasePart)
 		box(model, Vector3.new(1.2, 2.2, 2.2), at, C.Dark, Enum.PartType.Cylinder)
 		box(model, Vector3.new(1.3, 1, 1), at, C.Hub, Enum.PartType.Cylinder)
 	end
-	model.PrimaryPart = body
 	model.WorldPivot = CFrame.new(0, 0, 0)
 	-- The prompt anchor, by the door on the left side.
 	local door = box(model, Vector3.new(0.4, 3, 1.8), Vector3.new(-2.75, 4.2, 2.4), C.Stripe)
