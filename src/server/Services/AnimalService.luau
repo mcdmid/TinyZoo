@@ -27,6 +27,7 @@ export type Box = {
 	Bottom: number?,
 	Top: number?,
 	Climb: boolean?,
+	Step: number?, -- lookout platforms: animals may hop straight up this far onto it (its ladder)
 }
 
 -- A den on the enclosure floor: middle, the way its doorway faces, and half its width.
@@ -105,6 +106,17 @@ local function heightAt(pen: Pen, p: Vector2): number
 	return h
 end
 
+-- The biggest hop allowed onto or off what's under a point: one block, or a platform's deck.
+local function stepAt(pen: Pen, p: Vector2): number
+	local s = Config.Animals.ClimbStep
+	for _, b in pen.Climbs do
+		if b.Step and inBox(p, b, 0) then
+			s = math.max(s, b.Step)
+		end
+	end
+	return s
+end
+
 -- Is something solid in the way of an animal standing at this level?
 local function solidAt(pen: Pen, p: Vector2, radius: number, level: number): boolean
 	for _, b in pen.Obstacles do
@@ -147,16 +159,16 @@ local function pathClear(pen: Pen, a: Vector2, b: Vector2, radius: number): bool
 		return true
 	end
 	local dir = delta.Unit
-	local step = Config.Animals.ClimbStep
 	local steps = math.max(2, math.ceil(delta.Magnitude / 0.75))
 	local prev = heightAt(pen, a)
+	local prevP = a
 	for i = 1, steps do
 		local p = a:Lerp(b, i / steps)
 		if not inArea(pen, p, radius) then
 			return false
 		end
 		local level = heightAt(pen, p)
-		if math.abs(level - prev) > step then
+		if math.abs(level - prev) > math.max(stepAt(pen, p), stepAt(pen, prevP)) then
 			return false
 		end
 		if solidAt(pen, p, radius * 0.8, level) then
@@ -171,6 +183,7 @@ local function pathClear(pen: Pen, a: Vector2, b: Vector2, radius: number): bool
 			end
 		end
 		prev = level
+		prevP = p
 	end
 	return standLevel(pen, b, radius) ~= nil
 end

@@ -73,26 +73,31 @@ def deck(v, kind, cols, z0=DECK, thick=2):
 
 
 def ladder(v, cols, x0=12, kind='wood'):
-    """On the open front (y = -1, -2), from the floor to the deck."""
+    """On the open front edge (y = 0, 1), from the floor to the deck, inside the 2x2 footprint."""
     for z in range(0, DECK + 2):
         if kind == 'vine':
-            v.set(x0 + 3, -1, z, cols[0])
+            v.set(x0 + 3, 0, z, cols[0])
             if z % 4 == 0:
-                v.box(x0 + 1, -2, z, x0 + 6, -1, z + 1, cols[1])
+                v.box(x0 + 1, 0, z, x0 + 6, 1, z + 1, cols[1])
             continue
-        v.set(x0, -1, z, cols[0])
-        v.set(x0 + 6, -1, z, cols[0])
+        v.set(x0, 0, z, cols[0])
+        v.set(x0 + 6, 0, z, cols[0])
         if z % 4 == 2:
-            v.box(x0 + 1, -1, z, x0 + 6, 0, z + 1, cols[1])
+            v.box(x0 + 1, 0, z, x0 + 6, 1, z + 1, cols[1])
 
 
 def steps(v, cols, seed=2, tread=None):
-    """Chunky stairs up the front face: four treads rising left to right, lighter tops."""
+    """Chunky stairs up the front face: four treads rising left to right, lighter tops. Carved
+    into a rock, or built under the deck's front edge, so they stay inside the 2x2 footprint."""
     tread = tread or cols[2]
     for k in range(4):
         x0, z1 = 2 + k * 7, (k + 1) * 8
-        v.box(x0, -7, 0, x0 + 7, 0, z1 - 1, lambda a, b, c: pick(cols, a, b, c, seed, 2))
-        v.box(x0, -7, z1 - 1, x0 + 7, 0, z1, tread)
+        for x in range(x0, x0 + 7):
+            for y in range(0, 7):
+                for z in range(z1, DECK):
+                    v.d.pop((x, y, z), None)
+        v.box(x0, 0, 0, x0 + 7, 7, z1 - 1, lambda a, b, c: pick(cols, a, b, c, seed, 2))
+        v.box(x0, 0, z1 - 1, x0 + 7, 7, z1, tread)
 
 
 def rail(v, kind, cols, h=5, front=False):
@@ -252,7 +257,7 @@ def pond():
                 v.set(x, y, 44 + (1 if d < 5 else 0), H('#6cc65a') if d < 8 else H('#4f9f4a'))
     v.box(20, 21, 46, 24, 25, 47, H('#ff9ec4'))
     Z.reeds  # (reeds draw at TOP; tufts here instead)
-    for x, y in ((4, -3), (24, -3), (29, 6)):
+    for x, y in ((5, 4), (24, 4), (28, 10)):
         Z.tuft(v, x, y, H('#6a9a4a'), 6, z=0)
     return v
 
@@ -264,7 +269,7 @@ def woodland():
     ladder(v, C('#7a4b31', '#9a6542'))
     rail(v, 'rail', C('#9a6542', '#7a4b31'))
     canopy(v, C('#e0703a', '#d4572e', '#f0a040'), cy=26, z=43, r=(10, 6, 4), post=H('#7a4b31'))
-    for x, y in ((3, -4), (27, 10)):
+    for x, y in ((6, 4), (26, 10)):
         v.box(x, y, 0, x + 2, y + 2, 4, H('#f0e8d8'))
         v.box(x - 1, y - 1, 4, x + 3, y + 3, 6, H('#e0503a'))
         v.set(x, y - 1, 5, H('#ffffff'))
@@ -294,7 +299,7 @@ def savanna():
     ladder(v, C('#9a6542', '#c9905a'))
     rail(v, 'rope', C('#e8c060', '#9a6542'))
     cone_roof(v, [H('#e8c060'), H('#d8b050'), H('#c9a24a')], z0=40, pole=H('#9a6542'), k=2.4)
-    for x, y in ((2, -4), (26, -4)):
+    for x, y in ((6, 4), (24, 5)):
         Z.tuft(v, x, y, H('#d8b050'), 5, z=0)
     return v
 
@@ -391,7 +396,7 @@ def seashore():
     for x in range(-3, 4):
         for z in range(-3, 4):
             if 4 <= x * x + z * z <= 10:
-                v.set(26 + x, -1, 24 + z, H('#ef6b62') if (x * z) >= 0 else H('#ffffff'))
+                v.set(26 + x, 0, 24 + z, H('#ef6b62') if (x * z) >= 0 else H('#ffffff'))
     return v
 
 
@@ -421,7 +426,7 @@ def swamp():
     rail(v, 'rope', C('#a89a68', '#5a3e28'))
     gable(v, C('#a89a58', '#8a7a48'), H('#6a6a3a'), z0=42, posts_col=H('#5a3e28'), walls=H('#6b4a32'))
     lantern(v, 2, 1, 35, H('#fff27a'))
-    for x, y in ((6, -3), (22, -4), (30, 12)):
+    for x, y in ((6, 4), (22, 4), (28, 12)):
         Z.tuft(v, x, y, H('#6a9a4a'), 7, z=0)
     for x in range(4, 28, 5):  # moss hanging off the deck
         for k in range(2 + x % 3):
@@ -446,9 +451,9 @@ def night_house():
     for x in range(-3, 4):
         for z in range(-4, 5):
             if 9 <= x * x + z * z <= 16 and x <= 1:
-                v.set(16 + x, 0, 22 + z, H('#fff27a'))
+                v.set(9 + x, 0, 22 + z, H('#fff27a'))
     for i in range(3):
-        Z.glowshroom(v, 4 + i * 9, -3, C('#7ae0ff', '#c88aff', '#8affc0')[i], z=0)
+        Z.glowshroom(v, 5 + i * 9, 3, C('#7ae0ff', '#c88aff', '#8affc0')[i], z=0)
     return v
 
 
@@ -657,7 +662,7 @@ def fitted(key, zi, tallest=None):
     h = tallest or zone_tallest(zi)
     roof = overhang(v)
     if roof is None or roof >= STAND + h:
-        return v, STAND, h
+        return inside(v), STAND, h
     lift = STAND + h - roof
     top = max(k[2] for k in v.d) + 1
     drop = 0
@@ -665,4 +670,11 @@ def fitted(key, zi, tallest=None):
         drop += 4
     v = cut(v, 8, drop)
     v = stretch(v, roof - drop - 1, lift)
-    return v, STAND - drop, h
+    return inside(v), STAND - drop, h
+
+
+def inside(v):
+    """Only what fits the 2x2 footprint (little floor tufts outside it are dropped)."""
+    out = Vox()
+    out.d = {k: c for k, c in v.d.items() if 0 <= k[0] < W and 0 <= k[1] < W and 0 <= k[2] < LIMIT}
+    return out
