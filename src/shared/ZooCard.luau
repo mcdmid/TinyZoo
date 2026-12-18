@@ -108,6 +108,8 @@ local PATH_COLOURS: { [string]: Color3 } = {
 	Brick = Color3.fromRGB(214, 128, 92),
 	Stepping = Color3.fromRGB(150, 205, 110),
 	Stone = Color3.fromRGB(222, 214, 200),
+	Boardwalk = Color3.fromRGB(201, 143, 88),
+	Terracotta = Color3.fromRGB(233, 133, 90),
 }
 local GRASS = Color3.fromRGB(132, 200, 100)
 local COBBLE = Color3.fromRGB(226, 150, 96)

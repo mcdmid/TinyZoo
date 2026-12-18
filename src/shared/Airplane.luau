@@ -5,6 +5,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local BuildingSet = require(script.Parent:WaitForChild("BuildingSet"))
+
 local Airplane = {}
 
 local function rgb(hex: string): Color3
@@ -37,28 +39,49 @@ local function box(model: Model, size: Vector3, at: Vector3, colour: Color3, sha
 	return part
 end
 
--- The cosy Blender plane (blender/kit/buildings.py airplane(), Cam 16 Dec: squashed and cute),
--- once Buildings_All.fbx with Bld_Airplane is imported into ReplicatedStorage.Assets.Buildings.
--- Its mesh centre sits this far from the pivot (wheels' middle on the ground, nose -Z).
-local MESH_OFFSET = Vector3.new(0, 5.47, -0.31)
+-- The cosy Blender plane (blender/kit/buildings.py airplane(); second pass 18 Dec with long
+-- wings and an upright propeller), once Buildings_All.fbx with Bld_Airplane is imported into
+-- ReplicatedStorage.Assets.Buildings. BuildingSet.Airplane says where its mesh centre sits from
+-- the pivot (main wheels' middle on the ground, nose -Z) and the mesh's own size.
 local MESH_TURN = 0 -- degrees, in case the imported mesh faces the wrong way
+
+-- Cam's 17 Dec play-test showed the first plane standing on its tail (nose up). If the imported
+-- mesh's own box is taller than it is long, it came in tipped over: tip it back so the nose
+-- points -Z again. MeshSize is the mesh's size as imported, whatever Size the setup gave it.
+local function standUp(mesh: MeshPart): CFrame
+	local ok, native = pcall(function()
+		return mesh.MeshSize
+	end)
+	if ok and native and native.Magnitude > 0 and native.Y > native.Z * 1.15 then
+		return CFrame.Angles(math.rad(-90), 0, 0)
+	end
+	return CFrame.identity
+end
 
 local function meshPlane(): (Model?, BasePart?)
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local folder = assets and assets:FindFirstChild("Buildings")
-	local source = folder and folder:FindFirstChild("Bld_Airplane", true)
+	local fit = BuildingSet.Airplane
+	local source = folder and folder:FindFirstChild(fit.Mesh, true)
 	if not source or not source:IsA("MeshPart") or source.MeshId == "" then
 		return nil, nil
 	end
 	local model = Instance.new("Model")
 	model.Name = "Airplane"
-	local mesh = source:Clone()
+	local mesh = source:Clone() :: MeshPart
 	mesh.Anchored = true
-	mesh.CFrame = CFrame.new(MESH_OFFSET) * CFrame.Angles(0, math.rad(MESH_TURN), 0)
+	local stand = standUp(mesh)
+	if stand ~= CFrame.identity then
+		-- Size is along the part's own axes, so it swaps Y and Z with the tip.
+		mesh.Size = Vector3.new(fit.Size.X, fit.Size.Z, fit.Size.Y)
+	else
+		mesh.Size = fit.Size
+	end
+	mesh.CFrame = CFrame.new(fit.Offset) * CFrame.Angles(0, math.rad(MESH_TURN), 0) * stand
 	mesh.Parent = model
 	model.PrimaryPart = mesh
 	model.WorldPivot = CFrame.new(0, 0, 0)
-	-- The prompt anchor, by the round door on the left side.
+	-- The prompt anchor, by the round door on the left side, just behind the wing.
 	local door = Instance.new("Part")
 	door.Name = "Door"
 	door.Anchored = true
@@ -67,7 +90,7 @@ local function meshPlane(): (Model?, BasePart?)
 	door.CanTouch = false
 	door.Transparency = 1
 	door.Size = Vector3.new(0.4, 3, 1.8)
-	door.CFrame = CFrame.new(-4.1, 4.4, 5.4)
+	door.CFrame = CFrame.new(-4.2, 4.5, 4.7)
 	door.Parent = model
 	return model, door
 end

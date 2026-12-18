@@ -15,6 +15,7 @@ local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
 local ZooLand = require(Shared:WaitForChild("ZooLand"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local MapLayout = require(Shared:WaitForChild("MapLayout"))
+local PathSet = require(Shared:WaitForChild("PathSet"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 local IslandKit = require(script.Parent:WaitForChild("IslandKit"))
 local MapBuilder = require(script.Parent:WaitForChild("MapBuilder"))
@@ -147,6 +148,48 @@ local function buildCrop(parent: Instance, crop: Crop, rng: Random)
 	end
 end
 
+-- Farm pieces from the Scenery set (Cam, 18 Dec): a red barn and a windmill by the back
+-- fields, scarecrows in the wheat and a rail fence along the front fields. Skipped until
+-- Scenery_All.fbx is imported. Mesh name, X, Z, turn (degrees), clear radius, size multiplier.
+local FARM: { { any } } = {
+	{ "Farm_Barn", -262, -200, 90, 24, 1.6 },
+	{ "Farm_Windmill", 262, -196, -90, 16, 1.8 },
+	{ "Farm_Scarecrow", -160, 70, 20, 0, 1 },
+	{ "Farm_Scarecrow", 165, 66, -15, 0, 1 },
+	{ "Farm_Scarecrow", 0, -200, 0, 0, 1 },
+}
+
+local function placeScenery(parent: Instance, name: string, x: number, z: number, turn: number, grow: number): BasePart?
+	local source = AssetLibrary.Find(name)
+	if not source then
+		return nil
+	end
+	local part = source:Clone()
+	part.Anchored = true
+	part.CanCollide = false
+	part.Size *= grow
+	part.CFrame = CFrame.new(x, GROUND + part.Size.Y / 2, z) * CFrame.Angles(0, math.rad(turn), 0)
+	part.Parent = parent
+	return part
+end
+
+local function buildFarm(parent: Instance)
+	for _, spot in FARM do
+		placeScenery(parent, spot[1], spot[2], spot[3], spot[4], spot[6])
+	end
+	-- Rail fence along the far side of the front fields, one 10-stud run at a time.
+	for _, crop in CROPS do
+		local r = crop.Rect
+		if r.MinZ > 0 then
+			local x = r.MinX
+			while x + 10 <= r.MaxX + 0.1 do
+				placeScenery(parent, "Farm_Fence", x + 5, r.MaxZ + 2.5, 0, 1)
+				x += 10
+			end
+		end
+	end
+end
+
 -- The hedge round the biggest the zoo can grow (every area bought), joining the hedge
 -- either side of the entrance arch. Built from plain blocks, not the TallHedge mesh: that
 -- mesh is ~2,300 triangles per block and this hedge is ~250 blocks long, which would be
@@ -196,6 +239,18 @@ end
 -- The zoo sits on an island (Cam, 16 Dec: "love the island, do that for our zoo as well").
 -- Past the edge of the world: a sandy beach with palms and a lighthouse, a pale shallow
 -- ring, then sea out to the horizon with a few small palm islands. Nothing out here collides.
+-- Backdrop islands: mesh name, X, Z, turn (degrees). The zoo's back (-Z) faces the mountain.
+-- Keep in step with LAYOUT in blender/build_scenery.py (the preview render).
+local BACKDROP: { { any } } = {
+	{ "Bk_IslandMountain", -120, -980, 0 },
+	{ "Bk_IslandVillage", 520, -820, 200 },
+	{ "Bk_IslandHills", -760, -640, 90 },
+	{ "Bk_SeaStacks", 300, -560, 30 },
+	{ "Bk_IslandHills", 820, -160, 250 },
+	{ "Bk_IslandVillage", -860, 120, 120 },
+	{ "Bk_SeaStacks", -560, 520, 0 },
+	{ "Bk_IslandHills", 640, 640, 300 },
+}
 local COUNTRY = 2400 -- studs of sea past the world edge, on every side
 local BEACH, SHALLOW = 34, 40
 local function buildCountryside()
@@ -255,19 +310,38 @@ local function buildCountryside()
 	along(WORLD.MinX - mid, WORLD.MinZ, WORLD.MinX - mid, WORLD.MaxZ, 46)
 	along(WORLD.MaxX + mid, WORLD.MinZ, WORLD.MaxX + mid, WORLD.MaxZ, 46)
 	K.Lighthouse(folder, Vector3.new(WORLD.MaxX + 8, top - 0.15, WORLD.MaxZ + 8))
-	-- Little palm islands out at sea, where the hills used to be.
-	local cx, cz = (WORLD.MinX + WORLD.MaxX) / 2, (WORLD.MinZ + WORLD.MaxZ) / 2
-	for i = 1, 10 do
-		local angle = (i / 10) * math.pi * 2 + rng:NextNumber(-0.15, 0.15)
-		local radius = rng:NextNumber(560, 900)
-		local at = Vector3.new(cx + math.cos(angle) * radius * 1.15, 0, cz + math.sin(angle) * radius)
-		local size = rng:NextNumber(26, 60)
-		K.Disc(folder, at, size + 8, top - 0.8, 1, IslandKit.Colors.Shallow).CastShadow = false
-		K.Disc(folder, at, size, top - 0.2, 1.6, IslandKit.Colors.Sand).CastShadow = false
-		K.Disc(folder, at, size * 0.7, top + 0.4, 1.4, IslandKit.Colors.Grass).CastShadow = false
-		for _ = 1, math.floor(size / 12) do
-			local a, r = rng:NextNumber(0, 6.28), rng:NextNumber(0, size * 0.6)
-			K.Palm(folder, at + Vector3.new(math.cos(a) * r, top + 0.4, math.sin(a) * r), rng:NextNumber(0, 6.28), 2)
+	-- Islands out at sea: hand-built Blender scenery (Assets.Scenery, Cam 18 Dec) with a snowy
+	-- mountain behind the zoo, or the old little palm islands until that set is imported.
+	if AssetLibrary.Find(BACKDROP[1][1]) then
+		for _, spot in BACKDROP do
+			local source = AssetLibrary.Find(spot[1])
+			if source then
+				local part = source:Clone()
+				part.Anchored = true
+				part.CanCollide = false
+				part.CanQuery = false
+				part.CanTouch = false
+				part.CastShadow = false
+				-- The shallow ring at the bottom of the mesh sits just above the sea.
+				part.CFrame = CFrame.new(spot[2], top - 2.2 + part.Size.Y / 2, spot[3]) * CFrame.Angles(0, math.rad(spot[4]), 0)
+				part.Parent = folder
+			end
+		end
+	else
+		-- Little palm islands out at sea, where the hills used to be.
+		local cx, cz = (WORLD.MinX + WORLD.MaxX) / 2, (WORLD.MinZ + WORLD.MaxZ) / 2
+		for i = 1, 10 do
+			local angle = (i / 10) * math.pi * 2 + rng:NextNumber(-0.15, 0.15)
+			local radius = rng:NextNumber(560, 900)
+			local at = Vector3.new(cx + math.cos(angle) * radius * 1.15, 0, cz + math.sin(angle) * radius)
+			local size = rng:NextNumber(26, 60)
+			K.Disc(folder, at, size + 8, top - 0.8, 1, IslandKit.Colors.Shallow).CastShadow = false
+			K.Disc(folder, at, size, top - 0.2, 1.6, IslandKit.Colors.Sand).CastShadow = false
+			K.Disc(folder, at, size * 0.7, top + 0.4, 1.4, IslandKit.Colors.Grass).CastShadow = false
+			for _ = 1, math.floor(size / 12) do
+				local a, r = rng:NextNumber(0, 6.28), rng:NextNumber(0, size * 0.6)
+				K.Palm(folder, at + Vector3.new(math.cos(a) * r, top + 0.4, math.sin(a) * r), rng:NextNumber(0, 6.28), 2)
+			end
 		end
 	end
 	folder.Parent = fieldsFolder
@@ -312,6 +386,7 @@ local function buildFields()
 	for _, crop in CROPS do
 		buildCrop(fieldsFolder, crop, rng)
 	end
+	buildFarm(fieldsFolder)
 
 	-- Trees: a thick line round the edge of the world, and others dotted about the meadows.
 	local function clear(x: number, z: number): boolean
@@ -320,6 +395,11 @@ local function buildFields()
 		end
 		for _, crop in CROPS do
 			if overlaps(crop.Rect, x, z, 5) then
+				return false
+			end
+		end
+		for _, spot in FARM do
+			if math.abs(x - spot[2]) < spot[5] and math.abs(z - spot[3]) < spot[5] then
 				return false
 			end
 		end
@@ -400,6 +480,8 @@ local PATH = {
 	DirtDark = Color3.fromHex("b0844f"),
 	Pebble = { Color3.fromHex("e6d6bd"), Color3.fromHex("cdbb9c"), Color3.fromHex("a89a86") },
 	Stone = { Color3.fromHex("efe7da"), Color3.fromHex("e2d8c6"), Color3.fromHex("d6cab4") },
+	Wood = Color3.fromHex("c98f58"),
+	Clay = Color3.fromHex("e9855a"),
 }
 
 local function layTile(parent: Instance, kind: string, cx: number, cz: number): Instance?
@@ -416,6 +498,24 @@ local function layTile(parent: Instance, kind: string, cx: number, cz: number): 
 	local function grass(into: Instance): BasePart?
 		local name = GRASS[h % #GRASS + 1]
 		return piece(into, name, Vector3.new(x, if name == "Tile_Grass_3" then 4.844 else 4.688, z), (h // 7) % 4)
+	end
+	-- The reworked path styles (Cam, 18 Dec): Blender tiles from blender/build_paths.py, when
+	-- Paths_All.fbx is imported (Assets.Paths). Until then the simple block versions below show.
+	local style = string.match(kind, "^Path:(.+)$")
+	local tiles = if style and style ~= "Brick" then PathSet[style] else nil
+	if tiles then
+		local tile = tiles[h % #tiles + 1]
+		local source = AssetLibrary.Find(tile.Mesh)
+		if source then
+			local part = source:Clone()
+			part.Anchored = true
+			-- Boardwalk planks must run across the path, so only turn those by half turns
+			-- unless the player picked a way round.
+			local turn = if style == "Boardwalk" and not turned then (h % 2) * 2 else face
+			part.CFrame = CFrame.new(x, tile.Y, z) * CFrame.Angles(0, math.rad(90 * turn), 0)
+			part.Parent = parent
+			return part
+		end
 	end
 	if kind == "Path:Brick" then
 		return piece(parent, COBBLE[h % #COBBLE + 1], Vector3.new(x, 4.375, z), face)
@@ -445,6 +545,13 @@ local function layTile(parent: Instance, kind: string, cx: number, cz: number): 
 			local stone = block(model, "Stone", Vector3.new(0.35, 2.3, 2.3), CFrame.new(px, 5.7, pz) * CFrame.Angles(0, 0, math.rad(90)), PATH.Stone[rng:NextInteger(1, #PATH.Stone)], false, false)
 			stone.Shape = Enum.PartType.Cylinder
 		end
+		model.Parent = parent
+		return model
+	elseif kind == "Path:Boardwalk" or kind == "Path:Terracotta" then
+		-- New styles before Paths_All.fbx is imported: a plain coloured slab.
+		local model = Instance.new("Model")
+		model.Name = kind == "Path:Boardwalk" and "BoardwalkPath" or "TerracottaPath"
+		block(model, "Path", Vector3.new(5, 1, 5), CFrame.new(x, 4.45, z), if kind == "Path:Boardwalk" then PATH.Wood else PATH.Clay, false, false)
 		model.Parent = parent
 		return model
 	elseif kind == "Lawn" then

@@ -1,0 +1,62 @@
+-- Tiny Zoo asset setup for the "Scenery" set.
+-- 1. Import Scenery_All.fbx with Import 3D (Merge Meshes unticked).
+-- 2. Select the imported model in the Explorer.
+-- 3. Paste this whole file into the Command Bar and press Ctrl+Enter.
+-- It tidies the pieces and moves them to ReplicatedStorage > Assets > Scenery, then press Ctrl+S.
+local SPECS = {
+	["Bk_IslandVillage"] = { Size = Vector3.new(259.375, 96.875, 253.125), Collide = false, Precise = false, Transparency = 0.0 },
+	["Bk_IslandHills"] = { Size = Vector3.new(228.125, 84.375, 234.375), Collide = false, Precise = false, Transparency = 0.0 },
+	["Bk_IslandMountain"] = { Size = Vector3.new(336.875, 188.125, 385), Collide = false, Precise = false, Transparency = 0.0 },
+	["Bk_SeaStacks"] = { Size = Vector3.new(105, 62.5, 105), Collide = false, Precise = false, Transparency = 0.0 },
+	["Farm_Fence"] = { Size = Vector3.new(10, 3.4375, 0.625), Collide = true, Precise = false, Transparency = 0.0 },
+	["Farm_Scarecrow"] = { Size = Vector3.new(3.4375, 7.1875, 2.8125), Collide = true, Precise = false, Transparency = 0.0 },
+	["Farm_Barn"] = { Size = Vector3.new(17.5, 12.5, 10), Collide = true, Precise = false, Transparency = 0.0 },
+	["Farm_Windmill"] = { Size = Vector3.new(14.0625, 17.8125, 5), Collide = true, Precise = false, Transparency = 0.0 },
+}
+local Selection = game:GetService("Selection")
+local model = Selection:Get()[1]
+assert(model, "Select the imported Scenery model first")
+local out = Instance.new("Model")
+out.Name = "Scenery"
+local found, missing = 0, {}
+local seen = {}
+for _, part in model:GetDescendants() do
+	local spec = part:IsA("MeshPart") and SPECS[part.Name]
+	if spec and not seen[part.Name] then
+		seen[part.Name] = true
+		found += 1
+		local pivot = part.Position
+		part.Size = spec.Size
+		part.Position = pivot
+		part.Anchored = true
+		part.CanCollide = spec.Collide
+		part.CanQuery = spec.Collide
+		part.CanTouch = false
+		part.CollisionFidelity = if spec.Precise then Enum.CollisionFidelity.PreciseConvexDecomposition else Enum.CollisionFidelity.Box
+		part.Transparency = spec.Transparency
+		part.CastShadow = spec.Transparency == 0
+		part.Material = Enum.Material.SmoothPlastic
+		part.Parent = out
+	end
+end
+for name in SPECS do
+	if not seen[name] then table.insert(missing, name) end
+end
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local assets = ReplicatedStorage:FindFirstChild("Assets")
+if not assets then
+	assets = Instance.new("Folder")
+	assets.Name = "Assets"
+	assets.Parent = ReplicatedStorage
+end
+local folder = assets:FindFirstChild("Scenery")
+if not folder then
+	folder = Instance.new("Folder")
+	folder.Name = "Scenery"
+	folder.Parent = assets
+end
+folder:ClearAllChildren()
+out.Parent = folder
+model:Destroy()
+Selection:Set({ out })
+print(("[TinyZoo] %s ready in ReplicatedStorage > Assets: %d pieces. Missing: %s"):format(out.Name, found, #missing > 0 and table.concat(missing, ", ") or "none"))

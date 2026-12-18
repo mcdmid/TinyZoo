@@ -489,87 +489,161 @@ def car(body, body_d, roof=None):
     return v
 
 
+# The plane's main wheels' middle on the ground, in voxels: the game's pivot for it.
+PLANE_PIVOT = (36, 30, 0)
+
+
 def airplane():
-    """Chubby toy airplane (Cam, 16 Dec: much more squashed, cute and cosy). Nose at HIGH y
-    (it becomes -Z in Roblox, like the old block plane), wheels on z = 0, centred on x = 32.
-    A round cream bean of a body with a sky stripe, a big smiley windscreen, portholes,
-    short rounded coral wings, a heart on the tail fin and a sunny two-blade propeller."""
+    """Chunky toy airplane, second pass (Cam, 18 Dec: "fix the plane, its wings and propeller look
+    wrong"). Nose at HIGH y (it becomes -Z in Roblox), wheels on z = 0, centred on x = 36.
+    A rounded cream fuselage that tapers and lifts into the tail, a sky stripe and portholes,
+    a big windscreen, long straight coral wings with rounded tips and white roundels, a proper
+    tailplane and a round fin with a heart, a coral spinner with two sunny propeller blades
+    standing upright in front of the nose, and two fat wheels on struts in little coral spats."""
     v = Vox()
-    cx, cy, cz = 32, 24, 15
-    a, b, c = 12.5, 22.0, 11.0
-    glass, frame = C['glass'], C['white']
-    ports = [(12, cz + 2), (18, cz + 2), (24, cz + 2)]
+    cx = 36
+    TAIL, NOSE = 2, 50
+    span = NOSE - TAIL
+
+    def section(y):
+        """(half-width, centre height) of the fuselage at y."""
+        t = (y + 0.5 - TAIL) / span
+        if t >= 0.6:
+            r = 10.5 * math.sqrt(max(0.0, 1 - ((t - 0.6) / 0.42) ** 2))
+            return r, 15.0
+        t = max(0.0, t)
+        r = 3.8 + 6.7 * (t / 0.6) ** 0.65
+        return r, 15.0 + (1 - t / 0.6) * 5.5
 
     def body_col(x, y, z):
-        dx, dy, dz = (x + 0.5 - cx) / a, (y + 0.5 - cy) / b, (z + 0.5 - cz) / c
-        # a squashed super-ellipsoid: fuller than a plain egg, so it reads chubby
-        if abs(dx) ** 2.4 + abs(dy) ** 2.2 + abs(dz) ** 2.4 > 1.0:
+        r, zc = section(y)
+        if r < 1:
             return None
-        if 0.38 < dy < 0.74 and 0.14 < dz < 0.7 and abs(dx) < 0.72:  # windscreen on the front top
-            edge = dy < 0.43 or dy > 0.69 or dz < 0.2 or abs(dx) > 0.64
-            shine = abs((dx * 3) - (dz * 2) + 0.3) < 0.18
-            return C['sky_d'] if edge else (frame if shine else C['glass_d'])
-        if dy > 0.87:
-            return C['coral']  # rosy nose cap
-        for py, pz in ports:
-            if abs(dx) > 0.7:
-                r = math.hypot(y + 0.5 - py, z + 0.5 - pz)
-                if r <= 2.0:
+        dx, dz = (x + 0.5 - cx) / r, (z + 0.5 - zc) / (r * 1.02)
+        if abs(dx) ** 2.3 + abs(dz) ** 2.3 > 1.0:
+            return None
+        t = (y + 0.5 - TAIL) / span
+        if t > 0.93:
+            return C['coral']  # rosy nose ring behind the spinner
+        if 0.6 < t < 0.8 and dz > 0.28 and abs(dx) < 0.78:  # windscreen
+            edge = t < 0.62 or t > 0.78 or dz < 0.36 or abs(dx) > 0.7
+            shine = abs(dx * 2.2 + (t - 0.7) * 14) < 0.35
+            return C['sky_d'] if edge else (C['white'] if shine else C['glass_d'])
+        for pt in (0.3, 0.42, 0.54):  # portholes along both sides
+            py = TAIL + pt * span
+            if abs(dx) > 0.72:
+                d = math.hypot(y + 0.5 - py, z + 0.5 - (zc + 2))
+                if d <= 1.7:
                     return C['glass_d']
-                if r <= 2.9:
-                    return C['sky_d']
-        if -0.2 <= dz <= 0.02:
-            return C['sky']  # stripe
-        return C['cream'] if dz > -0.45 else C['cream_d']
+                if d <= 2.5:
+                    return C['white']
+        if -0.32 <= dz <= -0.12:
+            return C['sky']  # cheerful stripe
+        return C['cream'] if dz > -0.5 else C['cream_d']
 
-    v.box(cx - 13, cy - 23, cz - 12, cx + 14, cy + 23, cz + 12, body_col)
-    # door on the left (low x) side, a rounded coral outline with a porthole
-    for y in range(4, 10):
-        for z in range(cz - 6, cz + 4):
-            top = z >= cz + 2 and (y in (4, 9))
-            edge = y in (4, 9) or z in (cz - 6, cz + 3)
-            for x in range(cx - 14, cx - 9):
-                if (x, y, z) in v.d and (x - 1, y, z) not in v.d and not top:
-                    v.d[(x, y, z)] = C['coral_d'] if edge else C['coral']
-    # stubby rounded wings through the body, with a darker trailing edge
-    rbox(v, 2, 22, cz - 3, 62, 35, cz + 1, lambda x, y, z: C['coral_d'] if y < 24 else C['coral'], 6)
-    # little tail wings and a round fin with a heart on each side
-    rbox(v, cx - 12, 1, cz + 3, cx + 13, 9, cz + 6, lambda x, y, z: C['coral_d'] if y < 3 else C['coral'], 4)
+    v.box(cx - 12, TAIL - 1, 3, cx + 13, NOSE + 1, 28, body_col)
+    # door on the left (low x) side, behind the wing: rounded coral outline
+    for y in range(13, 19):
+        for z in range(10, 20):
+            r, zc = section(y)
+            x = next((xx for xx in range(cx - 12, cx) if (xx, y, z) in v.d), None)
+            if x is None:
+                continue
+            edge = y in (13, 18) or z in (10, 19)
+            if (y in (13, 18) and z == 19):
+                continue
+            v.d[(x, y, z)] = C['coral_d'] if edge else C['coral']
+    # spinner and propeller (two blades standing upright, a little twist at the tips)
+    for y in range(NOSE, NOSE + 6):
+        rr = 4.2 * (1 - (y - NOSE) / 6.5) ** 0.7
+        for x in range(cx - 5, cx + 6):
+            for z in range(10, 21):
+                if math.hypot(x + 0.5 - cx - 0.5, z + 0.5 - 15.5) <= rr:
+                    v.d[(x, y, z)] = C['coral_d'] if y == NOSE + 5 else C['coral']
+    for z in range(3, 29):
+        off = z - 15.5
+        if abs(off) < 3:
+            continue
+        w = 2 if abs(off) < 10 else 1
+        tip = abs(off) > 10
+        for x in range(cx - w + 1, cx + w + 1):
+            v.d[(x, NOSE + 3, z)] = C['white'] if tip else C['sun']
+            if not tip:
+                v.d[(x + (1 if off > 0 else -1), NOSE + 3, z)] = C['sun_d']
+    # long straight wings through the body: rounded tips, white roundels, darker trailing edge
+    WY0, WY1 = 24, 36
+    for x in range(cx - 37, cx + 38):
+        out = abs(x + 0.5 - cx - 0.5)
+        lift = int(out / 14)  # a gentle dihedral
+        tip = max(0.0, out - 31)
+        for y in range(WY0, WY1):
+            ry = (y + 0.5 - (WY0 + WY1) / 2) / ((WY1 - WY0) / 2)
+            if tip and (tip / 6) ** 2 + ry ** 2 > 1:
+                continue
+            z0 = 9 + lift
+            roundel = math.hypot(out - 25, y + 0.5 - 30) <= 3.3
+            ring = math.hypot(out - 25, y + 0.5 - 30) <= 4.4
+            for z in range(z0, z0 + 3):
+                if y == WY0:
+                    c = C['coral_d']
+                elif z == z0 + 2 and roundel:
+                    c = C['sky'] if math.hypot(out - 25, y + 0.5 - 30) <= 1.6 else C['white']
+                elif z == z0 + 2 and ring:
+                    c = C['white']
+                else:
+                    c = C['coral'] if z == z0 + 2 else C['coral_d']
+                v.d[(x, y, z)] = c
+    # tailplane and a round fin with a heart on each side
+    r_t, zc_t = section(TAIL + 4)
+    for x in range(cx - 15, cx + 16):
+        out = abs(x + 0.5 - cx - 0.5)
+        for y in range(TAIL - 1, TAIL + 9):
+            ry = (y + 0.5 - (TAIL + 4)) / 5
+            if out > 10 and ((out - 10) / 5.5) ** 2 + ry ** 2 > 1:
+                continue
+            for z in range(int(zc_t) - 1, int(zc_t) + 1):
+                v.d[(x, y, z)] = C['coral_d'] if y == TAIL - 1 or z < int(zc_t) else C['coral']
+    fin_base = int(zc_t) + 2
     for x in range(cx - 1, cx + 2):
-        for y in range(0, 12):
-            for z in range(cz + 4, cz + 20):
-                if math.hypot(y - 5.5, max(0, z - (cz + 14))) <= 6.0 and y <= 10 - max(0, (z - cz - 6)) // 3 + 4:
-                    v.d[(x, y, z)] = C['coral']
+        for y in range(TAIL - 1, TAIL + 13):
+            for z in range(fin_base, fin_base + 14):
+                h = z - fin_base
+                # a rounded fin that leans back: front edge slopes, top is a half circle
+                if y - TAIL > 12 - h * 0.6:
+                    continue
+                if h > 8 and math.hypot(y + 0.5 - (TAIL + 4), h - 8) > 5.8:
+                    continue
+                v.d[(x, y, z)] = C['coral']
     heart = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...']
     for i, row in enumerate(heart):
         for j, ch in enumerate(row):
             if ch == '#':
                 for x in (cx - 2, cx + 2):
-                    v.d[(x, 2 + j, cz + 16 - i)] = C['white']
-    # propeller: dark nose button and two chunky sun-yellow blades
-    for x in range(cx - 2, cx + 3):
-        for z in range(cz - 2, cz + 3):
-            for y in range(cy + 22, cy + 25):
-                if math.hypot(x - cx, z - cz) <= 2.4:
-                    v.d[(x, y, z)] = C['dark']
-    for y in range(cy + 24, cy + 26):
-        for z in range(cz - 10, cz + 11):
-            w = 2 if abs(z - cz) > 7 else 1
-            for x in range(cx - w, cx + w + 1):
-                v.d[(x, y, z)] = C['sun'] if abs(z - cz) > 2 else C['dark']
-    # chunky wheels in rounded "trousers" under the wings, and a tiny tail wheel
-    def wheel(x0, y0, r):
-        for x in range(x0, x0 + 3):
-            for y in range(y0 - r, y0 + r + 1):
+                    v.d[(x, TAIL + 1 + j, fin_base + 11 - i)] = C['white']
+    # main wheels on struts in little coral spats, and a tail wheel
+    def wheel(xc, yc, r):
+        for x in range(xc - 1, xc + 2):
+            for y in range(yc - r - 1, yc + r + 2):
                 for z in range(0, 2 * r + 1):
-                    d = math.hypot(y - y0, z - r)
-                    if d <= r + 0.3:
-                        v.d[(x, y, z)] = C['hub'] if d <= r * 0.45 and x in (x0, x0 + 2) else C['tyre']
-    for x0 in (cx - 11, cx + 9):
-        wheel(x0, 28, 3)
-        rbox(v, x0 - 1, 25, 5, x0 + 4, 32, cz - 2, C['coral'], 2)
-    wheel(cx - 1, 6, 2)
-    box(v, cx - 1, 5, 4, cx + 2, 8, cz - 4, C['grey'])
+                    d = math.hypot(y + 0.5 - yc - 0.5, z + 0.5 - r - 0.5)
+                    if d <= r + 0.4:
+                        hub = d <= r * 0.42 and x != xc
+                        v.d[(x, y, z)] = C['hub'] if hub else C['tyre']
+    for side in (-1, 1):
+        wx = cx + side * 12
+        wheel(wx, 30, 4)
+        for z in range(5, 10):  # strut
+            v.d[(wx, 30, z)] = C['grey']
+            v.d[(wx, 31, z)] = C['grey_d']
+        for x in range(wx - 2, wx + 3):  # spat over the top of the wheel
+            for y in range(25, 36):
+                for z in range(6, 10):
+                    if math.hypot(y + 0.5 - 30.5, (z - 5.5) * 1.4) <= 5.6 and not (abs(x - wx) <= 1 and z < 8 and abs(y - 30) < 4):
+                        v.d[(x, y, z)] = C['coral']
+    wheel(cx, TAIL + 3, 2)
+    for z in range(4, int(zc_t) - 2):
+        for x in (cx, cx + 1):
+            v.d[(x, TAIL + 3, z)] = C['grey'] if x == cx else C['grey_d']
     return v
 
 

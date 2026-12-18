@@ -176,10 +176,12 @@ Config.Land = {
 	-- Path styles: every kind of item has a free option plus ones that cost coins. Price is
 	-- per tile, all back when it's taken up. Laying a different style over a path swaps it.
 	PathStyles = {
-		{ Id = "Dirt", Name = "Dirt track", Icon = "🟫", Price = 0, Blurb = "A cosy trodden track" },
+		{ Id = "Dirt", Name = "Dirt track", Icon = "🟫", Price = 0, Blurb = "Soft packed earth with pebbles" },
 		{ Id = "Brick", Name = "Brick path", Icon = "🧱", Price = 5, Blurb = "Warm bricks, like the starter garden" },
-		{ Id = "Stepping", Name = "Stepping stones", Icon = "🪨", Price = 3, Blurb = "Flat stones in the grass" },
-		{ Id = "Stone", Name = "Stone slabs", Icon = "⬜", Price = 8, Blurb = "Smart pale paving" },
+		{ Id = "Stepping", Name = "Stepping stones", Icon = "🪨", Price = 3, Blurb = "Round stones and daisies in the grass" },
+		{ Id = "Boardwalk", Name = "Boardwalk", Icon = "🪵", Price = 6, Blurb = "Chunky wooden planks" },
+		{ Id = "Stone", Name = "Stone slabs", Icon = "⬜", Price = 8, Blurb = "Pale flagstones with a little moss" },
+		{ Id = "Terracotta", Name = "Terracotta tiles", Icon = "🟧", Price = 10, Blurb = "Sunny clay tiles with blue stars" },
 	},
 	DefaultPathStyle = "Brick", -- paths saved before styles existed
 	MaxPaths = 1500,

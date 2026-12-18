@@ -15,6 +15,7 @@ local hub = Workspace:GetAttribute("ServerMode") == "Hub"
 require(World:WaitForChild("Preload")).Start()
 require(World:WaitForChild("DayNight")).Start()
 require(World:WaitForChild("Music")).Start()
+require(World:WaitForChild("Horizon")).Start(hub)
 
 require(UI:WaitForChild("Hud")).Start()
 require(UI:WaitForChild("Prompts")).Start()

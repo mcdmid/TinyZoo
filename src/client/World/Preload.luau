@@ -9,7 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Preload = {}
 
 -- Sets under ReplicatedStorage.Assets, in the order they're wanted.
-local FIRST = { "Buildings", "Decor", "WorldKit", "PenKit", "Pens", "Characters", "Visitors" }
+local FIRST = { "Buildings", "Decor", "WorldKit", "PenKit", "Pens", "Paths", "Characters", "Visitors", "Scenery" }
 
 local function contentOf(root: Instance, out: { Instance })
 	for _, d in root:GetDescendants() do

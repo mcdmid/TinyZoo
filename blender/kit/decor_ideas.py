@@ -88,8 +88,23 @@ def palm_tree():
 
 
 def flower_bush():
+    """Second pass (18 Dec review): a lumpy cluster of leafy balls, darker underneath, dotted
+    with proper five-petal blossoms instead of a pink zigzag."""
     v = Vox()
-    ball(v, 12, 12, 9, 9.5, speckle(shade(C['leaf_l'], C['leaf'], 8), C['flower_p'], 6, 3), 0.85)
+    leaves = lambda x, y, z: C['leaf_d'] if z < 5 else (C['leaf_l'] if (x * 7 + y * 3 + z * 5) % 11 == 0 else C['leaf'])
+    for cx, cy, cz, r in ((12, 12, 8, 7.5), (7, 10, 6, 5.5), (17, 13, 6, 5.5), (11, 17, 6, 5.0), (13, 9, 12, 5.0)):
+        ball(v, cx, cy, cz, r, leaves, 0.9)
+    v.d = {p: c for p, c in v.d.items() if p[2] >= 0}
+    spots = [(12, 4, 9), (6, 5, 7), (18, 7, 8), (4, 11, 9), (20, 14, 9), (9, 20, 8), (15, 20, 8), (12, 12, 17), (8, 8, 13), (16, 10, 14)]
+    cols = [C['flower_p'], C['white'], C['flower_p'], X['berry']]
+    for i, (x, y, z) in enumerate(spots):
+        # push each blossom out onto the bush surface
+        while (x, y, z + 1) in v.d and z < 24:
+            z += 1
+        col = cols[i % len(cols)]
+        for dx, dy, dz in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1)):
+            v.d[(x + dx, y + dy, z + dz)] = col
+        v.d[(x, y, z)] = C['flower_y']
     return v
 
 
@@ -180,11 +195,32 @@ def parasol_table():
 
 
 def hay_bales():
+    """Second pass (18 Dec review): two round bales lying on their sides with a third on top,
+    rolled ends showing a spiral, and twine bands. Still a comfy seat."""
     v = Vox()
-    for (x0, y0, z0) in ((0, 4, 0), (14, 4, 0), (7, 4, 10)):
-        box(v, x0, y0, z0, x0 + 14, y0 + 12, z0 + 10, lambda x, y, z: X['hay_d'] if (x + z) % 5 == 0 else X['hay'])
-        box(v, x0 + 3, y0 - 1, z0, x0 + 4, y0, z0 + 10, C['wood_d'])
-        box(v, x0 + 10, y0 - 1, z0, x0 + 11, y0, z0 + 10, C['wood_d'])
+
+    def bale(cx, cz, y0, y1, r):
+        for x in range(int(cx - r) - 1, int(cx + r) + 2):
+            for z in range(max(0, int(cz - r) - 1), int(cz + r) + 2):
+                d = math.hypot(x + 0.5 - cx, z + 0.5 - cz)
+                if d > r:
+                    continue
+                for y in range(y0, y1):
+                    end = y in (y0, y1 - 1)
+                    if end:
+                        ring = int(d * 1.15 + math.atan2(z + 0.5 - cz, x + 0.5 - cx) * 0.55) % 3 == 0
+                        c = X['hay_d'] if ring else X['hay']
+                    elif y in (y0 + 3, y1 - 4) and d > r - 1.2:
+                        c = C['wood_d']
+                    else:
+                        c = X['hay_d'] if (x * 3 + y + z * 5) % 9 == 0 else X['hay']
+                    v.d[(x, y, z)] = c
+    bale(6.5, 6, 4, 18, 6.2)
+    bale(20, 6, 4, 18, 6.2)
+    bale(13.2, 15.5, 5, 17, 5.6)
+    for i, (x, y) in enumerate(((2, 3), (25, 19), (12, 2))):  # a few loose straws
+        v.d[(x, y, 0)] = X['hay']
+        v.d[(x + 1, y, 0)] = X['hay_d']
     return v
 
 
@@ -383,14 +419,26 @@ def zoo_bin():
 
 
 def viewer():
+    """Second pass (18 Dec review): a seaside coin-op viewer. Stone step, a fluted post, a round
+    teal head with two barrels looking out (front = -y), a hood and a little gold coin slot."""
     v = Vox()
-    cyl(v, 10, 10, 0, 2, 5, C['stone'])
-    cyl(v, 10, 10, 2, 18, 1.5, C['grey_d'])
-    rbox(v, 4, 7, 18, 16, 14, 25, C['teal'], 2)
-    for x in (6, 12):
-        cyl(v, x + 1, 6, 20, 24, 1.8, C['dark'])
-        v.d[(x + 1, 5, 22)] = C['glass']
-    box(v, 9, 14, 20, 11, 17, 22, C['teal_d'])
+    cyl(v, 10, 12, 0, 2, 5.5, C['stone_d'])
+    cyl(v, 10, 12, 2, 3, 4.5, C['stone'])
+    cyl(v, 10, 12, 3, 16, 1.8, lambda x, y, z: C['grey'] if (x + z) % 3 else C['grey_d'])
+    cyl(v, 10, 12, 16, 18, 2.8, C['teal_d'])
+    ball(v, 10.5, 12.5, 22, 5.0, lambda x, y, z: C['teal'] if z > 19 else C['teal_d'], 0.85)
+    for bx in (7.5, 13.5):  # barrels poking out of the front
+        for y in range(3, 9):
+            for x in range(int(bx) - 2, int(bx) + 3):
+                for z in range(19, 25):
+                    d = math.hypot(x + 0.5 - bx, z + 0.5 - 22)
+                    if d <= 2.4:
+                        v.d[(x, y, z)] = (C['glass'] if d < 1.3 else C['dark']) if y == 3 else C['teal']
+    for x in (9, 10, 11):  # eyepiece cup at the back
+        for z in (21, 22, 23):
+            v.d[(x, 17, z)] = C['dark']
+    box(v, 9, 7, 24, 12, 8, 25, C['sun'])  # coin slot glint on top
+    v.d[(10, 7, 25)] = C['sun_d']
     return v
 
 

@@ -129,6 +129,58 @@ def flowers_patch(cols=None, seed=1):
     return lambda w, x, y: Z.flowers(w, x + 8, y + 8, 9, cols, seed, r=5)
 
 
+def lily_pads(w, x, y, swamp=False):
+    """Little decor for pools (Cam, 18 Dec: the old one was a lone 1-voxel flower, its pad sat
+    below the ground and was cropped off). A big round pad with a notch and leaf veins, a small
+    pad beside it, and a layered water-lily flower: white-pink outer petals, rosy inner petals
+    and a sunny middle. Everything sits on the ground/water top (z = TOP)."""
+    leaf, leaf_d, leaf_l, vein = ((H('#6fa84a'), H('#5a8f3c'), H('#8cc45e'), H('#4f7f35')) if swamp else
+                                  (H('#68c25a'), H('#4fa547'), H('#8ad872'), H('#3f8f3d')))
+
+    def pad(cx, cy, r, notch_dir, top=TOP):
+        for dx in range(-int(r) - 1, int(r) + 2):
+            for dy in range(-int(r) - 1, int(r) + 2):
+                d = math.hypot(dx, dy)
+                if d > r:
+                    continue
+                ang = math.atan2(dy, dx)
+                diff = abs((ang - notch_dir + math.pi) % (2 * math.pi) - math.pi)
+                if diff < 0.32 and d > 0.8:
+                    continue  # the classic notch, a slim wedge to the middle
+                rim = d > r - 1.1
+                # radial veins every ~45 degrees
+                rel = (ang - notch_dir) % (math.pi / 3)
+                on_vein = d > 1.5 and not rim and min(rel, math.pi / 3 - rel) * d < 0.5
+                col = leaf_d if rim else (vein if on_vein else (leaf_l if (dx + dy) % 5 == 0 and d < r - 2 else leaf))
+                w.d[(cx + dx, cy + dy, top)] = col
+                if rim and (dx * 3 + dy * 5) % 7 == 0:
+                    w.d[(cx + dx, cy + dy, top + 1)] = leaf_d  # a gently curled edge here and there
+
+    pad(x - 1, y - 1, 6.3, 0.9)
+    pad(x + 5, y + 5, 3.3, 3.6)
+    # the flower on the big pad
+    fx, fy, z = x - 3, y - 3, TOP + 1
+    outer, outer_d, inner, middle, middle_d = H('#fff3f7'), H('#ffc4d8'), H('#ff7eaa'), H('#ffd84d'), H('#f2b632')
+    # four outer petals in a plus, four between them one step up, then a rosy cup and a sunny middle
+    for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2)):
+        w.d[(fx + dx, fy + dy, z)] = outer_d
+        w.d[(fx + dx + (dx > 0) - (dx < 0), fy + dy + (dy > 0) - (dy < 0), z)] = outer_d
+        w.d[(fx + dx, fy + dy, z + 1)] = outer
+    for dx, dy in ((-1, -1), (1, 1), (-1, 1), (1, -1)):
+        w.d[(fx + dx, fy + dy, z)] = outer
+        w.d[(fx + dx, fy + dy, z + 1)] = outer
+        w.d[(fx + 2 * dx, fy + 2 * dy, z + 1)] = outer_d
+    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (0, 0)):
+        for zz in (z, z + 1, z + 2):
+            w.d[(fx + dx, fy + dy, zz)] = inner
+    w.d[(fx, fy, z + 2)] = middle_d
+    w.d[(fx, fy, z + 3)] = middle
+    # a closed bud on the small pad
+    for zz in range(TOP + 1, TOP + 3):
+        w.d[(x + 5, y + 5, zz)] = inner
+    w.d[(x + 5, y + 5, TOP + 3)] = outer
+
+
 def rock_p(cols=None, s=4, seed=1):
     return lambda w, x, y: Z.rock(w, x + 8, y + 8, s, cols, seed)
 
@@ -152,7 +204,7 @@ ZONES = [
          gate=(H('#cfcac0'), H('#e07a4c'), C('#ffb0cf', '#ffd84d')),
          climb=(C('#a7a59d', '#8e8c85', '#bdbbb3'), H('#86b84e')),
          props={'Reeds': lambda w, x, y: Z.reeds(w, x + 8, y + 8, 6, 1), 'Mushroom': lambda w, x, y: P.mushroom(w, x + 8, y + 8, True),
-                'Flowers': flowers_patch(seed=6), 'LilyPad': lambda w, x, y: P.lilypad(w, x + 8, y + 8, True)}),
+                'Flowers': flowers_patch(seed=6), 'LilyPad': lambda w, x, y: lily_pads(w, x + 8, y + 8)}),
     zone(key='Woodland', floor=C('#8a6a3a', '#a8744a', '#6f9e3e', '#e0703a'),
          fence=every16(Z.fence_rails, post=H('#7a4b31'), rail=H('#9a6542'), h=11, rails=(3, 7), thick=3, cap=H('#86b84e')),
          gate=(H('#7a4b31'), H('#9a6542'), C('#86b84e', '#e0703a')),
@@ -223,7 +275,7 @@ ZONES = [
          gate=(H('#5a3e28'), H('#7a5a3a'), C('#4f9f4a')),
          climb=(C('#7a7a48', '#6a6a3a', '#8a8a58'), H('#4f9f4a')),
          props={'Reeds': lambda w, x, y: Z.reeds(w, x + 8, y + 8, 7, 3), 'Stump': lambda w, x, y: Z.stump(w, x + 8, y + 8, 6),
-                'Mushroom': lambda w, x, y: P.mushroom(w, x + 8, y + 8), 'LilyPad': lambda w, x, y: P.lilypad(w, x + 8, y + 8, True)}),
+                'Mushroom': lambda w, x, y: P.mushroom(w, x + 8, y + 8), 'LilyPad': lambda w, x, y: lily_pads(w, x + 8, y + 8, swamp=True)}),
     zone(key='NightHouse', floor=C('#3f5a4a', '#2f4a3a', '#4f6a5a', '#7ae0ff'), base=H('#2f4a3a'),
          fence=lambda w, x, y: Z.fence_hedge(w, x, y, C('#2f4a3a', '#24402e', '#3f5a4a'), h=11, seed=15, dots=C('#fff27a', '#7ae0ff'), dotp=0.06),
          gate=(H('#24402e'), H('#5a4a3a'), C('#fff27a', '#7ae0ff')),
@@ -275,6 +327,256 @@ Z.gate_skip = lambda side, t, gate='f': False
 # --------------------------------------------------------------------------------------------
 # Pieces
 # --------------------------------------------------------------------------------------------
+
+# --------------------------------------------------------------------------------------------
+# Second-pass props (Cam, 18 Dec model review): the first versions of these were plain boxes or
+# a few loose cubes. Same names and cells, so saved pens keep working.
+# --------------------------------------------------------------------------------------------
+
+def _ball(w, cx, cy, cz, r, col):
+    for x in range(int(cx - r) - 1, int(cx + r) + 2):
+        for y in range(int(cy - r) - 1, int(cy + r) + 2):
+            for z in range(int(cz - r) - 1, int(cz + r) + 2):
+                if z >= TOP and math.hypot(math.hypot(x + 0.5 - cx, y + 0.5 - cy), z + 0.5 - cz) <= r:
+                    w.d[(x, y, z)] = col(x, y, z) if callable(col) else col
+
+
+def flower_clump(cols=None, seed=1):
+    """A lush little bed: a soft leafy mound with flowers poking out on short stems."""
+    cols = cols or [H('#ff8fb1'), H('#ffffff'), H('#ffe066'), H('#9cc4ff')]
+
+    def draw(w, x0, y0):
+        r = random.Random(seed)
+        cx, cy = x0 + 8, y0 + 8
+        leaves = [H('#5fae4a'), H('#6fbf5a'), H('#4f9a40'), H('#86cf6a')]
+        tops = {}
+        for x in range(x0 + 1, x0 + 15):
+            for y in range(y0 + 1, y0 + 15):
+                d = math.hypot((x + 0.5 - cx) / 6.6, (y + 0.5 - cy) / 6.0)
+                if d > 1:
+                    continue
+                h = 1 + int((1 - d) * 3.2 + lib._h(x, y, 0, seed) * 1.2)
+                for z in range(TOP, TOP + h):
+                    w.d[(x, y, z)] = leaves[min(3, int(lib._h(x, y, z, seed) * 4))]
+                tops[(x, y)] = TOP + h - 1
+        spots = [(cx - 3, cy - 3), (cx + 2, cy - 4), (cx + 4, cy + 1), (cx - 4, cy + 2), (cx, cy + 4), (cx, cy), (cx + 3, cy + 4), (cx - 1, cy - 6)]
+        r.shuffle(spots)
+        for i, (fx, fy) in enumerate(spots[:7]):
+            top = tops.get((fx, fy), TOP - 1)
+            z = top + 1 + (i % 2)
+            for zz in range(top + 1, z):
+                w.d[(fx, fy, zz)] = H('#4f9a40')
+            col = cols[(i + seed) % len(cols)]
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                w.d[(fx + dx, fy + dy, z)] = col
+            w.d[(fx, fy, z)] = H('#ffd84d') if col != H('#ffe066') else H('#f2963b')
+    return draw
+
+
+def trough_v2(w, x0, y0):
+    """Wooden plank water trough on little legs, with iron bands and a ripple of water."""
+    wood, wood_d, wood_l, band = H('#b57a48'), H('#8f5c34'), H('#cf955e'), H('#8a8f99')
+    water, water_l = H('#5bbbe9'), H('#a8e2f8')
+    X0, X1, Y0, Y1 = x0 + 1, x0 + 15, y0 + 4, y0 + 12
+    for x in (X0 + 1, X1 - 2):
+        for y in (Y0 + 1, Y1 - 2):
+            w.d[(x, y, TOP)] = wood_d
+            w.d[(x, y, TOP + 1)] = wood_d
+    for x in range(X0, X1):
+        for y in range(Y0, Y1):
+            for z in range(TOP + 2, TOP + 7):
+                wall = x in (X0, X1 - 1) or y in (Y0, Y1 - 1) or z == TOP + 2
+                if wall:
+                    c = band if x in (X0 + 2, X1 - 3) and y in (Y0, Y1 - 1) else (wood_l if z == TOP + 6 else (wood_d if (z - TOP) % 2 else wood))
+                    w.d[(x, y, z)] = c
+                elif z == TOP + 5:
+                    w.d[(x, y, z)] = water_l if (x * 3 + y) % 7 == 0 else water
+                elif z < TOP + 5:
+                    w.d[(x, y, z)] = water
+
+
+def sign_v2(colour):
+    """Wooden sign: chunky post, framed cream board with a paw print in the zone's colour."""
+    def draw(w, x0, y0):
+        wood, wood_d, board = H('#b57a48'), H('#8f5c34'), H('#fff4e0')
+        cx, cy = x0 + 8, y0 + 8
+        for z in range(TOP, TOP + 9):
+            for x in (cx - 1, cx):
+                w.d[(x, cy, z)] = wood if x == cx - 1 else wood_d
+                w.d[(x, cy + 1, z)] = wood_d
+        for x in range(cx - 7, cx + 7):
+            for z in range(TOP + 8, TOP + 17):
+                frame = x in (cx - 7, cx + 6) or z in (TOP + 8, TOP + 16)
+                w.d[(x, cy, z)] = wood_d if frame else board
+                w.d[(x, cy + 1, z)] = wood_d
+        paw = ['.#.#.', '#.#.#', '.....', '.###.', '#####', '.###.']
+        for i, row in enumerate(paw):
+            for j, ch in enumerate(row):
+                if ch == '#':
+                    w.d[(cx - 3 + j, cy - 1, TOP + 15 - i)] = colour
+        for x in range(cx - 8, cx + 8):  # a little roof
+            w.d[(x, cy, TOP + 17)] = colour
+            w.d[(x, cy + 1, TOP + 17)] = colour
+    return draw
+
+
+def bowl_v2(content):
+    """A round pet bowl with a white-striped rim; content: 'grain', 'water' or 'leaves'."""
+    def draw(w, x0, y0):
+        cx, cy = x0 + 8, y0 + 8
+        body = {'grain': H('#e8735a'), 'water': H('#5a8ab0'), 'leaves': H('#e8735a')}[content]
+        stripe = H('#fff4e0')
+        for x in range(x0 + 2, x0 + 14):
+            for y in range(y0 + 2, y0 + 14):
+                d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
+                for z in range(TOP, TOP + 4):
+                    rr = 4.6 + (z - TOP) * 0.45
+                    if d <= rr and (d > rr - 1.2 or z == TOP):
+                        w.d[(x, y, z)] = stripe if z == TOP + 2 else body
+                if d <= 5.0 and content == 'water':
+                    w.d[(x, y, TOP + 2)] = H('#a8e2f8') if (x + 2 * y) % 9 == 0 else H('#5bbbe9')
+                elif d <= 4.4 and content == 'grain':
+                    h = 3 if d < 2.2 else 2
+                    for z in range(TOP + 1, TOP + 1 + h):
+                        w.d[(x, y, z)] = H('#f6cf5a') if (x + y + z) % 3 else H('#e0a83a')
+                elif d <= 4.4 and content == 'leaves':
+                    for z in range(TOP + 1, TOP + 3):
+                        w.d[(x, y, z)] = H('#86cf6a') if (x * 2 + y) % 3 else H('#5fae4a')
+        if content == 'leaves':  # a few bamboo shoots poking out
+            for i, (dx, dy) in enumerate(((-1, -1), (1, 1), (2, -2))):
+                for z in range(TOP + 3, TOP + 7 + i):
+                    w.d[(cx + dx, cy + dy, z)] = H('#b9e07a') if z % 3 else H('#8fc45a')
+    return draw
+
+
+def bone_v2(w, x0, y0):
+    """A chunky cartoon bone lying on the ground, knobbly ends."""
+    ivory, shade = H('#fbf3e2'), H('#e2d6bf')
+    cy = y0 + 8
+    for x in range(x0 + 4, x0 + 12):
+        for y in (cy - 1, cy):
+            for z in range(TOP, TOP + 2):
+                w.d[(x, y, z)] = shade if z == TOP else ivory
+    for ex in (x0 + 3, x0 + 12):
+        for dy in (-2, 1):
+            _ball(w, ex + 0.5, cy + dy + 0.5, TOP + 1.3, 1.9, lambda x, y, z: shade if z == TOP else ivory)
+
+
+def shells_v2(cols):
+    """Three scallop shells with ridges and a little starfish."""
+    def draw(w, x0, y0):
+        spots = [(x0 + 4, y0 + 4), (x0 + 11, y0 + 6), (x0 + 6, y0 + 11)]
+        for i, (sx, sy) in enumerate(spots[:2] if len(cols) == 1 else spots):
+            col = cols[i % len(cols)]
+            for dx in range(-3, 4):
+                for dy in range(0, 4):
+                    if math.hypot(dx, dy) <= 3.4:
+                        ridge = dx % 2 == 0
+                        w.d[(sx + dx, sy + dy - 1, TOP)] = col
+                        if dy < 3 and abs(dx) < 3:
+                            w.d[(sx + dx, sy + dy - 1, TOP + 1)] = H('#ffffff') if ridge else col
+            w.d[(sx, sy - 2, TOP)] = col
+        star = H('#ff9a5a')
+        fx, fy = (x0 + 11, y0 + 12) if len(cols) > 1 else (x0 + 8, y0 + 11)
+        for dx, dy in ((0, 0), (1, 0), (2, 0), (-1, 0), (-2, 0), (0, 1), (0, 2), (1, -1), (-1, -1), (2, -2), (-2, -2)):
+            w.d[(fx + dx, fy + dy, TOP)] = star
+        w.d[(fx, fy, TOP + 1)] = H('#ffb57a')
+    return draw
+
+
+def snowballs_v2(w, x0, y0):
+    """A little pyramid of round snowballs: three at the bottom, one on top."""
+    snow = lambda x, y, z: H('#cfe6f5') if z <= TOP + 2 else (H('#ffffff') if (x + y + z) % 5 else H('#e6f3fb'))
+    for cx, cy in ((x0 + 5, y0 + 5.5), (x0 + 11, y0 + 5.5), (x0 + 8, y0 + 10.5)):
+        _ball(w, cx, cy, TOP + 3, 3.2, snow)
+    _ball(w, x0 + 8, y0 + 7.2, TOP + 7.6, 3.0, snow)
+
+
+def glowshroom_v2(colour, r=4.2, stem=6):
+    """A round glowing mushroom: soft dome cap with pale dots on a cream stem."""
+    def draw(w, x, y):
+        for z in range(TOP, TOP + stem):
+            for dx in (0, 1):
+                for dy in (0, 1):
+                    w.d[(x + dx, y + dy, z)] = H('#fff1d6')
+        cz = TOP + stem
+        for dx in range(-int(r) - 1, int(r) + 3):
+            for dy in range(-int(r) - 1, int(r) + 3):
+                d = math.hypot(dx - 0.5, dy - 0.5)
+                if d > r:
+                    continue
+                h = max(1, int(math.sqrt(max(0, r * r - d * d)) * 0.75))
+                for z in range(cz, cz + h):
+                    dot = z == cz + h - 1 and (dx * 3 + dy * 5) % 7 == 0 and d < r - 1
+                    w.d[(x + dx, y + dy, z)] = H('#ffffff') if dot else colour
+    return draw
+
+
+def lantern_v2(w, x0, y0):
+    """An iron lamp post with a warm glowing lantern hanging from a curled arm."""
+    iron, iron_l, glow, glow_l = H('#4a3b45'), H('#6a5a66'), H('#ffd84d'), H('#fff4a8')
+    px, py = x0 + 5, y0 + 8
+    for z in range(TOP, TOP + 22):
+        w.d[(px, py, z)] = iron
+        w.d[(px + 1, py, z)] = iron_l if z % 4 else iron
+    for x in range(px - 1, px + 3):  # foot
+        for y in (py - 1, py, py + 1):
+            w.d[(x, y, TOP)] = iron
+    for x in range(px + 2, px + 7):  # arm
+        w.d[(x, py, TOP + 21)] = iron
+    w.d[(px + 7, py, TOP + 20)] = iron
+    lx, ly = px + 7, py
+    for x in range(lx - 2, lx + 3):
+        for y in range(ly - 2, ly + 3):
+            for z in range(TOP + 13, TOP + 19):
+                edge_x, edge_y = x in (lx - 2, lx + 2), y in (ly - 2, ly + 2)
+                if z in (TOP + 13, TOP + 18):
+                    w.d[(x, y, z)] = iron
+                elif edge_x and edge_y:
+                    w.d[(x, y, z)] = iron
+                else:
+                    w.d[(x, y, z)] = glow_l if z in (TOP + 15, TOP + 16) and not (edge_x or edge_y) else glow
+    for x in range(lx - 1, lx + 2):
+        for y in range(ly - 1, ly + 2):
+            w.d[(x, y, TOP + 19)] = iron
+
+
+def polish_props():
+    """Swap in the second-pass props (same piece names and kinds)."""
+    for z in ZONES:
+        pr = z['props']
+        k = z['key']
+        if 'Flowers' in pr:
+            cols = {'Garden': None, 'Pond': [H('#ffb0cf'), H('#ffffff'), H('#c9a8ff')],
+                    'Mountain': [H('#c9a8ff'), H('#ffffff'), H('#9cc4ff')],
+                    'Jungle': [H('#ff5fa0'), H('#ffb03a'), H('#c060ff')],
+                    'BambooForest': [H('#ffb0cf'), H('#ffffff')],
+                    'FairyGlade': [H('#ff9ec4'), H('#7ae0ff'), H('#ffe066'), H('#c88aff')],
+                    'SkyIslands': [H('#fff27a'), H('#ffffff'), H('#e4c8ff')]}.get(k)
+            pr['Flowers'] = flower_clump(cols, seed=len(k))
+        if 'Trough' in pr:
+            pr['Trough'] = trough_v2
+        if 'Sign' in pr:
+            pr['Sign'] = sign_v2(H('#ef6b62') if k == 'Farm' else H('#5a8ab0'))
+        for name, content in (('FeedBowl', 'grain'), ('WaterBowl', 'water'), ('FoodBowl', 'leaves')):
+            if name in pr:
+                pr[name] = bowl_v2(content)
+        if 'Bone' in pr:
+            pr['Bone'] = bone_v2
+        if 'Shells' in pr:
+            pr['Shells'] = shells_v2([H('#ffb0cf'), H('#fbe9df'), H('#ffd0a0')] if k == 'Seashore' else [H('#ffb0cf'), H('#ffd6e6')])
+        if 'Snowballs' in pr:
+            pr['Snowballs'] = snowballs_v2
+        if 'Glowshroom' in pr:
+            pr['Glowshroom'] = lambda w, x, y: glowshroom_v2(H('#c88aff'))(w, x + 7, y + 7)
+        if 'Glowshrooms' in pr:
+            pr['Glowshrooms'] = lambda w, x, y: [glowshroom_v2(c, 2.6, 3 + i)(w, x + 3 + i * 5, y + 4 + (i % 2) * 6)
+                                                 for i, c in enumerate((H('#7ae0ff'), H('#c88aff'), H('#8affc0')))]
+        if 'Lantern' in pr:
+            pr['Lantern'] = lantern_v2
+
+
+polish_props()
 
 def floor_block(z, seed, accent=False):
     """A full block (16 x 16 x 16): patterned top 3 layers on the zone's soil."""
@@ -467,6 +769,23 @@ def example_pen():
 
 def lua_vec(v):
     return 'Vector3.new(%s)' % ', '.join(('%.4f' % x).rstrip('0').rstrip('.') or '0' for x in v)
+
+
+def write_studio_tool(setup_path):
+    """StudioTools.PenKitSetup: the set-up script WITHOUT the workshop part, so re-importing the
+    kit only refreshes Assets.PenKit (Cam removed Workspace.PenWorkshop on 15 Dec)."""
+    body = open(setup_path).read()
+    body = body[:body.index('-- 2. The workshop')].rstrip('\n')
+    body += ('\nChangeHistoryService:SetWaypoint("Tiny Zoo pen kit")\n'
+             'print(("[TinyZoo] Pen kit ready: %d pieces in ReplicatedStorage > Assets > PenKit. Missing: %s"):format(\n'
+             '\tcount, #missing > 0 and table.concat(missing, ", ") or "none"))')
+    lines = body.split('\n')
+    with open(os.path.join(ROOT, 'src', 'server', 'StudioTools', 'PenKitSetup.luau'), 'w') as f:
+        f.write('--!nocheck\n-- Studio helper (not part of the game): refreshes ReplicatedStorage.Assets.PenKit after\n'
+                '-- importing PenKit_All.fbx (no workshop). Run from the Command Bar:\n'
+                '--     require(game.ServerScriptService.Server.StudioTools.PenKitSetup)()\n'
+                '-- Select the imported PenKit_All model first. GENERATED by blender/build_penkit.py.\n'
+                'return function()\n' + '\n'.join(('\t' + l) if l else l for l in lines) + '\nend\n')
 
 
 def write_setup(pieces, path):
@@ -819,6 +1138,7 @@ def main():
         assert tris <= 20000, '%s has %d triangles' % (p.name, tris)
     RX.export_fbx(list(objects.values()), os.path.join(OUT, 'PenKit_All.fbx'))
     write_setup(pieces, os.path.join(OUT, 'PenKit_setup.lua'))
+    write_studio_tool(os.path.join(OUT, 'PenKit_setup.lua'))
     with open(os.path.join(OUT, 'SavePen.lua'), 'w', newline='\r\n') as f:
         f.write(SAVE_PEN)
     with open(os.path.join(OUT, 'pieces.md'), 'w') as f:

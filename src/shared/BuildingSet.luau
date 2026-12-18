@@ -8,6 +8,7 @@
 
 export type Fit = { Mesh: string, Offset: Vector3 }
 export type Swap = { Mesh: string, Shift: Vector3 }
+export type Plane = { Mesh: string, Offset: Vector3, Size: Vector3 }
 
 local BuildingSet = {}
 
@@ -28,5 +29,9 @@ BuildingSet.Swaps = {
 	Car_Sky = { Mesh = "CarB_Sky", Shift = Vector3.new(0.000, 0.156, -0.000) },
 	Car_Lilac = { Mesh = "CarB_Lilac", Shift = Vector3.new(0.000, 0.156, -0.000) },
 } :: { [string]: Swap }
+
+-- Airplane: Offset = mesh centre from the pivot (main wheels' middle on the ground, nose -Z).
+-- Size = the mesh's own size (X wingspan, Y height, Z length).
+BuildingSet.Airplane = { Mesh = "Bld_Airplane", Offset = Vector3.new(0.156, 5.469, 0.469), Size = Vector3.new(22.812, 10.938, 17.188) }
 
 return BuildingSet
