@@ -27,7 +27,9 @@ local Shop = require(script.Parent:WaitForChild("Shop"))
 local ZooBuildMenu = {}
 
 local WIDTH, HEIGHT = 720, 450
-local CARD_W, CARD_H = 140, 196
+local CARD_W, CARD_H = 140, 220
+local PREVIEW_H = 96
+local ASPECT = (CARD_W - 12) / PREVIEW_H
 local TABS = { "Paths", "Enclosures", "Buildings", "Decor", "Packs ✨" }
 local lastTab = "Buildings"
 
@@ -87,21 +89,21 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = row
 
-	-- pen: show a little 3D preview of that enclosure instead of the icon.
-	local function card(order: number, icon: string, title: string, blurb: string, priceText: string, affordable: boolean, onPick: () -> (), pen: any?)
+	-- view: draws the real game model into the card's picture. The emoji icon only shows when
+	-- that model isn't in this place (view returned nothing).
+	local function card(order: number, icon: string, title: string, blurb: string, priceText: string, affordable: boolean, onPick: () -> (), view: (GuiObject) -> ViewportFrame?)
 		local c = Theme.CardFrame(row, "TextButton") :: TextButton
 		c.LayoutOrder = order
 		c.Size = UDim2.fromOffset(CARD_W, CARD_H)
-		if pen then
-			local preview = Theme.PreviewWell(c, UDim2.new(1, -12, 0, 70), UDim2.fromOffset(6, 6))
-			ModelView.Pen(preview, pen)
-		else
-			local iconLabel = Theme.Label(c, icon, UDim2.new(1, 0, 0, 64), UDim2.fromOffset(0, 10))
+		local preview = Theme.PreviewWell(c, UDim2.new(1, -12, 0, PREVIEW_H), UDim2.fromOffset(6, 6))
+		if not view(preview) then
+			preview:Destroy()
+			local iconLabel = Theme.Label(c, icon, UDim2.new(1, 0, 0, 64), UDim2.fromOffset(0, 22))
 			iconLabel.TextSize = 52
 		end
-		local name = Theme.Label(c, title, UDim2.new(1, -16, 0, 26), UDim2.fromOffset(8, 78))
+		local name = Theme.Label(c, title, UDim2.new(1, -16, 0, 26), UDim2.fromOffset(8, PREVIEW_H + 8))
 		Theme.MaxText(name, 22)
-		local text = Theme.Body(c, blurb, 14, UDim2.new(1, -16, 0, 40), UDim2.fromOffset(8, 106))
+		local text = Theme.Body(c, blurb, 14, UDim2.new(1, -16, 0, 40), UDim2.fromOffset(8, PREVIEW_H + 35))
 		text.TextWrapped = true
 		local price = Theme.Chip(c, priceText, if affordable then Theme.Sun else Theme.PanelDeep, 16)
 		price.AnchorPoint = Vector2.new(0.5, 1)
@@ -139,11 +141,15 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 					local priceText = if style.Price > 0 then ("%s a tile"):format(Economy.Format(style.Price)) else "Free"
 					card(i, style.Icon, style.Name, style.Blurb, priceText, canPay(style.Price), function()
 						ZooPlacer.Start({ Kind = "Path", Id = style.Id }, reopen)
+					end, function(well)
+						return ModelView.Path(well, style.Id, ASPECT)
 					end)
 				end
 				-- Dig paths back up to grass (Cam, 18 Dec), coins back.
 				card(#ZooLand.PathStyles + 1, "🪏", "Dig up", "Turn path tiles back into grass. Coins back", "Coins back", true, function()
 					ZooPlacer.Start({ Kind = "Path", Id = Config.Land.DefaultPathStyle, Erase = true }, reopen)
+				end, function(well)
+					return ModelView.Path(well, "Grass", ASPECT)
 				end)
 			end
 		elseif current == "Enclosures" then
@@ -163,7 +169,9 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 					end
 					card(i, "", pen.Name, pen.Blurb, priceText, starter or canPay(pen.Cost), function()
 						ZooPlacer.Start({ Kind = "Enclosure", Id = penId }, reopen)
-					end, pen)
+					end, function(well)
+						return ModelView.Pen(well, pen)
+					end)
 				end
 			end
 		elseif current == "Buildings" then
@@ -172,6 +180,8 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 			for i, kind in Amenities.Kinds do
 				local price = card(i, kind.Icon, kind.Name, kind.Blurb, ("%s coins"):format(Economy.Format(kind.Price)), canPay(kind.Price), function()
 					ZooPlacer.Start({ Kind = "Amenity", Id = kind.Id }, reopen)
+				end, function(well)
+					return ModelView.Amenity(well, kind.Id, ASPECT)
 				end)
 				if kind.Id == "AnimalHouse" and player:GetAttribute("HasAnimalHouse") == true then
 					price.Text = "Built"
@@ -192,6 +202,8 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 							else
 								Shop.BuyPack(pack.Key)
 							end
+						end, function(well)
+							return ModelView.Decor(well, info, ASPECT)
 						end)
 					end
 				end
@@ -205,6 +217,8 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 				local priceText = if info.Price > 0 then ("%s coins"):format(Economy.Format(info.Price)) else "Free"
 				card(i, info.Icon, info.Name, if info.Group then info.Group else "Place it anywhere in your zoo", priceText, canPay(info.Price), function()
 					ZooPlacer.Start({ Kind = "Decor", Id = info.Id }, reopen)
+				end, function(well)
+					return ModelView.Decor(well, info, ASPECT)
 				end)
 			end
 		end

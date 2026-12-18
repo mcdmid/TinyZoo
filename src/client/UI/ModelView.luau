@@ -1,9 +1,14 @@
 --!strict
--- Shows game models inside UI using ViewportFrames: one animal, or a whole enclosure.
+-- Shows game models inside UI using ViewportFrames: animals, enclosures, and everything in the
+-- Build menu. Always the very models the game places, so a card never promises something else.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local PenCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PenCatalog"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
+local AmenityModels = require(Shared:WaitForChild("AmenityModels"))
+local PathSet = require(Shared:WaitForChild("PathSet"))
+local ZooLand = require(Shared:WaitForChild("ZooLand"))
 
 local ModelView = {}
 
@@ -129,6 +134,106 @@ function ModelView.Piece(parent: GuiObject, source: Model): ViewportFrame
 	local dir = Vector3.new(0.8, 0.55, 0.6).Unit
 	camera.CFrame = CFrame.lookAt(cf.Position + dir * dist, cf.Position)
 	return vp
+end
+
+-- Build menu cards (Cam, 18 Dec: the icon is literally the model you get) -----------------------
+
+-- Moves the camera back along dir until every corner of every part is inside a frame of this
+-- shape (aspect = width / height), so small and tall things both fill their card.
+local function fit(camera: Camera, parts: { BasePart }, dir: Vector3, aspect: number)
+	local corners: { Vector3 } = {}
+	local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
+	for _, part in parts do
+		for _, x in { -0.5, 0.5 } do
+			for _, y in { -0.5, 0.5 } do
+				for _, z in { -0.5, 0.5 } do
+					local at = part.CFrame * (part.Size * Vector3.new(x, y, z))
+					table.insert(corners, at)
+					low, high = low:Min(at), high:Max(at)
+				end
+			end
+		end
+	end
+	local target = (low + high) / 2
+	local view = CFrame.lookAt(target + dir.Unit, target)
+	local tanY = math.tan(math.rad(camera.FieldOfView / 2)) -- the box round a model already leaves some air
+	local tanX = tanY * aspect
+	local dist = 0
+	for _, at in corners do
+		local p = view:VectorToObjectSpace(at - target)
+		dist = math.max(dist, p.Z + math.abs(p.Y) / tanY, p.Z + math.abs(p.X) / tanX)
+	end
+	camera.CFrame = CFrame.lookAt(target + dir.Unit * dist, target)
+end
+
+-- A viewport of these parts, or nil (nothing made) when there are none to show.
+local function show(parent: GuiObject, parts: { BasePart }, dir: Vector3, aspect: number): ViewportFrame?
+	if #parts == 0 then
+		return nil
+	end
+	local vp, camera = newViewport(parent)
+	-- Softer than the animals' light, so pale things (stone, the fountain) keep their detail.
+	vp.Ambient = Color3.fromRGB(155, 155, 155)
+	vp.LightColor = Color3.fromRGB(215, 210, 202)
+	vp.LightDirection = Vector3.new(dir.X, -1, -dir.Z * 0.6) -- from over the camera's shoulder
+	for _, part in parts do
+		part.Anchored = true
+		part.Parent = vp
+	end
+	fit(camera, parts, dir, aspect)
+	return vp
+end
+
+-- A visitor building, the same model AmenityService places. The imported meshes have their
+-- doors and counters on the +Z side once AmenityModels has turned them, so look from there.
+function ModelView.Amenity(parent: GuiObject, id: string, aspect: number): ViewportFrame?
+	local model = AmenityModels.Build(id)
+	local parts: { BasePart } = {}
+	for _, part in (if model then model:GetDescendants() else {}) do
+		if part:IsA("BasePart") and part.Transparency < 1 then
+			table.insert(parts, part)
+		end
+	end
+	return show(parent, parts, Vector3.new(0.55, 0.4, 1), aspect)
+end
+
+-- A zoo decoration with its extras (like the fountain's water), as ZooBuildService places it.
+-- Decor faces -Z, so the camera sits on that side (the fact board's text, the panda's face).
+function ModelView.Decor(parent: GuiObject, info: ZooLand.DecorInfo, aspect: number): ViewportFrame?
+	local names = { if info.Mesh and ModelView.Template(info.Mesh) then info.Mesh else info.Id }
+	for _, extra in info.Extra or {} do
+		table.insert(names, extra)
+	end
+	local parts: { BasePart } = {}
+	for _, name in names do
+		local template = ModelView.Template(name)
+		if template then
+			local part = template:Clone()
+			part.CFrame = CFrame.new(0, part.Size.Y / 2, 0)
+			table.insert(parts, part)
+		end
+	end
+	return show(parent, parts, Vector3.new(-0.55, 0.4, -1), aspect)
+end
+
+local BRICK = { { Mesh = "Tile_Cobble_1", Y = 4.375 }, { Mesh = "Tile_Cobble_2", Y = 4.375 }, { Mesh = "Tile_Cobble_3", Y = 4.375 } }
+local GRASS = { { Mesh = "Tile_Grass_1", Y = 4.688 }, { Mesh = "Tile_Grass_2", Y = 4.688 }, { Mesh = "Tile_Grass_3", Y = 4.844 } }
+
+-- A 2 x 2 patch of this path style, using every variant LandService mixes when it's laid, at
+-- the same heights ("Grass" = what digging a path up leaves).
+function ModelView.Path(parent: GuiObject, style: string, aspect: number): ViewportFrame?
+	local tiles = if style == "Brick" then BRICK elseif style == "Grass" then GRASS else PathSet[style]
+	local parts: { BasePart } = {}
+	for i = 0, if tiles then 3 else -1 do
+		local tile = tiles[i % #tiles + 1]
+		local template = ModelView.Template(tile.Mesh)
+		if template then
+			local part = template:Clone()
+			part.CFrame = CFrame.new((i % 2) * 5, tile.Y, (i // 2) * 5)
+			table.insert(parts, part)
+		end
+	end
+	return show(parent, parts, Vector3.new(0.6, 0.9, 1), aspect)
 end
 
 return ModelView
