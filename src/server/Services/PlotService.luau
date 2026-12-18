@@ -24,6 +24,7 @@ local DecorKit = require(Shared:WaitForChild("DecorKit"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
 local ZooLand = require(Shared:WaitForChild("ZooLand"))
+local DenDoors = require(Shared:WaitForChild("DenDoors"))
 local WoodSign = require(script.Parent:WaitForChild("WoodSign"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
@@ -238,10 +239,12 @@ local function denOf(cell: BasePart, ground: number): AnimalService.Den?
 	if look.Magnitude < 0.5 then
 		return nil
 	end
+	local zone = cell.Parent and cell.Parent:GetAttribute("Zone")
 	return {
 		Centre = Vector2.new(cell.Position.X, cell.Position.Z),
 		Look = look.Unit,
 		Half = math.max(cell.Size.X, cell.Size.Z) / 2,
+		Door = if type(zone) == "string" then DenDoors[zone] else nil,
 	}
 end
 

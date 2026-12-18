@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
+local DenDoors = require(Shared:WaitForChild("DenDoors"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 
 local AnimalService = {}
@@ -29,7 +30,8 @@ export type Box = {
 }
 
 -- A den on the enclosure floor: middle, the way its doorway faces, and half its width.
-export type Den = { Centre: Vector2, Look: Vector2, Half: number }
+export type Den = { Centre: Vector2, Look: Vector2, Half: number, Door: DenDoors.Door? }
+local DEFAULT_DOOR: DenDoors.Door = { W = 1.875, H = 2.188, Depth = 1.875, Side = 0, Front = 0 }
 
 type DenState = { Den: Den, Busy: any? }
 
@@ -239,31 +241,56 @@ local function insideSpot(den: Den): Vector2
 	return den.Centre + den.Look * (den.Half * 0.35)
 end
 
+-- While an animal hides, its den's doorway turns solid dark with big glowing eyes in the
+-- middle (Cam, 18 Dec). The doorway's size comes from shared/DenDoors (generated from the
+-- Blender dens).
 local function makeEyes(pen: Pen, den: Den): Model
 	local eyes = Instance.new("Model")
 	eyes.Name = "DenEyes"
-	local side = Vector2.new(-den.Look.Y, den.Look.X)
-	local base = den.Centre + den.Look * (den.Half - 0.6)
+	local door = den.Door or DEFAULT_DOOR
+	local look3 = Vector3.new(den.Look.X, 0, den.Look.Y)
+	local mouth = den.Centre + den.Look * (den.Half - door.Front - 0.12)
+	local centreY = if door.Round then pen.Ground + (door.Y or door.H / 2) else pen.Ground + door.H * 0.5
+	local at = Vector3.new(mouth.X, centreY, mouth.Y)
+	local function bare(part: Part)
+		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+		part.Parent = eyes
+	end
+	local dark = Instance.new("Part")
+	dark.Name = "Dark"
+	dark.Material = Enum.Material.SmoothPlastic
+	dark.Color = Color3.fromRGB(12, 9, 8)
+	if door.Round then
+		local r = door.R or door.W / 2
+		dark.Shape = Enum.PartType.Cylinder
+		dark.Size = Vector3.new(0.1, r * 2, r * 2)
+		dark.CFrame = CFrame.lookAt(at, at + look3) * CFrame.Angles(0, math.rad(90), 0)
+	else
+		dark.Size = Vector3.new(door.W, door.H, 0.1)
+		dark.CFrame = CFrame.lookAt(at, at + look3)
+	end
+	bare(dark)
+	-- Two big eyes, side by side in the middle of the dark.
+	local size = math.clamp(door.W * 0.3, 0.4, 0.75)
+	local side = Vector3.new(-den.Look.Y, 0, den.Look.X)
 	for _, s in { -1, 1 } do
-		local p = base + side * (0.3 * s)
+		local p = at + side * (size * 0.62 * s) + look3 * 0.06
 		local eye = Instance.new("Part")
 		eye.Name = "Eye"
 		eye.Shape = Enum.PartType.Ball
-		eye.Size = Vector3.new(0.3, 0.3, 0.3)
+		eye.Size = Vector3.new(size, size, size)
 		eye.Material = Enum.Material.Neon
 		eye.Color = Color3.fromRGB(255, 246, 214)
-		eye.Anchored, eye.CanCollide, eye.CanQuery, eye.CanTouch, eye.CastShadow = true, false, false, false, false
-		eye.CFrame = CFrame.lookAt(Vector3.new(p.X, pen.Ground + 0.95, p.Y), Vector3.new(p.X + den.Look.X, pen.Ground + 0.95, p.Y + den.Look.Y))
-		eye.Parent = eyes
+		eye.CFrame = CFrame.lookAt(p, p + look3)
+		bare(eye)
 		local pupil = Instance.new("Part")
 		pupil.Name = "Pupil"
 		pupil.Shape = Enum.PartType.Ball
-		pupil.Size = Vector3.new(0.15, 0.15, 0.15)
+		pupil.Size = Vector3.one * (size * 0.5)
 		pupil.Material = Enum.Material.SmoothPlastic
 		pupil.Color = Color3.fromRGB(40, 28, 24)
-		pupil.Anchored, pupil.CanCollide, pupil.CanQuery, pupil.CanTouch, pupil.CastShadow = true, false, false, false, false
-		pupil.CFrame = eye.CFrame * CFrame.new(0, 0, -0.1)
-		pupil.Parent = eyes
+		pupil.CFrame = eye.CFrame * CFrame.new(0, -size * 0.05, -size * 0.3)
+		bare(pupil)
 	end
 	eyes.Parent = pen.Folder
 	return eyes
@@ -274,7 +301,7 @@ local function setBlink(eyes: Model?, closed: boolean)
 		return
 	end
 	for _, part in eyes:GetChildren() do
-		if part:IsA("BasePart") then
+		if part:IsA("BasePart") and part.Name ~= "Dark" then
 			part.Transparency = if closed then 1 else 0
 		end
 	end

@@ -9,6 +9,7 @@ import pens20 as Z
 H = hexc
 N = 16
 DARK = H('#2a1e1a')
+DOORS = {}  # id(vox) -> its doorway (the last one carved), for blender/build_den_doors.py
 
 
 def pick(cols, n):
@@ -18,6 +19,7 @@ def pick(cols, n):
 def door(v, w=6, h=8, depth=6, dark=DARK, x0=None, frame=None):
     """Arched doorway on the front, carved `depth` voxels in, with a dark back so it reads as a hole."""
     x0 = (N - w) // 2 if x0 is None else x0
+    DOORS[id(v)] = dict(x0=x0, w=w, h=h, depth=depth)
     for x in range(x0, x0 + w):
         top = h - (1 if x in (x0, x0 + w - 1) else 0)
         for z in range(0, top):
@@ -126,6 +128,8 @@ def log_den(bark, bark_d, end, ring, moss, seed=0):
                     v.d[(x, y, z)] = c
                 if d2 < (r - 2.2) ** 2:
                     v.d[(x, 13, z)] = DARK
+    # a round opening: centre 8, 7.2 up, radius r - 2.2
+    DOORS[id(v)] = dict(x0=8 - (r - 2.2), w=2 * (r - 2.2), h=7.2 + (r - 2.2), depth=12, round=True, cz=7.2, r=r - 2.2, front=1)
     return v
 
 

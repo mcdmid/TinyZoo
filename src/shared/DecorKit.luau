@@ -6,12 +6,13 @@
 -- climb blocks, props and little decor. An enclosure is a 5x5 grid of cells (5 studs each),
 -- in the plot's own frame (visitors' path on the +X side). A placed piece is saved as
 -- { P = piece name, X = cell column 0-4, Z = cell row 0-4, L = level in blocks, T = quarter turns }.
--- Rules: stay inside the 5x5, only stack on full climb blocks, and nothing may poke above
--- Config.Decor.MaxHeight blocks.
+-- Rules: stay inside the 5x5, only stack on climb blocks (full or half), and nothing may poke
+-- above Config.Decor.MaxHeight blocks. Heights and levels count in half blocks (Cam, 18 Dec:
+-- blocks and half blocks stack on each other), so L can be 0, 0.5, 1, 1.5...
 --
 -- Pool blocks (Kind "Pool", e.g. "Pond_Pool") are floor pieces: they replace the floor tile of
 -- their cell with a sunken pool (mud bottom, water on top). They go on an empty cell, and only
--- little decor (lily pads, flowers) can go on top of them. Their meshes are in
+-- little decor (lily pads, flowers) and reeds can go on top of them. Their meshes are in
 -- Assets > Enclosures (see EnclosureSet.Pool); the game adds mud walls where no pool is next door.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -32,9 +33,9 @@ export type Info = {
 	Price: number,
 	W: number, -- footprint in cells along X (before turning)
 	D: number, -- footprint in cells along Z
-	H: number, -- height in blocks, rounded up
+	H: number, -- height in blocks, rounded up to a half block
 	CellHeight: number, -- studs, height of the piece's Cell box
-	Stackable: boolean, -- other pieces can sit on top (full climb blocks)
+	Stackable: boolean, -- other pieces can sit on top (full and half climb blocks)
 	Floor: boolean, -- a pool block that replaces the floor tile
 	Free: boolean, -- little decor and props move freely (X, Z need not be whole cells); blocks snap
 }
@@ -128,9 +129,10 @@ local function scan()
 			Price = price,
 			W = math.max(1, math.round(cell.Size.X / CELL)),
 			D = math.max(1, math.round(cell.Size.Z / CELL)),
-			H = math.max(1, math.ceil((height - 0.5) / CELL)),
+			-- Half-block steps: a half block (2.5 studs) is 0.5, a low trough or flower patch too.
+			H = math.max(0.5, math.ceil((height - 0.3) / (CELL / 2)) / 2),
 			CellHeight = cell.Size.Y,
-			Stackable = kind == "Climb" and height >= CELL - 0.2,
+			Stackable = kind == "Climb" and height >= CELL / 2 - 0.3,
 			Floor = false,
 			-- Cam: block pieces (climb blocks, dens, pools) snap to the grid; decorative
 			-- pieces move freely.
@@ -150,6 +152,21 @@ local function scan()
 			return a.Name < b.Name
 		end)
 	end
+end
+
+-- "½", "1", "1½"... for a height in blocks.
+function DecorKit.HeightText(h: number): string
+	local whole = math.floor(h)
+	local half = h - whole >= 0.25
+	if whole == 0 then
+		return if half then "½" else "0"
+	end
+	return tostring(whole) .. (if half then "½" else "")
+end
+
+-- Pieces that may stand in a pool block: little decor, and reeds (Cam, 18 Dec).
+function DecorKit.WaterOk(info: Info): boolean
+	return info.Kind == "Decor" or info.Short == "Reeds"
 end
 
 function DecorKit.Info(name: string): Info?
@@ -309,8 +326,8 @@ function DecorKit.Check(items: { Item }, info: Info, x: number, z: number, turn:
 	if info.Free then
 		-- Free pieces sit on whatever is under their middle: the floor, a pool or a climb block.
 		local k = DecorKit.CentreCell(info, x, z, turn)
-		if pool[k] and info.Kind ~= "Decor" then
-			return false, "Only little decor can go in the water."
+		if pool[k] and not DecorKit.WaterOk(info) then
+			return false, "Only little decor and reeds can go in the water."
 		end
 		if blocked[k] then
 			return false, "Something's already there."
@@ -339,8 +356,8 @@ function DecorKit.Check(items: { Item }, info: Info, x: number, z: number, turn:
 	for cx = x, x + w - 1 do
 		for cz = z, z + d - 1 do
 			local k = cx * GRID + cz
-			if pool[k] and info.Kind ~= "Decor" then
-				return false, "Only little decor can go in the water."
+			if pool[k] and not DecorKit.WaterOk(info) then
+				return false, "Only little decor and reeds can go in the water."
 			end
 			if blocked[k] then
 				return false, "Something's already there."

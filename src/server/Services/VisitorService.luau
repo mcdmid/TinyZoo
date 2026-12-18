@@ -33,6 +33,7 @@ local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local Amenities = require(Shared:WaitForChild("Amenities"))
 local VisitorLines = require(Shared:WaitForChild("VisitorLines"))
 local PathGrid = require(Shared:WaitForChild("PathGrid"))
+local Benches = require(Services:WaitForChild("Benches"))
 local ZooLand = require(Shared:WaitForChild("ZooLand"))
 local MapLayout = require(Shared:WaitForChild("MapLayout"))
 
@@ -330,6 +331,48 @@ local function visitStall(v: Visitor, grid: PathGrid.Grid, data: PlayerData.Data
 	return true
 end
 
+-- A rest on a bench nearby (Cam, 18 Dec): walk over, sit a while, then back to the path.
+local function sitAWhile(v: Visitor, grid: PathGrid.Grid)
+	local cfg = Config.Visitors
+	local spot = Benches.Take(v.Pos, cfg.SitRadius, rng)
+	if not spot then
+		return
+	end
+	local here = PathGrid.Nearest(grid, v.Pos)
+	local near = PathGrid.Nearest(grid, spot.Stand)
+	if not (here and near) then
+		Benches.Release(spot)
+		return
+	end
+	local route = PathGrid.RouteTo(grid, PathGrid.Reach(grid, here), near)
+	if not route then
+		Benches.Release(spot)
+		return
+	end
+	walkRoute(v, grid, route)
+	local ground = Vector3.new(spot.Stand.X, v.Pos.Y, spot.Stand.Z)
+	walkTo(v, ground)
+	if Benches.Ok(spot) then
+		-- Hop up and sit, facing out.
+		v.Heading = spot.Face
+		v.Watching = true
+		local h = v.Part.Size.Y / 2
+		local yaw = math.atan2(spot.Face.X, spot.Face.Z) + Config.ModelFacingYaw
+		v.Part.CFrame = CFrame.new(spot.Pos + Vector3.new(0, h - 0.25, 0)) * CFrame.Angles(0, yaw, 0)
+		if rng:NextNumber() < 0.3 then
+			say(v.Part, "😌")
+		end
+		local untilT = os.clock() + rng:NextNumber(cfg.SitMin, cfg.SitMax)
+		while os.clock() < untilT and Benches.Ok(spot) do
+			task.wait(0.5)
+		end
+		v.Watching = false
+		setCFrame(v, 0)
+	end
+	Benches.Release(spot)
+	walkTo(v, near)
+end
+
 local function runVisitor(v: Visitor, areas: { [string]: boolean })
 	-- In: car park to the ticket window, pay the entrance fee (more for a zoo with more
 	-- animals), then through the turnstile.
@@ -432,6 +475,9 @@ local function runVisitor(v: Visitor, areas: { [string]: boolean })
 				v.Watching = false
 				v.Spot = nil
 			end
+		end
+		if rng:NextNumber() < Config.Visitors.SitChance then
+			sitAWhile(v, grid)
 		end
 		-- Fancy a snack or a drink? Only from a stall close by, mid-visit.
 		for _, treat in TREATS do

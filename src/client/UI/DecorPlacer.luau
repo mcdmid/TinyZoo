@@ -103,6 +103,26 @@ local function makeGhost(info: DecorKit.Info): Model?
 			end
 		end
 	end
+	-- A pool sinks below the floor, so outline the square of floor it will replace (Cam, 18 Dec).
+	if info.Floor then
+		local function bar(size: Vector3, offset: Vector3, transparency: number)
+			local p = Instance.new("Part")
+			p.Name = "Outline"
+			p.Size = size
+			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+			p.Material = Enum.Material.SmoothPlastic
+			p.Color = Color3.new(1, 1, 1)
+			p.Transparency = transparency
+			p.CFrame = cell.CFrame * CFrame.new(offset)
+			p.Parent = ghost
+		end
+		local edge = 5 - 0.1
+		bar(Vector3.new(edge, 0.1, edge), Vector3.new(0, 0.15, 0), 0.7)
+		for _, side in { -1, 1 } do
+			bar(Vector3.new(edge, 0.3, 0.3), Vector3.new(0, 0.25, side * (edge / 2 - 0.15)), 0.1)
+			bar(Vector3.new(0.3, 0.3, edge), Vector3.new(side * (edge / 2 - 0.15), 0.25, 0), 0.1)
+		end
+	end
 	ghost.Name = "DecorGhost"
 	ghost.Parent = Workspace.CurrentCamera
 	return ghost

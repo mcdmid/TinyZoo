@@ -96,6 +96,13 @@ Config.Rating = {
 }
 
 Config.Visitors = {
+	-- Resting on benches (Cam, 18 Dec): after watching an enclosure, this share of visitors
+	-- sits on a free seat within SitRadius studs for SitMin-SitMax seconds.
+	SitChance = 0.2,
+	SitRadius = 16,
+	SitMin = 6,
+	SitMax = 14,
+	SitStandOff = 2, -- studs in front of the seat where they step up from
 	-- Most visitors walking round at once: Base + PerArea for each bought land area, up to Max
 	-- (Cam, 16 Dec: about 15 until you expand; fewer visitors who each pay more).
 	Cap = { Base = 15, PerEnclosure = 0, PerArea = 6, Max = 60 },
@@ -182,6 +189,19 @@ Config.Land = {
 
 -- Zoo decor placed freely on the grass (build mode > Decor). Models are WorldKit pieces.
 -- Radius is how much room each needs (studs), so they don't sit inside each other.
+-- Benches you can sit on (Cam, 18 Dec): decor id -> its seats, in studs from the middle of the
+-- piece (X along it, Z across it), Y = seat height above the ground, FX/FZ = the way a sitter
+-- faces. The plain "Bench" works its seats out from its size (server Benches).
+Config.Benches = {
+	Dec_LogBench = { { X = -2.2, Z = 0, Y = 3.5, FX = 0, FZ = -1 }, { X = 2.2, Z = 0, Y = 3.5, FX = 0, FZ = -1 } },
+	Dec_HayBales = { { X = -3.3, Z = 0, Y = 3.1, FX = 0, FZ = -1 }, { X = 3.3, Z = 0, Y = 3.1, FX = 0, FZ = -1 } },
+	Dec_PicnicTable = {
+		{ X = -1.6, Z = -3.44, Y = 2.5, FX = 0, FZ = 1 }, { X = 1.6, Z = -3.44, Y = 2.5, FX = 0, FZ = 1 },
+		{ X = -1.6, Z = 3.44, Y = 2.5, FX = 0, FZ = -1 }, { X = 1.6, Z = 3.44, Y = 2.5, FX = 0, FZ = -1 },
+	},
+	Dec_CupcakeSeat = { { X = 0, Z = 0, Y = 5.7, FX = 0, FZ = -1 } },
+} :: { [string]: { { X: number, Z: number, Y: number, FX: number, FZ: number } } }
+
 Config.ZooDecor = {
 	MaxPlaced = 200,
 	RefundShare = 1,

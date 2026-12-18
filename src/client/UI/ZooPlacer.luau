@@ -44,6 +44,7 @@ export type Tool = {
 	-- Moving something already placed (free): which one. Amenities by their old corner,
 	-- decor by index, enclosures by plot number.
 	Move: { X: number?, Z: number?, Index: number?, Plot: number? }?,
+	Erase: boolean?, -- path tool: start in dig-up mode (Build > Paths > Dig up)
 }
 
 local GOOD = Color3.fromRGB(120, 230, 120)
@@ -223,9 +224,10 @@ local function makeGhost(tool: Tool): Instance?
 	elseif tool.Kind == "Path" then
 		local model = Instance.new("Model")
 		ghostPart(model, Vector3.new(CELL - 0.2, 0.4, CELL - 0.2), CFrame.new(0, 0.2, 0), PATH_COLOR, 0.25)
-		-- Three stripes show which way the bricks will run.
+		-- Three stripes show which way the bricks will run (they ran across the tiles' bricks
+		-- until Cam spotted it, 18 Dec).
 		for i = -1, 1 do
-			ghostPart(model, Vector3.new(0.35, 0.5, CELL - 1.2), CFrame.new(i * 1.4, 0.25, 0), Color3.new(1, 1, 1), 0.2)
+			ghostPart(model, Vector3.new(CELL - 1.2, 0.5, 0.35), CFrame.new(0, 0.25, i * 1.4), Color3.new(1, 1, 1), 0.2)
 		end
 		model.WorldPivot = CFrame.new()
 		return model
@@ -272,14 +274,14 @@ local function setTitle(s: State)
 	end
 	if tool.Kind == "Path" then
 		if s.Erase then
-			s.Title.Text = "Take up paths"
-			s.Hint.Text = if touch then "Tap a path tile to take it up (coins back)" else "Click or drag over path tiles to take them up"
+			s.Title.Text = "🪏 Dig up paths"
+			s.Hint.Text = if touch then "Tap a path tile to dig it back to grass (coins back)" else "Click or drag over path tiles to dig them back to grass (coins back)"
 			s.ModeButton.Text = "✚"
 			caption(s.ModeButton, "Lay paths", "X")
 		else
 			local style = ZooLand.PathStyleById[tool.Id or Config.Land.DefaultPathStyle]
 			s.Title.Text = ("%s %s  ·  %s"):format(style.Icon, style.Name, if style.Price > 0 then Economy.Format(style.Price) .. " coins a tile" else "free")
-			local dir = if s.Turn % 2 == 0 then "↕" else "↔"
+			local dir = if s.Turn % 2 == 0 then "↔" else "↕"
 			s.Hint.Text = if touch then ("Tap the grass to lay a tile. Turn ↻ to point the bricks %s"):format(dir)
 				else ("Click, or hold and drag, to lay paths. R turns them (bricks run %s)"):format(dir)
 			caption(s.ModeButton, "Take up", "X")
@@ -309,7 +311,7 @@ local function setTool(s: State, tool: Tool?)
 	end
 	s.Tool = tool
 	s.Spot = nil
-	s.Erase = false
+	s.Erase = tool ~= nil and tool.Erase == true
 	if tool then
 		s.Ghost = makeGhost(tool)
 		if not tool.Move and (tool.Kind == "Decor" or tool.Kind == "Enclosure" or tool.Kind == "Path") then
@@ -732,7 +734,7 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 	local s: State = {
 		Tool = nil,
 		LastTool = nil,
-		Erase = false,
+		Erase = tool ~= nil and tool.Erase == true,
 		Turn = 0,
 		Ghost = nil,
 		Highlight = highlight,

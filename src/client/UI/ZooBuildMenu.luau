@@ -141,6 +141,10 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 						ZooPlacer.Start({ Kind = "Path", Id = style.Id }, reopen)
 					end)
 				end
+				-- Dig paths back up to grass (Cam, 18 Dec), coins back.
+				card(#ZooLand.PathStyles + 1, "🪏", "Dig up", "Turn path tiles back into grass. Coins back", "Coins back", true, function()
+					ZooPlacer.Start({ Kind = "Path", Id = Config.Land.DefaultPathStyle, Erase = true }, reopen)
+				end)
 			end
 		elseif current == "Enclosures" then
 			sub.Text = "Place enclosures anywhere on your land, then lay a path up to one side."

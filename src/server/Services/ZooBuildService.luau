@@ -23,6 +23,7 @@ local PlotService = require(script.Parent:WaitForChild("PlotService"))
 local LandService = require(script.Parent:WaitForChild("LandService"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
+local Benches = require(script.Parent:WaitForChild("Benches"))
 
 local ZooBuildService = {}
 
@@ -54,6 +55,9 @@ local function decorModel(item: ZooLand.DecorItem, index: number): Model?
 			part.CanCollide = item.P ~= "Lamp" and not string.find(item.P, "Tree") and info.Solid ~= false and name == item.P
 			part.CFrame = CFrame.new(item.X, GROUND + part.Size.Y / 2, item.Z) * turn
 			part.Parent = model
+			if name == item.P then
+				Benches.Add(model, item.P, part)
+			end
 		end
 	end
 	if not model:FindFirstChildWhichIsA("BasePart") then
@@ -82,7 +86,7 @@ local function renderDecor(popIndex: number?)
 			if i == popIndex then
 				local at = Workspace:GetServerTimeNow()
 				for _, part in model:GetDescendants() do
-					if part:IsA("BasePart") then
+					if part:IsA("BasePart") and not part:IsA("Seat") then
 						part:SetAttribute("PopAt", at)
 					end
 				end

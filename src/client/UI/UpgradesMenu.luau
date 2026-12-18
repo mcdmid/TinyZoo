@@ -145,7 +145,7 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 		end
 		local name = Theme.Label(card, info.Short, UDim2.new(1, -16, 0, 24), UDim2.fromOffset(8, 106))
 		Theme.MaxText(name, 22)
-		local kind = Theme.Body(card, if info.Floor then "Water floor · sunk in" else ("%s · %d tall"):format(KIND_LABEL[info.Kind] or info.Kind, info.H), 13, UDim2.new(1, -12, 0, 16), UDim2.fromOffset(6, 130))
+		local kind = Theme.Body(card, if info.Floor then "Water floor · sunk in" else ("%s · %s tall"):format(KIND_LABEL[info.Kind] or info.Kind, DecorKit.HeightText(info.H)), 13, UDim2.new(1, -12, 0, 16), UDim2.fromOffset(6, 130))
 		kind.TextWrapped = false
 		kind.TextTruncate = Enum.TextTruncate.AtEnd
 		local price = Theme.Chip(card, if info.Price == 0 then "Free" else ("%d coins"):format(info.Price), if info.Price == 0 then Theme.Leaf else Theme.Coin, 15)
