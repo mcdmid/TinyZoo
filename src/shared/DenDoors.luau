@@ -15,7 +15,7 @@ return {
 	Savanna = { W = 1.25, H = 1.875, Depth = 1.25, Side = 0.0, Front = 0.0 },
 	Jungle = { W = 1.25, H = 1.875, Depth = 1.25, Side = 0.0, Front = 0.0 },
 	Desert = { W = 1.875, H = 1.875, Depth = 1.875, Side = 0.0, Front = 0.0 },
-	BambooForest = { W = 1.875, H = 2.188, Depth = 0.625, Side = 0.0, Front = 0.0 },
+	BambooForest = { W = 1.875, H = 2.5, Depth = 0.938, Side = 0.0, Front = 0.0 },
 	Outback = { W = 1.875, H = 2.188, Depth = 1.875, Side = 0.0, Front = 0.0 },
 	Arctic = { W = 1.25, H = 1.562, Depth = 2.5, Side = 0.0, Front = 0.0 },
 	Seashore = { W = 2.188, H = 1.875, Depth = 1.875, Side = -0.156, Front = 0.0 },

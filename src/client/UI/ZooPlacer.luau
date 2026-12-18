@@ -188,7 +188,8 @@ end
 local function decorGhost(info: ZooLand.DecorInfo): Model?
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local model = Instance.new("Model")
-	local names = { info.Id }
+	local main = if info.Mesh and assets and assets:FindFirstChild(info.Mesh, true) then info.Mesh else info.Id
+	local names = { main }
 	for _, extra in info.Extra or {} do
 		table.insert(names, extra)
 	end

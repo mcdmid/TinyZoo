@@ -275,25 +275,115 @@ def info_board():
 
 
 def photo_board():
+    """Panda photo spot (Cam, 18 Dec: cuter panda, in the game's look): a chunky round panda
+    sitting on a wooden stage, hugging a bamboo stalk, beside a heart-topped photo frame that
+    visitors pose in."""
     v = Vox()
-    for x in (6, 26):
-        box(v, x, 18, 0, x + 2, 20, 18, C['wood_d'])
-    for x in range(0, 34):
-        for z in range(10, 42):
-            d = math.hypot(x - 16.5, (z - 26) * 1.05)
-            if d <= 16:
-                hole = math.hypot(x - 16.5, z - 26) <= 5.5
-                if hole:
-                    continue
-                col = X['panda']
-                if math.hypot(x - 9.5, z - 29) <= 4.2 or math.hypot(x - 23.5, z - 29) <= 4.2:
-                    col = X['panda_d']
-                v.d[(x, 16, z)] = col
-                v.d[(x, 17, z)] = col
-    for ex in (4.5, 28.5):
-        ball(v, ex, 16.5, 40, 4.5, X['panda_d'])
-    for x in range(12, 22):
-        v.d[(x, 15, 13)] = X['berry']
+    W, Bk = X['panda'], X['panda_d']
+    # wooden stage
+    for x in range(0, 38):
+        for y in range(2, 18):
+            v.d[(x, y, 0)] = C['wood_d']
+            v.d[(x, y, 1)] = C['wood'] if (x // 5) % 2 else C['wood_l']
+    z0 = 2
+    px, py = 26, 10
+    # body: a soft round barrel, black shoulder band and arms
+    ball(v, px, py, z0 + 7, 7.2, lambda x, y, z: Bk if z0 + 9 <= z <= z0 + 11 and abs(x + 0.5 - px) > 2 else W, sz=0.95)
+    # legs sticking forward, black with pink paw pads
+    for lx in (px - 4, px + 4):
+        ball(v, lx, py - 5, z0 + 2.5, 3.0, Bk)
+        for dx in (-1, 0):
+            v.d[(lx + dx, py - 8, z0 + 2)] = X['berry']
+    # head: big and round, a bit wider than tall
+    hz = z0 + 18
+    ball(v, px, py, hz, 7.6, W, sz=0.9)
+    for ex in (px - 6, px + 6):
+        ball(v, ex, py + 1, hz + 6, 2.6, Bk)
+    # face on the front: paint the front-most voxels of the head
+    front = {}
+    for (x, y, z) in v.d:
+        if hz - 7 <= z <= hz + 7 and abs(x + 0.5 - px) <= 7:
+            if (x, z) not in front or y < front[(x, z)]:
+                front[(x, z)] = y
+
+    def paint(x, z, c):
+        if (x, z) in front:
+            v.d[(x, front[(x, z)], z)] = c
+    for side in (-1, 1):
+        cx, cz = px + side * 3.4, hz + 0.5
+        for x in range(px - 7, px + 8):
+            for z in range(hz - 3, hz + 4):
+                if ((x + 0.5 - cx) / 2.1) ** 2 + ((z + 0.5 - cz) / 2.7) ** 2 <= 1:
+                    paint(x, z, Bk)  # round eye patches
+    for x in (22, 29):
+        paint(x, hz + 2, C['white'])  # eye shine
+    for x in (20, 21, 30, 31):
+        paint(x, hz - 3, X['berry'])  # blush
+    for x in (25, 26):
+        paint(x, hz - 2, Bk)  # nose
+    paint(24, hz - 4, Bk)  # little smile
+    paint(27, hz - 4, Bk)
+    paint(25, hz - 5, Bk)
+    paint(26, hz - 5, Bk)
+    # bamboo stalk in its arms, with leaves
+    for z in range(z0, z0 + 30):
+        for dx in (0, 1):
+            v.d[(px + 7 + dx, py - 4, z)] = C['leaf_d'] if z % 7 == 6 else X['bamboo']
+    for k in range(1, 5):
+        v.d[(px + 8 + k, py - 4, z0 + 24 + k // 2)] = X['bamboo_d']
+        v.d[(px + 7 - k, py - 4, z0 + 29 + k // 2)] = C['leaf']
+    ball(v, px + 6, py - 5, z0 + 10, 2.4, Bk)  # paw round the stalk
+    ball(v, px - 6, py - 3, z0 + 9, 2.4, Bk)
+    # photo frame on the left: two posts, a thick rounded frame, a pink heart on top
+    fx0, fx1, fz0, fz1 = 1, 15, z0 + 8, z0 + 26
+    for x in (fx0 + 2, fx1 - 3):
+        box(v, x, 9, z0, x + 2, 11, fz0, C['wood_d'])
+    for x in range(fx0, fx1):
+        for z in range(fz0, fz1):
+            edge = x < fx0 + 2 or x >= fx1 - 2 or z < fz0 + 2 or z >= fz1 - 2
+            corner = (x in (fx0, fx1 - 1)) and (z in (fz0, fz1 - 1))
+            if edge and not corner:
+                for y in (9, 10):
+                    v.d[(x, y, z)] = C['coral'] if (x + z) % 6 else C['coral_d']
+    heart = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...']
+    for row, line in enumerate(heart):
+        for col, ch in enumerate(line):
+            if ch == 'X':
+                z = fz1 + len(heart) - 1 - row
+                for y in (9, 10):
+                    v.d[(fx0 + 4 + col, y, z)] = C['rose'] if (row, col) not in ((1, 1), (1, 2)) else C['pink']
+    # little flowers along the front of the stage
+    for i, x in enumerate(range(2, 37, 5)):
+        v.d[(x, 2, 2)] = C['leaf']
+        v.d[(x, 2, 3)] = [C['flower_p'], C['flower_y'], C['flower_w'], C['flower_b']][i % 4]
+    return v
+
+
+def flower_bed_half():
+    """Zoo Flower bed, half a block tall (Cam, 18 Dec): a low brick planter brimming with flowers."""
+    v = Vox()
+    brick, brick_l = H('#e9855a'), H('#f6a57a')
+    for x in range(16):
+        for y in range(16):
+            rim = x in (0, 15) or y in (0, 15)
+            for z in range(0, 6):
+                if rim:
+                    v.d[(x, y, z)] = brick_l if z == 5 else (H('#d8744a') if (x + y + z // 2) % 4 == 0 else brick)
+                elif z < 5:
+                    v.d[(x, y, z)] = C['choc'] if (x + y) % 3 else H('#7a4b36')
+    # leafy mound
+    for x in range(1, 15):
+        for y in range(1, 15):
+            h = 5 + (1 if math.hypot(x - 7.5, y - 7.5) < 5 else 0) + (1 if (x * 3 + y * 5) % 7 == 0 else 0)
+            for z in range(5, h + 1):
+                v.d[(x, y, z)] = [C['leaf'], C['leaf_d'], C['leaf_l']][(x + y + z) % 3]
+    cols = [C['flower_p'], C['flower_y'], C['flower_w'], C['flower_b'], C['rose']]
+    for i, (x, y) in enumerate(((3, 3), (8, 4), (12, 3), (5, 8), (10, 8), (3, 12), (8, 12), (12, 12), (12, 7))):
+        c = cols[i % len(cols)]
+        top = max(z for (xx, yy, z) in v.d if xx == x and yy == y) + 1
+        v.d[(x, y, top)] = C['leaf_d']
+        for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+            v.d[(x + dx, y + dy, top + 1)] = C['sun'] if (dx, dy) == (0, 0) else c
     return v
 
 

@@ -76,7 +76,7 @@ return {
 	},
 	{ Key = "BambooForest", Zone = "09_BambooForest", ZoneName = "Bamboo Forest", Name = "Bamboo Grove",
 		Floor = { Name = "BambooForest_EnclosureFloor", Offset = Vector3.new(0, -0.625, 0) },
-		Fence = { Name = "BambooForest_EnclosureFence", Offset = Vector3.new(0, 1.875, 0) },
+		Fence = { Name = "BambooForest_EnclosureFence", Offset = Vector3.new(0, 2.5, 0) },
 	},
 	{ Key = "Outback", Zone = "10_Outback", ZoneName = "Outback", Name = "Outback Scrub",
 		Floor = { Name = "Outback_EnclosureFloor", Offset = Vector3.new(0, -0.625, 0) },

@@ -64,10 +64,13 @@ def main():
         if name in PACKS:
             for title, fn in items:
                 ps.append((RX.Piece(piece_id(title), fn(), collide='none' if title in OPEN else 'box'), title, 0, name, PACKS[name]))
-    ids = [p.name for p, *_ in ps]
+    # Meshes that stand in for older pieces (not new Build menu entries): the zoo Flower bed
+    # (Config.ZooDecor "Planter", Mesh = "Dec_FlowerBed"), half a block tall since 18 Dec.
+    extra = [RX.Piece('Dec_FlowerBed', D.flower_bed_half(), collide='box')]
+    ids = [p.name for p, *_ in ps] + [p.name for p in extra]
     assert len(ids) == len(set(ids)), 'duplicate decor ids'
     palette = RX.Palette()
-    for p, *_ in ps:
+    for p in [q for q, *_ in ps] + extra:
         for c in p.d.values():
             palette.get(c)
     pal_path = os.path.join(OUT, 'Decor_palette.png')
@@ -79,9 +82,13 @@ def main():
         objects.append(ob)
         print('%-22s %5d tris  size %s' % (p.name, tris, tuple(round(x, 2) for x in p.size_studs())))
         assert tris <= 20000
+    for p in extra:
+        ob, tris = RX.build_object(p, palette, mat, location=(len(objects) * 6.0, 0, 0))
+        objects.append(ob)
+        print('%-22s %5d tris  size %s' % (p.name, tris, tuple(round(x, 2) for x in p.size_studs())))
     RX.export_fbx(objects, os.path.join(OUT, 'Decor_All.fbx'))
     setup = os.path.join(OUT, 'Decor_setup.lua')
-    RX.write_setup_lua('Decor', [p for p, *_ in ps], setup)
+    RX.write_setup_lua('Decor', [p for p, *_ in ps] + extra, setup)
     body = open(setup).read().rstrip('\n').split('\n')
     with open(os.path.join(ROOT, 'src', 'server', 'StudioTools', 'DecorSetup.luau'), 'w') as f:
         f.write('--!nocheck\n-- Studio helper (not part of the game): the Decor set-up script as a module, so it can be\n'

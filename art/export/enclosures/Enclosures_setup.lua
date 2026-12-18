@@ -48,7 +48,7 @@ local SPECS = {
 	["Desert_EnclosureFloor"] = { Size = Vector3.new(25, 1.25, 25), Collide = true, Precise = false, Transparency = 0.0 },
 	["Desert_EnclosureFence"] = { Size = Vector3.new(24.375, 2.5, 24.375), Collide = true, Precise = true, Transparency = 0.0 },
 	["BambooForest_EnclosureFloor"] = { Size = Vector3.new(25, 1.25, 25), Collide = true, Precise = false, Transparency = 0.0 },
-	["BambooForest_EnclosureFence"] = { Size = Vector3.new(24.375, 3.75, 24.375), Collide = true, Precise = true, Transparency = 0.0 },
+	["BambooForest_EnclosureFence"] = { Size = Vector3.new(24.375, 5, 24.375), Collide = true, Precise = true, Transparency = 0.0 },
 	["Outback_EnclosureFloor"] = { Size = Vector3.new(25, 1.25, 25), Collide = true, Precise = false, Transparency = 0.0 },
 	["Outback_EnclosureFence"] = { Size = Vector3.new(24.375, 2.5, 24.375), Collide = true, Precise = true, Transparency = 0.0 },
 	["Arctic_EnclosureFloor"] = { Size = Vector3.new(25, 1.25, 25), Collide = true, Precise = false, Transparency = 0.0 },

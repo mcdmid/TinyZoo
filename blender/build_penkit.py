@@ -541,6 +541,170 @@ def lantern_v2(w, x0, y0):
             w.d[(x, y, TOP + 19)] = iron
 
 
+# Bamboo Forest theme (Cam, 18 Dec: "this looks cheap. Make a better themed enclosure"):
+# a lashed bamboo fence in aged gold-green, leafy bamboo clumps, a mossy rock and a stone lantern.
+BAMBOO = [H('#c9c46a'), H('#b8b35a'), H('#d6d07a')]
+BAMBOO_NODE = H('#8f8a40')
+BAMBOO_GREEN = [H('#8fcf6a'), H('#7ab85a'), H('#a8dc7a')]
+BAMBOO_LEAF = [H('#5fae4a'), H('#4f9a40'), H('#7cc95f')]
+ROPE = H('#7a4b31')
+
+
+def bamboo_fence(w, x0, y0, every=16, **_):
+    """Thick posts every block, two bamboo rails with rope lashings, and slim poles between."""
+    for x, y, side, t in P.perimeter(x0, y0, Z.S, inset=1, thick=2):
+        tt = t % every
+        if tt < 3 or t >= Z.S - 5:
+            c = BAMBOO[(t // every) % 3]
+            for z in range(TOP, TOP + 15):
+                w.d[(x, y, z)] = BAMBOO_NODE if (z - TOP) in (5, 10) else c
+            w.d[(x, y, TOP + 15)] = H('#e6e0a0')  # cut top
+            continue
+        for r in (4, 10):
+            lash = tt in (3, 15)
+            for z in (TOP + r, TOP + r + 1):
+                w.d[(x, y, z)] = ROPE if lash else BAMBOO_GREEN[0]
+        if tt % 3 == 0 and 4 < tt < 15:
+            h = 12 + (tt // 3) % 2
+            for z in range(TOP, TOP + h):
+                if (x, y, z) not in w.d:
+                    w.d[(x, y, z)] = BAMBOO_NODE if (z - TOP) == 6 else BAMBOO_GREEN[(tt // 3) % 3]
+
+
+def bamboo_stalk(w, x, y, h, lean=0, seed=0):
+    r = random.Random(seed)
+    for i in range(h):
+        px = x + (i * lean) // 12
+        c = BAMBOO_NODE if i % 6 == 5 else BAMBOO_GREEN[(i // 6) % 3]
+        for dx in (0, 1):
+            for dy in (0, 1):
+                w.d[(px + dx, y + dy, TOP + i)] = c
+        if i % 6 == 5 and i > 6:
+            # a leafy spray off each upper joint
+            sx, sy = r.choice(((1, 0), (-1, 0), (0, 1), (0, -1)))
+            for k in range(1, 5):
+                lx, ly, lz = px + (2 if sx > 0 else -1 if sx < 0 else 0) + sx * k, y + (2 if sy > 0 else -1 if sy < 0 else 0) + sy * k, TOP + i + k // 2
+                w.d[(lx, ly, lz)] = BAMBOO_LEAF[k % 3]
+                w.d[(lx + sy, ly + sx, lz)] = BAMBOO_LEAF[(k + 1) % 3]
+    top = x + (h * lean) // 12
+    for k, (dx, dy) in enumerate(((0, 0), (1, 0), (0, 1), (1, 1), (-1, 0), (2, 1))):
+        w.d[(top + dx, y + dy, TOP + h + (1 if k < 4 else 0))] = BAMBOO_LEAF[k % 3]
+
+
+def bamboo_clump(w, x0, y0):
+    for i, (dx, dy, h, lean) in enumerate(((4, 5, 30, -2), (8, 9, 36, 0), (11, 4, 26, 3), (5, 11, 22, -1), (12, 11, 32, 2))):
+        bamboo_stalk(w, x0 + dx, y0 + dy, h, lean, seed=i)
+    for x in range(x0 + 2, x0 + 15):
+        for y in range(y0 + 2, y0 + 15):
+            if math.hypot(x - x0 - 8, y - y0 - 8) < 6.5 and (x * 3 + y) % 4 == 0 and (x, y, TOP) not in w.d:
+                w.d[(x, y, TOP)] = BAMBOO_LEAF[(x + y) % 3]
+
+
+def stone_lantern(w, x0, y0):
+    """A little stone lantern with a warm glowing light box."""
+    cx, cy = x0 + 8, y0 + 8
+    st, sd, glow = H('#c9c3b8'), H('#a9a296'), H('#ffd77a')
+
+    def slab(z, r, col):
+        for x in range(cx - r, cx + r):
+            for y in range(cy - r, cy + r):
+                w.d[(x, y, TOP + z)] = col
+    for z, r in ((0, 5), (1, 4)):
+        slab(z, r, sd)
+    for z in range(2, 9):
+        slab(z, 2, st if z % 3 else sd)
+    slab(9, 4, sd)
+    for z in range(10, 15):
+        for x in range(cx - 3, cx + 3):
+            for y in range(cy - 3, cy + 3):
+                corner = x in (cx - 3, cx + 2) and y in (cy - 3, cy + 2)
+                w.d[(x, y, TOP + z)] = st if corner or z in (10, 14) else glow
+    for z, r in ((15, 6), (16, 5), (17, 3), (18, 1)):
+        slab(z, r, st if z < 17 else sd)
+    for x, y in ((cx - 6, cy - 6), (cx + 5, cy - 6), (cx - 6, cy + 5), (cx + 5, cy + 5)):
+        w.d[(x, y, TOP + 16)] = st
+    w.d[(cx, cy, TOP + 19)] = sd
+    # moss on the base
+    for x, y in ((cx - 5, cy - 2), (cx - 4, cy - 5), (cx + 4, cy + 3), (cx + 2, cy - 5)):
+        w.d[(x, y, TOP + 1)] = H('#86b84e')
+
+
+def mossy_rock(w, x0, y0):
+    """A rounded grey boulder with a mossy cap and a few ferns at its foot."""
+    Z.rock(w, x0 + 8, y0 + 8, 6, C('#b5b0a6', '#9a958c', '#cfcac0'), 3)
+    tops = {}
+    for (x, y, z) in list(w.d):
+        if z >= TOP:
+            tops[(x, y)] = max(tops.get((x, y), 0), z)
+    peak = max(tops.values())
+    for (x, y), z in tops.items():
+        if z >= peak - 1 or (x * 5 + y * 3) % 11 == 0:
+            w.d[(x, y, z)] = H('#86b84e') if (x + y) % 3 else H('#a8d06a')
+
+
+def woodland_oak(w, x0, y0):
+    """Woodland tree (Cam, 18 Dec: make it look different to the Garden tree): a stout old oak
+    with flared roots, a forked trunk, an owl hole, and a wide, lumpy canopy of three clumps in
+    deep greens with a few autumn-orange leaves and acorns."""
+    r = random.Random(77)
+    cx, cy = x0 + 16, y0 + 16
+    bark, bark_d, bark_l = H('#7a4b31'), H('#5e3a26'), H('#946042')
+
+    def barkc(x, y, z):
+        return bark_d if (x * 3 + z) % 5 == 0 else (bark_l if (y + z) % 7 == 0 else bark)
+    # roots: four flares that run out low along the ground
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1)):
+        n = 6 if abs(dx) + abs(dy) == 1 else 4
+        for k in range(n):
+            hz = max(0, 3 - k // 2)
+            for z in range(TOP, TOP + hz + 1):
+                for s in (0, 1):
+                    px = cx + dx * (3 + k) + (s if dy else 0) - 1
+                    py = cy + dy * (3 + k) + (s if dx else 0) - 1
+                    w.d[(px, py, z)] = bark
+    # trunk: 6 wide at the base, 4 wide higher up
+    for z in range(TOP, TOP + 15):
+        rad = 3.4 if z < TOP + 4 else 2.6
+        for x in range(cx - 4, cx + 4):
+            for y in range(cy - 4, cy + 4):
+                if math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= rad:
+                    w.d[(x, y, z)] = barkc(x, y, z)
+    # owl hole on the front (-y) face
+    for x in (cx - 1, cx):
+        for z in (TOP + 8, TOP + 9, TOP + 10):
+            w.d[(x, cy - 3, z)] = H('#2e2018')
+    # two forked branches up into the canopy
+    for sx in (-1, 1):
+        for k in range(8):
+            bx, bz = cx + sx * (1 + k * 0.8), TOP + 14 + k
+            for x in range(int(bx) - 1, int(bx) + 1):
+                for y in (cy - 1, cy):
+                    w.d[(x, y, bz)] = barkc(x, y, bz)
+    # canopy: three overlapping lumpy clumps, wider than tall
+    greens = [H('#3f7f3a'), H('#4f8f3e'), H('#5a9e44'), H('#2f6b33')]
+    autumn = [H('#e0703a'), H('#f2a03a')]
+    clumps = [(cx - 7, cy + 1, TOP + 24, 8.0), (cx + 7, cy - 1, TOP + 25, 8.0), (cx, cy + 2, TOP + 30, 8.5)]
+    leaves = []
+    for (ax, ay, az, rr) in clumps:
+        for x in range(int(ax - rr) - 1, int(ax + rr) + 2):
+            for y in range(int(ay - rr) - 1, int(ay + rr) + 2):
+                for z in range(int(az - rr) - 1, int(az + rr) + 2):
+                    d = math.sqrt(((x + 0.5 - ax) / rr) ** 2 + ((y + 0.5 - ay) / rr) ** 2 + ((z + 0.5 - az) / (rr * 0.8)) ** 2)
+                    n = noise(x, y, z, 3, 41)
+                    if d < 0.82 + 0.3 * n and x0 <= x < x0 + 32 and y0 <= y < y0 + 32:
+                        hi = z > az + rr * 0.35
+                        c = greens[2] if hi and n > 0.45 else (greens[3] if n < 0.3 else greens[1] if n < 0.6 else greens[0])
+                        w.d[(x, y, z)] = c
+                        leaves.append((x, y, z))
+    # a few autumn leaves and acorns on the outside of the canopy
+    outer = [p for p in leaves if (p[0], p[1], p[2] + 1) not in w.d or (p[0], p[1] - 1, p[2]) not in w.d]
+    for p in r.sample(outer, 26):
+        w.d[p] = r.choice(autumn)
+    for p in r.sample([q for q in outer if q[2] < TOP + 26], 6):
+        w.d[(p[0], p[1], p[2] - 1)] = H('#a8744a')
+        w.d[(p[0], p[1], p[2] - 2)] = H('#c98a52')
+
+
 def polish_props():
     """Swap in the second-pass props (same piece names and kinds)."""
     for z in ZONES:
@@ -574,6 +738,14 @@ def polish_props():
                                                  for i, c in enumerate((H('#7ae0ff'), H('#c88aff'), H('#8affc0')))]
         if 'Lantern' in pr:
             pr['Lantern'] = lantern_v2
+        if k == 'Woodland':
+            pr['Tree'] = woodland_oak
+        if k == 'BambooForest':
+            z['fence'] = bamboo_fence
+            z['floor'] = C('#7cb05a', '#5f9a48', '#e6dfca', '#a8d06a')
+            pr['Bamboo'] = bamboo_clump
+            pr['Rock'] = mossy_rock
+            pr['StoneLantern'] = stone_lantern
 
 
 polish_props()

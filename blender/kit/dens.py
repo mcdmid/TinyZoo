@@ -304,6 +304,66 @@ def burrow(cols, seed, cap=None, stripes=None):
     return v
 
 
+def bamboo_pavilion(seed=0):
+    """Bamboo Forest den (Cam, 18 Dec: the old kennel looked cheap): a little bamboo pavilion on a
+    stone step, walls of jointed bamboo poles, a two-tier curved roof with upturned corners, a red
+    lantern by the door and a gold finial on top."""
+    v = Vox()
+    stone, stone_d = H('#c9c3b8'), H('#a9a296')
+    poles = [H('#c9c46a'), H('#b8b35a'), H('#d6d07a')]
+    node = H('#8f8a40')
+    tile, tile_d, eave = H('#3f8a6a'), H('#2f6f55'), H('#c8463e')
+    for x in range(0, 16):
+        for y in range(0, 16):
+            v.d[(x, y, 0)] = stone_d if (x + y) % 5 == 0 else stone
+    for x in range(1, 15):
+        for y in range(1, 15):
+            if x in (1, 14) or y in (1, 14):
+                c = poles[(x + y) % 3]
+                for z in range(1, 11):
+                    v.d[(x, y, z)] = node if z in (4, 8) else c
+    # lower roof: z 11..13, overhanging, corners curl up
+    for i, z in enumerate((11, 12, 13)):
+        lo, hi = i * 2, 15 - i * 2
+        for x in range(lo, hi + 1):
+            for y in range(lo, hi + 1):
+                edge = x in (lo, hi) or y in (lo, hi)
+                if i == 0 and not edge:
+                    continue
+                v.d[(x, y, z)] = eave if (i == 0 and edge) else (tile_d if (x + y + z) % 3 == 0 else tile)
+    for cx in (0, 15):
+        for cy in (0, 15):
+            v.d[(cx, cy, 12)] = eave
+            v.d[(cx, cy, 13)] = H('#ffd84d')
+    # upper roof: a short bamboo neck then a smaller curved tier
+    for x in range(5, 11):
+        for y in range(5, 11):
+            v.d[(x, y, 14)] = poles[(x + y) % 3]
+    for i, z in enumerate((15, 16, 17)):
+        lo, hi = 2 + i * 2, 13 - i * 2
+        for x in range(lo, hi + 1):
+            for y in range(lo, hi + 1):
+                v.d[(x, y, z)] = eave if (i == 0 and (x in (lo, hi) or y in (lo, hi))) else (tile_d if (x + y) % 3 == 0 else tile)
+    for cx in (2, 13):
+        for cy in (2, 13):
+            v.d[(cx, cy, 16)] = H('#ffd84d')
+    v.d[(7, 7, 18)] = H('#ffd84d'); v.d[(8, 8, 18)] = H('#ffd84d'); v.d[(7, 8, 18)] = H('#ffd84d'); v.d[(8, 7, 18)] = H('#ffd84d')
+    v.d[(7, 7, 19)] = H('#ffe98a')
+    door(v, 6, 8, 3, x0=5)
+    # door frame of darker bamboo
+    for z in range(1, 9):
+        v.d[(4, 0, z)] = node
+        v.d[(11, 0, z)] = node
+    for x in range(4, 12):
+        v.d[(x, 0, 9)] = node
+    # red paper lantern hanging from the eave by the door
+    v.d[(13, 0, 10)] = H('#4a3b45')
+    for z in (7, 8, 9):
+        v.d[(13, 0, z)] = H('#ef5b4a')
+    v.d[(13, 0, 6)] = H('#ffd84d')
+    return v
+
+
 def dens():
     """zone key -> den Vox, same order as the pen kit zones."""
     return {
@@ -315,7 +375,7 @@ def dens():
         'Savanna': round_hut(H('#c8905a'), H('#a8744a'), H('#e8c060'), H('#d8b050'), 6, tip=H('#9a6542'), band=H('#c8603a')),
         'Jungle': round_hut(H('#a8d06a'), H('#7ab04a'), H('#4f9f4a'), H('#3e8540'), 7, tip=H('#ff5a8a')),
         'Desert': burrow([H('#e8b878'), H('#d8a060'), H('#f0c890')], 8, stripes=H('#d8a060')),
-        'BambooForest': house(H('#a8d06a'), H('#7ab04a'), H('#e0594f'), H('#c8463e'), H('#ffd84d')),
+        'BambooForest': bamboo_pavilion(9),
         'Outback': cave([H('#c8603a'), H('#a84e2e'), H('#d87a4a')], 10),
         'Arctic': igloo(11),
         'Seashore': shell_den(12),

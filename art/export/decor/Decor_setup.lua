@@ -19,7 +19,7 @@ local SPECS = {
 	["Dec_Signpost"] = { Size = Vector3.new(10.9375, 13.4375, 1.5625), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_BunnyTopiary"] = { Size = Vector3.new(6.875, 13.4375, 6.875), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_AnimalFactBoard"] = { Size = Vector3.new(10.9375, 10.9375, 1.875), Collide = true, Precise = false, Transparency = 0.0 },
-	["Dec_PandaPhotoBoard"] = { Size = Vector3.new(10.3125, 14.0625, 2.8125), Collide = true, Precise = false, Transparency = 0.0 },
+	["Dec_PandaPhotoBoard"] = { Size = Vector3.new(12.1875, 10.625, 5), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_BalloonCart"] = { Size = Vector3.new(6.875, 13.75, 4.375), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_CoinViewer"] = { Size = Vector3.new(3.4375, 8.125, 4.6875), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_BirdBath"] = { Size = Vector3.new(5.625, 7.1875, 5.625), Collide = true, Precise = false, Transparency = 0.0 },
@@ -46,10 +46,11 @@ local SPECS = {
 	["Dec_Birdhouse"] = { Size = Vector3.new(4.375, 13.4375, 4.375), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_BlossomArch"] = { Size = Vector3.new(10.9375, 12.5, 1.875), Collide = false, Precise = false, Transparency = 0.0 },
 	["Dec_PicnicBlanket"] = { Size = Vector3.new(10, 3.75, 7.5), Collide = false, Precise = false, Transparency = 0.0 },
-	["Dec_WateringCanFountain"] = { Size = Vector3.new(9.0625, 9.6875, 8.125), Collide = true, Precise = false, Transparency = 0.0 },
+	["Dec_WateringCanFountain"] = { Size = Vector3.new(10.9375, 8.125, 10.3125), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_Beehive"] = { Size = Vector3.new(8.75, 10.3125, 8.125), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_BlossomLantern"] = { Size = Vector3.new(6.5625, 11.875, 3.125), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_BlossomBunny"] = { Size = Vector3.new(5.625, 11.5625, 6.25), Collide = true, Precise = false, Transparency = 0.0 },
+	["Dec_FlowerBed"] = { Size = Vector3.new(5, 3.125, 5), Collide = true, Precise = false, Transparency = 0.0 },
 }
 local Selection = game:GetService("Selection")
 local model = Selection:Get()[1]

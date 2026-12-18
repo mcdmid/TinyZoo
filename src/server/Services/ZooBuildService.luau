@@ -43,7 +43,8 @@ local function decorModel(item: ZooLand.DecorItem, index: number): Model?
 	local model = Instance.new("Model")
 	model.Name = item.P
 	local turn = CFrame.Angles(0, math.rad(item.R), 0)
-	local names = { item.P }
+	local main = if info.Mesh and AssetLibrary.Find(info.Mesh) then info.Mesh else item.P
+	local names = { main }
 	for _, extra in info.Extra or {} do
 		table.insert(names, extra)
 	end
@@ -52,10 +53,10 @@ local function decorModel(item: ZooLand.DecorItem, index: number): Model?
 		if source then
 			local part = source:Clone()
 			part.Anchored = true
-			part.CanCollide = item.P ~= "Lamp" and not string.find(item.P, "Tree") and info.Solid ~= false and name == item.P
+			part.CanCollide = item.P ~= "Lamp" and not string.find(item.P, "Tree") and info.Solid ~= false and name == main
 			part.CFrame = CFrame.new(item.X, GROUND + part.Size.Y / 2, item.Z) * turn
 			part.Parent = model
-			if name == item.P then
+			if name == main then
 				Benches.Add(model, item.P, part)
 			end
 		end

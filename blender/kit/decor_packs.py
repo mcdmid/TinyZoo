@@ -316,19 +316,89 @@ def picnic_blanket():
 
 
 def watering_can_fountain():
+    """Spring Blossom fountain (Cam, 18 Dec: make it look professionally made): a round stone
+    basin with lily pads and tulips, and a big rounded watering can on a plinth pouring a
+    sparkling arc of water from its rose back into the pool."""
     v = Vox()
-    cyl(v, 16, 16, 0, 4, 13, C['cream_d'])
-    cyl(v, 16, 16, 2, 4, 11, H('#8fd3ee'))
-    box(v, 9, 11, 10, 23, 21, 24, P['leaf'])  # can
-    box(v, 10, 12, 24, 22, 20, 25, P['leaf_d'])
-    for i in range(0, 10):
-        ball(v, 23 + i * 0.9, 16, 15 + i * 1.1, 1.3, P['leaf_d'])  # spout
-    for i in range(0, 8):
-        ball(v, 31 - i * 0.5, 16, 24 - i * 2.4, 0.8, H('#bfe9ff'))  # water drops
+    st, sd = C['stone'], C['stone_d']
+    water, ripple = H('#8fd3ee'), H('#bfe9ff')
+    # basin: a two-step stone rim with a scalloped top, water inside
+    for x in range(0, 33):
+        for y in range(0, 33):
+            d = math.hypot(x + 0.5 - 16.5, y + 0.5 - 16.5)
+            if d <= 16:
+                v.d[(x, y, 0)] = sd
+                if d > 13.4:
+                    for z in range(1, 5):
+                        v.d[(x, y, z)] = st if z < 4 else (C['cream'] if int(math.atan2(y - 16, x - 16) * 6) % 2 else st)
+                elif d <= 13.4:
+                    for z in range(1, 3):
+                        v.d[(x, y, z)] = sd
+                    v.d[(x, y, 3)] = ripple if (abs(d - 9) < 0.5 or abs(d - 5.5) < 0.5) else water
+    # lily pads with a pink flower
+    for (lx, ly, fl) in ((7, 10, True), (24, 8, False), (9, 24, False)):
+        for x in range(lx - 2, lx + 3):
+            for y in range(ly - 2, ly + 3):
+                if math.hypot(x - lx, y - ly) <= 2.3 and not (x > lx and y == ly):
+                    v.d[(x, y, 4)] = P['leaf']
+        if fl:
+            v.d[(lx, ly, 5)] = P['blossom_d']
+            v.d[(lx - 1, ly, 5)] = P['blossom']
+            v.d[(lx, ly + 1, 5)] = P['blossom']
+    # plinth: a stout round stone pillar
+    cyl(v, 16.5, 16.5, 3, 9, 4.6, lambda x, y, z: sd if z in (3, 8) else st)
+    # the can: a rounded barrel in sage-teal with a cream band and a painted blossom
+    can, can_d, band = H('#7fc8b8'), H('#5fae9c'), C['cream']
+    cx, cy = 16.5, 16.5
+    for z in range(9, 23):
+        r = 6.2 - (0.8 if z in (9, 22) else 0) - (0.6 if z == 21 else 0)
+        for x in range(int(cx - 7), int(cx + 8)):
+            for y in range(int(cy - 7), int(cy + 8)):
+                if math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= r:
+                    v.d[(x, y, z)] = band if z in (19, 20) else (can_d if z in (9, 22) else can)
+    # dome lid with a knob
+    for z, r in ((23, 4.6), (24, 3.4)):
+        cyl(v, cx, cy, z, z + 1, r, can_d)
+    v.d[(16, 16, 25)] = P['blossom_d']
+    # blossom painted on the front (-y)
+    for (dx, dz) in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+        v.d[(16 + dx, 10, 14 + dz)] = C['sun'] if (dx, dz) == (0, 0) else P['blossom']
+    v.d[(14, 10, 12)] = P['leaf']
+    v.d[(18, 10, 12)] = P['leaf']
+    # handle on the back, opposite the spout: a loop out from the body
+    for i in range(0, 15):
+        a = math.pi * i / 14
+        x = cx - 6 - 4.5 * math.sin(a)
+        z = 16.5 + 5.5 * math.cos(a)
+        for y in (16, 17):
+            v.d[(int(round(x)), y, int(round(z)))] = can_d
+    # spout: from low on the right side up and out, ending in a rose (sprinkler head)
     for i in range(0, 12):
-        a = math.pi * i / 11
-        ball(v, 16 - 6 * math.cos(a), 16, 25 + 5 * math.sin(a), 1.0, P['leaf_d'])  # handle
-    box(v, 12, 10, 4, 20, 22, 10, C['wood_l'])  # stand
+        ball(v, cx + 5 + i * 0.85, cy, 11 + i * 0.95, 1.25, can_d)
+    rx, rz = cx + 15.5, 22.5
+    for dy in range(-2, 3):
+        for dz in range(-2, 3):
+            if dy * dy + dz * dz <= 5:
+                v.d[(int(rx), int(cy) + dy, int(rz) + dz)] = band
+                v.d[(int(rx) + 1, int(cy) + dy, int(rz) + dz)] = C['grey'] if (dy + dz) % 2 else band
+    # water: a fan of droplets arcing from the rose down into the basin
+    for lane in (-1, 0, 1):
+        for i in range(0, 16):
+            t = i / 15
+            x = rx + 2 + t * 3 - t * t * 9
+            z = rz - t * t * 19
+            y = cy + lane * (1 + t * 2)
+            if z > 3.5:
+                v.d[(int(x), int(y), int(z))] = ripple if i % 3 else C['white']
+    # tulips round the rim
+    tul = [P['tulip_r'], P['tulip_y'], P['tulip_p'], P['blossom_d']]
+    for i in range(10):
+        a = 2 * math.pi * i / 10 + 0.3
+        x, y = int(16.5 + 14.6 * math.cos(a)), int(16.5 + 14.6 * math.sin(a))
+        if (x, y, 4) in v.d:
+            v.d[(x, y, 5)] = P['leaf_d']
+            v.d[(x, y, 6)] = tul[i % 4]
+            v.d[(x, y, 7)] = tul[i % 4]
     return v
 
 
