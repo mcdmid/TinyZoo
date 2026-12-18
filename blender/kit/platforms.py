@@ -167,8 +167,9 @@ def gable(v, cols, trim, z0=40, over=1, posts_col=None, y0=16, walls=None):
 def cone_roof(v, cols, z0=40, pole=None, cx=22, cy=22, k=1.3):
     if pole:
         v.box(cx - 1, cy - 1, DECK + 2, cx + 1, cy + 1, z0, pole)
-    for z in range(z0, LIMIT):
-        r = int((LIMIT - z) * k) + 1
+    z1 = min(LIMIT, z0 + 5)
+    for z in range(z0, z1):
+        r = int((z1 - z) * k) + 2
         for x in range(cx - r, cx + r):
             for y in range(cy - r, cy + r):
                 if (x - cx + 0.5) ** 2 + (y - cy + 0.5) ** 2 <= r * r:
@@ -277,8 +278,10 @@ def mountain():
     for x in range(W):  # snowy front edge of each step
         pass
     # little pine and a flag
-    Z.blob(v, 25, 25, 40, 3, 3, 6, C('#3e7a4a', '#2e6a3e', '#4f8f5a'), 2)
-    v.box(25, 25, DECK + 2, 26, 26, 36, H('#6b4a32'))
+    for z in range(DECK + 2, LIMIT - 1):  # little cone pine: each layer narrower, so nothing overhangs
+        r = max(0, (LIMIT - 1 - z) // 3)
+        v.box(25 - r, 25 - r, z, 26 + r, 26 + r, z + 1, H('#3e7a4a') if (z % 3) else H('#4f8f5a'))
+    v.set(25, 25, LIMIT - 1, H('#ffffff'))
     v.box(5, 26, DECK + 2, 6, 27, 46, H('#6b4a32'))
     v.box(6, 26, 41, 12, 27, 46, lambda a, b, c: H('#ef6b62') if (a + c) % 2 else H('#ffffff'))
     return v
@@ -290,7 +293,7 @@ def savanna():
     deck(v, 'planks', C('#e0c070', '#c9a24a'))
     ladder(v, C('#9a6542', '#c9905a'))
     rail(v, 'rope', C('#e8c060', '#9a6542'))
-    cone_roof(v, [H('#e8c060'), H('#d8b050'), H('#c9a24a')], z0=39, pole=H('#9a6542'))
+    cone_roof(v, [H('#e8c060'), H('#d8b050'), H('#c9a24a')], z0=40, pole=H('#9a6542'), k=2.4)
     for x, y in ((2, -4), (26, -4)):
         Z.tuft(v, x, y, H('#d8b050'), 5, z=0)
     return v
@@ -350,8 +353,8 @@ def outback():
     mound(v, C('#c8603a', '#a84e2e', '#d87a4a'), seed=10, h=DECK + 2)
     steps(v, C('#c8603a', '#a84e2e', '#d87a4a'), seed=10)
     # gum tree on the rock
-    v.box(24, 22, DECK + 2, 26, 24, 40, H('#e8dcc8'))
-    Z.blob(v, 24, 22, 42, 6, 5, 4, C('#8a9a4a', '#7a8a3a', '#a0b060'), 10)
+    v.box(26, 26, DECK + 2, 28, 28, 40, H('#e8dcc8'))
+    Z.blob(v, 26, 26, 42, 6, 5, 4, C('#8a9a4a', '#7a8a3a', '#a0b060'), 10)
     Z.tuft(v, 6, 24, H('#8a9a4a'), 5, z=DECK + 2)
     return clip(v)
 
@@ -371,8 +374,9 @@ def arctic():
         for y in range(16, 32):
             for z in range(DECK + 3, LIMIT):
                 d = ((x - 19.5) / 8) ** 2 + ((y - 31) / 14) ** 2 + ((z - DECK - 3) / 11) ** 2
-                if d <= 1 and not (16 <= x <= 22 and y < 22 and z < DECK + 9):
-                    v.set(x, y, z, H('#ffffff') if (z + x // 4) % 3 else H('#dde9f4'))
+                if d <= 1:
+                    door = 17 <= x <= 22 and z < DECK + 9
+                    v.set(x, y, z, H('#5a7a9a') if door else (H('#ffffff') if (z + x // 4) % 3 else H('#dde9f4')))
     return v
 
 
@@ -462,7 +466,7 @@ def dino_valley():
     # bone arch over the deck
     for x in range(4, 28):
         d = abs(x - 15.5)
-        z = DECK + 3 + int((12.5 - d) * 1.0) if d < 12.5 else DECK + 3
+        z = DECK + 3 + int((12.5 - d) * 0.7) if d < 12.5 else DECK + 3
         v.box(x, 26, min(z, LIMIT - 2), x + 1, 29, min(z, LIMIT - 2) + 2, H('#fff4e4'))
     for x in (4, 27):
         v.box(x - 1, 25, DECK + 2, x + 2, 30, DECK + 6, H('#f0e4d0'))
@@ -578,3 +582,87 @@ def platform(key):
         if k == key:
             return fn()
     raise KeyError(key)
+
+
+# ------------------------------------------------------------------ head-room (Cam, 18 Dec)
+# "Make sure the animals can actually fit under the umbrella/roof, so it doesn't cut through them."
+# Every animal that lives in a zone must fit standing anywhere on the deck. If a design has
+# anything hanging over the deck lower than the zone's tallest animal, the posts are shortened
+# (the deck drops, at most to 3/4 of a block) and the roof supports are stretched until it clears.
+
+STAND = DECK + 2       # animals stand here (top of the deck)
+RAILS = STAND + 7      # rails and low props stop below this; anything higher over the deck is a roof
+
+
+def zone_tallest(zi):
+    import kit
+    import zoo200
+    best = 0
+    for (_, _, spec) in zoo200.ZONES[zi][1]:
+        sp = dict(spec)
+        sp['aquatic'] = False
+        zs = [k[2] for k in kit.make(sp).d]
+        best = max(best, max(zs) - min(zs) + 1)
+    return best
+
+
+def overhang(v, stand=STAND, rails=None):
+    """Lowest voxel over the deck that has open air under it (a roof, canopy or umbrella)."""
+    rails = rails if rails is not None else stand + 7
+    cols = {}
+    for (x, y, z) in v.d:
+        if 0 <= x < W and 0 <= y < W and z >= stand:
+            cols.setdefault((x, y), []).append(z)
+    found = []
+    for (x, y), zs in cols.items():
+        zs = sorted(zs)
+        for z in zs:
+            if z >= rails and (x, y, z - 1) not in v.d and any(z2 not in zs for z2 in range(stand, z)):
+                found.append(z)
+                break
+    # a roof covers a real patch of deck; a few stray columns (coral twigs, a doorway lintel) don't count
+    if len(found) < 16:
+        return None
+    return sorted(found)[4]
+
+
+def cut(v, z0, n):
+    out = Vox()
+    for (x, y, z), c in v.d.items():
+        if z < z0:
+            out.d[(x, y, z)] = c
+        elif z >= z0 + n:
+            out.d[(x, y, z - n)] = c
+    return out
+
+
+def stretch(v, z0, n):
+    """Repeat layer z0 n more times (poles and posts get longer), lifting everything above."""
+    out = Vox()
+    for (x, y, z), c in v.d.items():
+        if z < z0:
+            out.d[(x, y, z)] = c
+        elif z == z0:
+            for k in range(n + 1):
+                out.d[(x, y, z + k)] = c
+        else:
+            out.d[(x, y, z + n)] = c
+    return out
+
+
+def fitted(key, zi, tallest=None):
+    """The platform for zone key, re-proportioned so the zone's tallest animal fits under any roof.
+    Returns (vox, stand_z, tallest)."""
+    v = platform(key)
+    h = tallest or zone_tallest(zi)
+    roof = overhang(v)
+    if roof is None or roof >= STAND + h:
+        return v, STAND, h
+    lift = STAND + h - roof
+    top = max(k[2] for k in v.d) + 1
+    drop = 0
+    while top - drop + lift > LIMIT and drop < 20:
+        drop += 4
+    v = cut(v, 8, drop)
+    v = stretch(v, roof - drop - 1, lift)
+    return v, STAND - drop, h
