@@ -204,7 +204,7 @@ end
 -- A part's footprint on the ground, as a box for the animals to walk round. Only things an
 -- animal would bump into count (not clouds or treetops overhead).
 -- climb = a climb block animals can stand on (Cam 17 Dec); anything else is solid where it is.
-local function footprint(part: BasePart, ground: number, climb: boolean?): AnimalService.Box?
+local function footprint(part: BasePart, ground: number, climb: boolean?, hidden: boolean?): AnimalService.Box?
 	local cf, size = part.CFrame, part.Size
 	local half = Vector3.new(
 		math.abs(cf.RightVector.X) * size.X + math.abs(cf.UpVector.X) * size.Y + math.abs(cf.LookVector.X) * size.Z,
@@ -213,7 +213,7 @@ local function footprint(part: BasePart, ground: number, climb: boolean?): Anima
 	) / 2
 	local p = cf.Position
 	local bottom, top = p.Y - half.Y - ground, p.Y + half.Y - ground
-	if top <= 0.2 or part.Transparency >= 1 then
+	if top <= 0.2 or (part.Transparency >= 1 and not hidden) then
 		return nil -- flat on the floor, or an invisible helper box
 	end
 	return {
@@ -225,6 +225,23 @@ local function footprint(part: BasePart, ground: number, climb: boolean?): Anima
 		Top = top,
 		Climb = climb,
 	}
+end
+
+-- A lookout platform (Cam, 18 Dec): animals stand on its deck, which covers its whole 2x2
+-- footprint, and hop straight up onto it by its ladder or steps. Its roof is built high
+-- enough for every animal of its zone, so the roof isn't an obstacle.
+local function platformBox(piece: Instance, cell: BasePart, ground: number): AnimalService.Box?
+	local deck = piece:GetAttribute("Deck")
+	if type(deck) ~= "number" then
+		return nil
+	end
+	local box = footprint(cell, ground, true, true)
+	if box then
+		local bottom = math.max(0, box.Bottom or 0)
+		box.Top = bottom + deck
+		box.Step = deck + 0.3
+	end
+	return box
 end
 
 -- A sleeping den on the enclosure floor, for animals to hide in (Cam, 17 Dec). Its doorway is
@@ -272,7 +289,13 @@ local function buildDesign(source: Model, plot: number, model: Model): ({ BasePa
 				end
 			end
 		end
-		if piece:IsA("Model") and kind ~= nil and not WALK_OVER[kind] then
+		local platCell = if kind == "Platform" then piece:FindFirstChild("Cell") else nil
+		if platCell and platCell:IsA("BasePart") then
+			local box = platformBox(piece, platCell, ground)
+			if box then
+				table.insert(boxes, box)
+			end
+		elseif piece:IsA("Model") and kind ~= nil and not WALK_OVER[kind] then
 			for _, part in piece:GetChildren() do
 				if part:IsA("BasePart") and part.Name ~= "Cell" then
 					local box = footprint(part, ground, kind == "Climb")
@@ -449,7 +472,12 @@ function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
 				table.insert(dens, den)
 			end
 		end
-		if not WALK_OVER[info.Kind] then
+		if info.Kind == "Platform" then
+			local box = platformBox(piece, cell, ZooPlots.Centres[plot].Y)
+			if box then
+				table.insert(boxes, box)
+			end
+		elseif not WALK_OVER[info.Kind] then
 			for _, part in piece:GetChildren() do
 				if part:IsA("BasePart") and part ~= cell then
 					local box = footprint(part, ZooPlots.Centres[plot].Y, info.Kind == "Climb")

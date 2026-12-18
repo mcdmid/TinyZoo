@@ -38,6 +38,7 @@ export type Info = {
 	Stackable: boolean, -- other pieces can sit on top (full and half climb blocks)
 	Floor: boolean, -- a pool block that replaces the floor tile
 	Free: boolean, -- little decor and props move freely (X, Z need not be whole cells); blocks snap
+	Deck: number?, -- lookout platforms: studs above the piece's bottom that animals stand at
 }
 
 export type Item = { P: string, X: number, Z: number, L: number, T: number }
@@ -46,7 +47,7 @@ local infos: { [string]: Info } = {}
 local byTheme: { [string]: { Info } } = {}
 local scanned = false
 
-local KIND_ORDER: { [string]: number } = { Pool = 0, Den = 1, Climb = 2, Prop = 3, Decor = 4 }
+local KIND_ORDER: { [string]: number } = { Pool = 0, Den = 1, Platform = 2, Climb = 3, Prop = 4, Decor = 5 }
 local poolByName: { [string]: EnclosureSet.Pool } = {}
 
 local function words(short: string): string
@@ -94,6 +95,7 @@ local function scan()
 				Stackable = false,
 				Floor = true,
 				Free = false,
+				Deck = nil,
 			}
 			infos[name] = info
 			byTheme[e.Key] = byTheme[e.Key] or {}
@@ -137,6 +139,7 @@ local function scan()
 			-- Cam: block pieces (climb blocks, dens, pools) snap to the grid; decorative
 			-- pieces move freely.
 			Free = kind == "Decor" or kind == "Prop",
+			Deck = if type(model:GetAttribute("Deck")) == "number" then model:GetAttribute("Deck") :: number else nil,
 		}
 		infos[model.Name] = info
 		local list = byTheme[theme] or {}

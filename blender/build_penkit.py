@@ -33,6 +33,7 @@ import pens as P  # noqa: E402
 import pens20 as Z  # noqa: E402
 import roblox_export as RX  # noqa: E402
 import dens as D  # noqa: E402
+import platforms as PL  # noqa: E402
 
 N = 16
 TOP = Z.TOP  # pens20 draws with the ground top at z = 16
@@ -841,6 +842,7 @@ class KitPiece(RX.Piece):
         self.short = short
         self.kind = kind
         self.join_to = join_to  # another piece's name: this mesh goes inside that piece's Model
+        self.deck = None  # platforms: stud height animals stand at
         zs = max(p[2] for p in self.d) + 1
         self.cells = (cells[0], cells[1], cells[2] if len(cells) > 2 else max(1, math.ceil(zs / N)))
         assert min(p[0] for p in self.d) >= 0 and max(p[0] for p in self.d) < cells[0] * N, self.name
@@ -891,6 +893,12 @@ def kit():
         pieces.append(KitPiece(k, 'Climb', climb_block(z, s + 4), 'Climb', collide='box'))
         pieces.append(KitPiece(k, 'ClimbHalf', climb_block(z, s + 5, h=8), 'Climb', collide='box'))
         pieces.append(KitPiece(k, 'Den', den_vox[k], 'Den', collide='box'))
+        # themed lookout platform, 2x2 cells (Cam, 18 Dec); deck lowered under roofs so the
+        # zone's tallest animal fits (kit/platforms.py)
+        pv, stand, _ = PL.fitted(k, zi)
+        plat = KitPiece(k, 'Platform', pv, 'Platform', (2, 2), collide='box')
+        plat.deck = stand * RX.VOXEL_STUDS
+        pieces.append(plat)
         for i, (name, fn) in enumerate(z['props'].items()):
             vox, cells = prop(fn, s + 10 + i)
             kind = 'Decor' if name in SMALL else 'Prop'
@@ -976,7 +984,8 @@ def write_setup(pieces, path):
     for p in pieces:
         lines.append('\t["%s"] = { Zone = "%s", Short = "%s", Kind = "%s", Size = %s, Cell = %s, Offset = %s, Collide = %s, Transparency = %s%s },' % (
             p.name, p.zone, p.short, p.kind, lua_vec(p.size_studs()), lua_vec(p.cell_size()), lua_vec(p.mesh_offset()),
-            'true' if p.collide != 'none' else 'false', p.transparency, (', JoinTo = "%s"' % p.join_to) if p.join_to else ''))
+            'true' if p.collide != 'none' else 'false', p.transparency,
+            ((', JoinTo = "%s"' % p.join_to) if p.join_to else '') + ((', Deck = %.4f' % p.deck) if p.deck else '')))
     lines.append('}')
     lines.append('local ORDER = { %s }' % ', '.join('"%s"' % p.name for p in pieces))
     lines.append('local EXAMPLE = {')
@@ -1051,6 +1060,9 @@ for _, name in ORDER do
 	model:SetAttribute("PenKit", true)
 	model:SetAttribute("Zone", spec.Zone)
 	model:SetAttribute("Kind", spec.Kind)
+	if spec.Deck then
+		model:SetAttribute("Deck", spec.Deck) -- platforms: animals stand this many studs up
+	end
 	local cell = Instance.new("Part")
 	cell.Name = "Cell"
 	cell.Size = spec.Cell

@@ -30,7 +30,7 @@ local WIDTH, HEIGHT = 720, 440
 local PAGE_TOP = 44 -- the tab bar is hidden: only Decorate shows
 local CARD_W, CARD_H, GAP = 148, 184, 12
 
-local KIND_LABEL = { Pool = "Water floor", Den = "Sleeping nook", Climb = "Climb block", Prop = "Prop", Decor = "Little decor" }
+local KIND_LABEL = { Pool = "Water floor", Den = "Sleeping nook", Climb = "Climb block", Platform = "Lookout platform", Prop = "Prop", Decor = "Little decor" }
 
 
 local function luckLevel(player: Player, zone: string): number
