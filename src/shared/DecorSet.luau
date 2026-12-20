@@ -3,7 +3,7 @@
 -- The zoo decoration set (Assets.Decor): Build menu entries for Config.ZooDecor.
 -- Radius = half the footprint in studs (how close other pieces may go).
 
-export type Item = { Id: string, Name: string, Icon: string, Price: number, Radius: number, Group: string, Solid: boolean, Pack: string? }
+export type Item = { Id: string, Name: string, Icon: string, Price: number, Radius: number, Group: string, Solid: boolean, Pack: string?, Collider: Vector3? }
 
 return {
 	{ Id = "Dec_BlossomTree", Name = "Blossom tree", Icon = "🌸", Price = 40, Radius = 4.69, Group = "Nature", Solid = true },
@@ -13,10 +13,10 @@ return {
 	{ Id = "Dec_SunflowerBox", Name = "Sunflower box", Icon = "🌻", Price = 30, Radius = 4.06, Group = "Nature", Solid = true },
 	{ Id = "Dec_Toadstools", Name = "Toadstools", Icon = "🍄", Price = 20, Radius = 3.28, Group = "Nature", Solid = true },
 	{ Id = "Dec_MossyRocks", Name = "Mossy rocks", Icon = "🪨", Price = 15, Radius = 3.28, Group = "Nature", Solid = true },
-	{ Id = "Dec_BambooClump", Name = "Bamboo clump", Icon = "🎋", Price = 50, Radius = 3.75, Group = "Nature", Solid = true },
+	{ Id = "Dec_BambooClump", Name = "Bamboo clump", Icon = "🎋", Price = 50, Radius = 2.0, Group = "Nature", Solid = true },
 	{ Id = "Dec_PicnicTable", Name = "Picnic table", Icon = "🧺", Price = 60, Radius = 5.0, Group = "Seats", Solid = true },
 	{ Id = "Dec_LogBench", Name = "Log bench", Icon = "🪵", Price = 25, Radius = 4.69, Group = "Seats", Solid = true },
-	{ Id = "Dec_ParasolTable", Name = "Parasol table", Icon = "⛱", Price = 80, Radius = 5.0, Group = "Seats", Solid = true },
+	{ Id = "Dec_ParasolTable", Name = "Parasol table", Icon = "⛱", Price = 80, Radius = 5.0, Group = "Seats", Solid = true, Collider = Vector3.new(5.6, 3.75, 5.6) },
 	{ Id = "Dec_HayBales", Name = "Hay bales", Icon = "🌾", Price = 20, Radius = 4.22, Group = "Seats", Solid = true },
 	{ Id = "Dec_Signpost", Name = "Signpost", Icon = "🪧", Price = 30, Radius = 5.47, Group = "Signs & fun", Solid = true },
 	{ Id = "Dec_BunnyTopiary", Name = "Bunny topiary", Icon = "🐰", Price = 120, Radius = 3.44, Group = "Signs & fun", Solid = true },

@@ -11,7 +11,7 @@ local SPECS = {
 	["Dec_SunflowerBox"] = { Size = Vector3.new(8.125, 10.3125, 2.8125), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_Toadstools"] = { Size = Vector3.new(6.5625, 5, 5.625), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_MossyRocks"] = { Size = Vector3.new(6.5625, 3.125, 5.3125), Collide = true, Precise = false, Transparency = 0.0 },
-	["Dec_BambooClump"] = { Size = Vector3.new(7.5, 14.375, 5.625), Collide = true, Precise = false, Transparency = 0.0 },
+	["Dec_BambooClump"] = { Size = Vector3.new(7.5, 14.375, 3.75), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_PicnicTable"] = { Size = Vector3.new(10, 4.6875, 8.125), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_LogBench"] = { Size = Vector3.new(9.375, 3.75, 3.125), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_ParasolTable"] = { Size = Vector3.new(10, 11.25, 9.375), Collide = true, Precise = false, Transparency = 0.0 },

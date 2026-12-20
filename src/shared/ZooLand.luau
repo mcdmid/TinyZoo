@@ -25,7 +25,7 @@ ZooLand.Ground = MapLayout.GroundHeight
 export type PlotAt = { X: number, Z: number, T: number }
 export type DecorItem = { P: string, X: number, Z: number, R: number }
 -- Mesh: the model to show when it isn't the Id (falls back to the Id's model if that one isn't imported).
-export type DecorInfo = { Id: string, Name: string, Icon: string, Price: number, Radius: number, Extra: { string }?, Group: string?, Solid: boolean?, Pack: string?, Mesh: string? }
+export type DecorInfo = { Id: string, Name: string, Icon: string, Price: number, Radius: number, Extra: { string }?, Group: string?, Solid: boolean?, Pack: string?, Mesh: string?, Collider: Vector3? }
 export type PathStyle = { Id: string, Name: string, Icon: string, Price: number, Blurb: string }
 export type State = {
 	Owned: { [string]: boolean },

@@ -53,11 +53,23 @@ local function decorModel(item: ZooLand.DecorItem, index: number): Model?
 		if source then
 			local part = source:Clone()
 			part.Anchored = true
-			part.CanCollide = item.P ~= "Lamp" and not string.find(item.P, "Tree") and info.Solid ~= false and name == main
+			local solid = item.P ~= "Lamp" and not string.find(item.P, "Tree") and info.Solid ~= false and name == main
+			-- A piece with a Collider blocks players only with that smaller box (a mesh's own
+			-- collision is its whole bounding box, parasol and all).
+			part.CanCollide = solid and info.Collider == nil
 			part.CFrame = CFrame.new(item.X, GROUND + part.Size.Y / 2, item.Z) * turn
 			part.Parent = model
 			if name == main then
 				Benches.Add(model, item.P, part)
+				if solid and info.Collider then
+					local box = Instance.new("Part")
+					box.Name = "Collider"
+					box.Size = info.Collider
+					box.CFrame = CFrame.new(item.X, GROUND + info.Collider.Y / 2, item.Z) * turn
+					box.Anchored, box.CanCollide, box.CanTouch, box.CastShadow = true, true, false, false
+					box.Transparency = 1
+					box.Parent = model
+				end
 			end
 		end
 	end

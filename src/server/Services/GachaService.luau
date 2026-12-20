@@ -121,7 +121,14 @@ local function onSpin(player: Player, plot: unknown, auto: unknown): (boolean, a
 		return false, "Build an enclosure first."
 	end
 	if spinning[player] then
-		return false, "Already spinning!"
+		if auto ~= true then
+			return false, "Already spinning!"
+		end
+		-- Auto-roll asks for the next spin the moment the last animal moves in, which can
+		-- arrive before its Collect message. Move it in now and carry on (it used to stop
+		-- Auto-roll after the first new animal: Cam, 20 Dec).
+		spinning[player] = nil
+		collect(plot)
 	end
 	local data = PlayerData.Get(player)
 	local full = #saved.Animals >= Config.MaxAnimalsPerPen

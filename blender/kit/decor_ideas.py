@@ -148,7 +148,7 @@ def bamboo():
         for t in range(1, 6):
             v.d[(x + t, y, h - 6 + t // 2)] = C['leaf']
             v.d[(x - t, y + 1, h - 10 + t // 2)] = C['leaf']
-    box(v, 2, 3, 0, 24, 21, 2, C['stone'])
+    # No stone slab (Cam, 20 Dec): the stalks meet the grass, so clumps can sit close together.
     return v
 
 

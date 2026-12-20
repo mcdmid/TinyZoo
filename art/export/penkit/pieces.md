@@ -13,7 +13,7 @@
 | Garden | Hutch | Prop | 2 x 1 x 2 | 216 |
 | Garden | Flowers | Decor | 1 x 1 x 1 | 908 |
 | Garden | Carrots | Decor | 1 x 1 x 1 | 132 |
-| Garden | Tree | Prop | 2 x 2 x 2 | 1778 |
+| Garden | Tree | Prop | 2 x 2 x 3 | 1928 |
 | Garden | Pebbles | Decor | 1 x 1 x 1 | 214 |
 | Farm | Floor | Floor | 1 x 1 x 1 | 758 |
 | Farm | Floor2 | Floor | 1 x 1 x 1 | 876 |
@@ -95,7 +95,7 @@
 | Jungle | ClimbHalf | Climb | 1 x 1 x 1 | 286 |
 | Jungle | Den | Den | 1 x 1 x 2 | 926 |
 | Jungle | Platform | Platform | 2 x 2 x 3 | 1908 |
-| Jungle | Palm | Prop | 1 x 1 x 2 | 616 |
+| Jungle | Palm | Prop | 1 x 1 x 3 | 704 |
 | Jungle | Bamboo | Prop | 1 x 1 x 2 | 162 |
 | Jungle | Bush | Prop | 1 x 1 x 1 | 420 |
 | Jungle | Flowers | Decor | 1 x 1 x 1 | 908 |
@@ -138,7 +138,7 @@
 | Outback | ClimbHalf | Climb | 1 x 1 x 1 | 420 |
 | Outback | Den | Den | 1 x 1 x 1 | 1076 |
 | Outback | Platform | Platform | 2 x 2 x 3 | 2850 |
-| Outback | Tree | Prop | 1 x 1 x 2 | 1366 |
+| Outback | Tree | Prop | 1 x 1 x 3 | 1364 |
 | Outback | Log | Prop | 1 x 1 x 1 | 84 |
 | Outback | Tufts | Decor | 1 x 1 x 1 | 132 |
 | Outback | Rock | Prop | 1 x 1 x 1 | 142 |
@@ -165,7 +165,7 @@
 | Seashore | ClimbHalf | Climb | 1 x 1 x 1 | 356 |
 | Seashore | Den | Den | 1 x 1 x 1 | 876 |
 | Seashore | Platform | Platform | 2 x 2 x 3 | 1734 |
-| Seashore | Palm | Prop | 1 x 1 x 2 | 616 |
+| Seashore | Palm | Prop | 1 x 1 x 3 | 704 |
 | Seashore | Shells | Decor | 1 x 1 x 1 | 316 |
 | Seashore | Sign | Prop | 1 x 1 x 2 | 158 |
 | CoralReef | Floor | Floor | 1 x 1 x 1 | 712 |
@@ -222,7 +222,7 @@
 | DinoValley | Platform | Platform | 2 x 2 x 3 | 2586 |
 | DinoValley | Fern | Prop | 1 x 1 x 1 | 380 |
 | DinoValley | Bone | Decor | 1 x 1 x 1 | 66 |
-| DinoValley | Palm | Prop | 1 x 1 x 2 | 632 |
+| DinoValley | Palm | Prop | 1 x 1 x 3 | 720 |
 | DinoValley | BonePost | Prop | 1 x 1 x 1 | 28 |
 | DinoValley | Rock | Prop | 1 x 1 x 1 | 142 |
 | IceAge | Floor | Floor | 1 x 1 x 1 | 796 |

@@ -414,7 +414,7 @@ Config.Areas = {
 	-- after that (Hilltop ~60 h).
 	North = 5_000,
 	West = 100_000,
-	East = 880_000,
+	East = 500_000, -- Cam, 20 Dec
 	NorthWest = 6_200_000,
 	NorthEast = 30_000_000,
 	FarWest = 40_000_000,
