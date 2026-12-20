@@ -44,6 +44,21 @@ local function starterAnimals(): string
 	return table.concat(lines, ", ")
 end
 
+-- Roblox's paid random items rule (Cam, 20 Dec): where the player's region restricts paid
+-- random items, don't sell the VIP visitor. Its doubled coins can buy gacha spins, so it
+-- counts as an indirect way to pay Robux for random animals. Checked once; if the check
+-- fails, play safe and treat the region as restricted (except in Studio).
+local randomItemsRestricted: boolean? = nil
+local function paidRandomRestricted(): boolean
+	if randomItemsRestricted == nil then
+		local ok, info = pcall(function()
+			return game:GetService("PolicyService"):GetPolicyInfoForPlayerAsync(Players.LocalPlayer)
+		end)
+		randomItemsRestricted = if ok and info then info.ArePaidRandomItemsRestricted == true else not RunService:IsStudio()
+	end
+	return randomItemsRestricted :: boolean
+end
+
 local function buy(item: string, id: number, isPass: boolean, onDone: () -> ())
 	local player = Players.LocalPlayer
 	if id ~= 0 then
@@ -137,7 +152,11 @@ local function open()
 	if vipLeft > 0 then
 		vipBlurb ..= ("\n\nHere now: %d min left. Buying more adds time."):format(math.ceil(vipLeft / 60))
 	end
-	card(2, "⭐", "VIP visitor", vipBlurb, Theme.Sun, ("R$ %d"):format(Config.Vip.Price), true, function()
+	local vipBlocked = paidRandomRestricted()
+	if vipBlocked then
+		vipBlurb ..= "\n\nNot available in your region."
+	end
+	card(2, "⭐", "VIP visitor", vipBlurb, Theme.Sun, if vipBlocked then "Unavailable" else ("R$ %d"):format(Config.Vip.Price), not vipBlocked, function()
 		buy("Vip", Config.Vip.ProductId, false, close)
 	end)
 
