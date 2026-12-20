@@ -568,6 +568,29 @@ local function renderPlot(plot: number, pop: boolean)
 		end
 		model:SetAttribute("Pen", saved.Pen) -- the Build button reads this
 		AnimalService.SetPen(plot, centre, ZooPlots.Size, boxes)
+		local water = Config.WaterTanks[pen.Zone]
+		if water then
+			-- The coral reef is a water tank (Cam, 20 Dec): see-through blue water filling the
+			-- glass walls, and its sea animals swim in it.
+			local inner = ZooPlots.Size - 1
+			local body = Instance.new("Part")
+			body.Name = "Water"
+			body.Anchored, body.CanCollide, body.CanQuery, body.CanTouch, body.CastShadow = true, false, false, false, false
+			body.Material = Enum.Material.SmoothPlastic
+			body.Color = water.Colour
+			body.Transparency = water.Transparency
+			body.Size = Vector3.new(inner, water.Depth, inner)
+			body.CFrame = CFrame.new(centre + Vector3.new(0, water.Depth / 2, 0))
+			body.Parent = model
+			local surface = body:Clone()
+			surface.Name = "WaterSurface"
+			surface.Color = water.Surface
+			surface.Transparency = water.SurfaceTransparency
+			surface.Size = Vector3.new(inner, 0.15, inner)
+			surface.CFrame = CFrame.new(centre + Vector3.new(0, water.Depth + 0.05, 0))
+			surface.Parent = model
+			AnimalService.SetWater(plot, true)
+		end
 		baseBoxes[plot] = boxes
 		model.Parent = root
 		plotModels[plot] = model

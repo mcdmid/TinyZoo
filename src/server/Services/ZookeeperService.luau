@@ -29,6 +29,11 @@ local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
 local PathGrid = require(Shared:WaitForChild("PathGrid"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
+local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
+local animalById: { [string]: AnimalCatalog.Animal } = {}
+for _, a in AnimalCatalog do
+	animalById[a.Id] = a
+end
 local Services = script.Parent
 local AssetLibrary = require(Services:WaitForChild("AssetLibrary"))
 local PlayerData = require(Services:WaitForChild("PlayerData"))
@@ -452,6 +457,133 @@ local function objectiveFor(player: Player): (string?, Vector3?)
 	return nil, nil
 end
 
+-- A friendly chat (Story.Talk): a hello, one topic about Nikki or the zoo, sometimes a goodbye.
+-- Doesn't repeat the last few topics.
+local lastTalk: { [Player]: number } = {}
+local recentTopics: { [Player]: { string } } = {}
+
+local function pick<T>(list: { T }): T
+	return list[rng:NextInteger(1, #list)]
+end
+
+local function chatLines(player: Player, data: PlayerData.Data): { string }
+	local T = Story.Talk
+	local name = player.DisplayName
+	local lines: { string } = {}
+	local now = os.clock()
+	local again = lastTalk[player] ~= nil and now - (lastTalk[player] :: number) < 120
+	lastTalk[player] = now
+	table.insert(lines, (pick(if again then T.Again else T.Hello)):format(name))
+
+	-- What's true about the zoo right now, as topics with their filled-in lines.
+	local topics: { { Key: string, Lines: { string } } } = {}
+	local function add(key: string, set: { { string } }, ...: any)
+		local chosen = pick(set)
+		local args = { ... }
+		local filled = {}
+		for i, line in chosen do
+			local count = select(2, string.gsub(line, "%%s", ""))
+			if count > 0 then
+				local use = {}
+				for _ = 1, count do
+					table.insert(use, table.remove(args, 1) or "")
+				end
+				filled[i] = string.format(line, table.unpack(use))
+			else
+				filled[i] = line
+			end
+		end
+		table.insert(topics, { Key = key, Lines = filled })
+	end
+	for _, m in T.Musings do
+		table.insert(topics, { Key = "Muse:" .. m[1], Lines = m })
+	end
+	if os.date("!*t").month == 12 then
+		for _, m in T.Winter do
+			table.insert(topics, { Key = "Winter:" .. m[1], Lines = m })
+		end
+	end
+	local animals = data.Animals or {}
+	if #animals > 0 then
+		local newest = animalById[animals[#animals].Id]
+		if newest then
+			add("Newest", T.Newest, newest.Name)
+		end
+		local best, bestRank = nil, 0
+		for _, a in animals do
+			local rank = table.find(Config.Rarities, a.Rarity) or 0
+			if rank > bestRank then
+				best, bestRank = a, rank
+			end
+		end
+		local rare = if best then animalById[best.Id] else nil
+		if rare and bestRank >= 3 then
+			add("Rarest", T.Rarest, rare.Name, string.lower(best and best.Rarity or ""))
+		end
+		if #animals >= 3 then
+			add("Count", T.Count, tostring(#animals), tostring(#animals))
+		end
+	end
+	local pens = 0
+	for _ in data.Plots or {} do
+		pens += 1
+	end
+	if pens >= 2 then
+		add("Enclosures", T.Enclosures, tostring(pens))
+	end
+	if data.TicketOffice then
+		add("Visitors", T.Visitors)
+		local hasToilet = false
+		for _, a in data.Amenities or {} do
+			if string.find(string.lower(a.K), "toilet") then
+				hasToilet = true
+			end
+		end
+		if not hasToilet then
+			add("NoToilets", T.NoToilets, name)
+		end
+		if ZooRating.Compute(data) >= Config.Zookeeper.BusyRating then
+			add("Busy", T.Busy)
+		end
+	else
+		add("NoVisitors", T.NoVisitors)
+	end
+	if (data.Likes or 0) >= 1 then
+		add("Likes", T.Likes, tostring(data.Likes))
+	end
+	if #(data.Stamps or {}) >= 1 then
+		add("Stamps", T.Stamps, tostring(#data.Stamps))
+	end
+
+	-- Zoo topics come up a bit more often than musings; skip the last few she used.
+	local recent = recentTopics[player] or {}
+	recentTopics[player] = recent
+	local pool = {}
+	for _, t in topics do
+		if not table.find(recent, t.Key) then
+			table.insert(pool, t)
+			if string.sub(t.Key, 1, 5) ~= "Muse:" then
+				table.insert(pool, t)
+			end
+		end
+	end
+	if #pool == 0 then
+		pool = topics
+	end
+	local topic = pick(pool)
+	table.insert(recent, topic.Key)
+	if #recent > 6 then
+		table.remove(recent, 1)
+	end
+	for _, line in topic.Lines do
+		table.insert(lines, line)
+	end
+	if not again and rng:NextNumber() < 0.5 then
+		table.insert(lines, (pick(T.Bye)):format(name))
+	end
+	return lines
+end
+
 local function onTalk(player: Player)
 	-- Stop and turn to face them.
 	local character = player.Character
@@ -479,7 +611,7 @@ local function onTalk(player: Player)
 	if hint then
 		ZookeeperService.Say(player, "Hint", hint)
 	else
-		ZookeeperService.Say(player, "Chat", { Story.Chat[rng:NextInteger(1, #Story.Chat)] })
+		ZookeeperService.Say(player, "Chat", chatLines(player, data))
 	end
 end
 
@@ -851,6 +983,8 @@ function ZookeeperService.Start()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		talking[player] = nil
+		lastTalk[player] = nil
+		recentTopics[player] = nil
 		lastObjective[player] = nil
 		greeted[player] = nil
 		joinedAt[player] = nil

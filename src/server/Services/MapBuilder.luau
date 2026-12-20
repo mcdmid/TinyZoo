@@ -13,6 +13,7 @@ local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local Landmarks = require(Shared:WaitForChild("Landmarks"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 local BuildingSet = require(Shared:WaitForChild("BuildingSet"))
+local ZooLand = require(Shared:WaitForChild("ZooLand"))
 
 local MapBuilder = {}
 
@@ -112,6 +113,15 @@ function MapBuilder.Start()
 				-- Plot 1 was grass under the old baked pen; make it plain lawn like the others.
 				name, turn = "Tile_Lawn", 0
 				position = Vector3.new(position.X, ZooPlots.GroundHeight - 0.625, position.Z)
+			end
+		end
+		if string.sub(name, 1, 5) == "Tile_" then
+			-- The starter garden's free grass and its paths are laid by LandService, so players
+			-- can build on them (Cam, 20 Dec).
+			local cx, cz = ZooLand.CellOf(position.X, position.Z)
+			if ZooLand.StarterCells[ZooLand.Key(cx, cz)] then
+				skipped += 1
+				continue
 			end
 		end
 		if name == "TicketBooth" or name == "MapBoard" then

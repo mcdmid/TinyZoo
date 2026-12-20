@@ -60,6 +60,12 @@ Config.Gacha = {
 }
 
 Config.Animals = {
+	-- Sea animals swim when they live in a water tank (the coral reef, Cam 20 Dec): studs above
+	-- the floor they glide at. The water is about 6 studs deep, so taller animals swim lower.
+	Swim = {
+		Clownfish = 1.0, Pufferfish = 1.0, Seahorse = 0.6, Octopus = 1.0, Stingray = 1.6,
+		SeaTurtle = 1.6, Dolphin = 1.2, CoralCrownSeaTurtle = 1.0, WhaleShark = 0.6,
+	} :: { [string]: number },
 	WalkSpeed = 2.5, -- studs per second
 	PauseMin = 1.5, -- seconds standing still between strolls
 	PauseMax = 4,
@@ -133,6 +139,7 @@ Config.Visitors = {
 -- The zookeeper who greets you in the car park. Her lines are in src/shared/Story.luau.
 Config.Zookeeper = {
 	Name = "Zookeeper Nikki",
+	BusyRating = 60, -- zoo rating at which she chats about how popular the zoo is
 	GreetDelay = 2, -- seconds after a new player spawns before she says hello
 	-- After the tutorial she walks the paths: stands at the entrance for a while, then
 	-- sometimes goes to check on an enclosure or two.
@@ -177,7 +184,7 @@ Config.Land = {
 	-- per tile, all back when it's taken up. Laying a different style over a path swaps it.
 	PathStyles = {
 		{ Id = "Dirt", Name = "Dirt track", Icon = "🟫", Price = 0, Blurb = "Soft packed earth with pebbles" },
-		{ Id = "Brick", Name = "Brick path", Icon = "🧱", Price = 5, Blurb = "Warm bricks, like the starter garden" },
+		{ Id = "Brick", Name = "Brick path", Icon = "🧱", Price = 5, Blurb = "Warm red bricks" },
 		{ Id = "Stepping", Name = "Stepping stones", Icon = "🪨", Price = 3, Blurb = "Round stones and daisies in the grass" },
 		{ Id = "Boardwalk", Name = "Boardwalk", Icon = "🪵", Price = 6, Blurb = "Chunky wooden planks" },
 		{ Id = "Stone", Name = "Stone slabs", Icon = "⬜", Price = 8, Blurb = "Pale flagstones with a little moss" },
@@ -443,5 +450,16 @@ Config.Dev = {
 Config.Book = {
 	RewardSpins = 25,
 }
+
+-- Enclosures that are water tanks (Cam, 20 Dec), by gacha zone: the water inside the glass.
+Config.WaterTanks = {
+	["13_CoralReef"] = {
+		Depth = 6, -- studs; the glass walls are a little taller
+		Colour = Color3.fromHex("1a8fd6"),
+		Transparency = 0.72,
+		Surface = Color3.fromHex("5cc8f5"),
+		SurfaceTransparency = 0.82,
+	},
+} :: { [string]: { Depth: number, Colour: Color3, Transparency: number, Surface: Color3, SurfaceTransparency: number } }
 
 return Config

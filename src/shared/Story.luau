@@ -48,6 +48,92 @@ Story.Chat = {
 	"I'll be by the entrance most of the time, saying hello to the visitors.",
 }
 
+-- Chatting with Nikki once the tutorial is over (Cam, 20 Dec: "more natural language
+-- dialogue... like Animal Crossing, Stardew Valley"). Each chat is a hello, one topic, and
+-- sometimes a goodbye. Topics that mention the zoo are filled in by ZookeeperService:
+-- %s is the player's name in Hello/Again; the Zoo lines say what each %s is.
+Story.Talk = {
+	Hello = {
+		"Oh, hi %s!",
+		"Hey there, %s!",
+		"%s! Good timing, I was just thinking about you.",
+		"Oh! You made me jump. Hi, %s!",
+		"Hello hello, %s!",
+		"Hiya, %s! Lovely day for it, isn't it?",
+		"%s! Come here, come here, I've got something to tell you.",
+	},
+	-- Talking to her again within a couple of minutes.
+	Again = {
+		"Back again, %s? I don't mind one bit.",
+		"You're very chatty today, %s! I love it.",
+		"Hmm? Did you forget something, %s?",
+		"Oh, it's you again! Hello again, %s.",
+	},
+	-- Little things about Nikki and the zoo.
+	Musings = {
+		{ "I tried to teach the frogs a song this morning.", "They only know one note. But they sing it with feeling." },
+		{ "Do you ever wonder what the animals dream about?", "I reckon it's snacks. It's always snacks." },
+		{ "I found one of your grandmother's old notebooks in the shed.", "Every page is just animal doodles and 'remember to buy more hay'. She was so organised." },
+		{ "Some mornings I get here early, before anyone else.", "It's so quiet you can hear the animals yawning. Best part of my day." },
+		{ "A little girl asked me today if the animals have names.", "I told her they all do. Then I spent my lunch break making them up." },
+		{ "I've been practising my animal noises.", "Ahem... *hoot*. Hmm. That was meant to be a frog." },
+		{ "Your grandmother used to say you can tell a good zoo by its happiest animal.", "I think ours is doing just fine." },
+		{ "I keep a jar of treats in my apron pocket.", "Don't tell the visitors. They'll want some too." },
+		{ "Do you know what I love most about this place?", "Every day is a little bit different. Just like the animals." },
+		{ "If you ever need a break, the benches by the paths are very comfy.", "I've 'tested' them all. For science." },
+		{ "The visitors keep asking me which animal is my favourite.", "I always say whichever one is looking at me right now." },
+		{ "I like to hum while I sweep the paths.", "The birds have started humming back. Or maybe they're complaining." },
+	},
+	-- December (UTC), mixed in with the musings.
+	Winter = {
+		{ "Brrr, it's getting chilly!", "I knitted a few of the little ones tiny scarves. They mostly chewed them, but it's the thought that counts." },
+		{ "It's nearly the holidays!", "Your grandmother used to hang lights on every fence post. Maybe we should too?" },
+		{ "Have you got your cosy socks out yet?", "I'm wearing two pairs. Zookeeping is cold work." },
+	},
+	-- About the zoo. Each %s is filled in as the comment says.
+	Newest = { -- the newest animal's name
+		{ "Have you said hello to the %s yet?", "I think they're still getting used to everything. Give them a little wave!" },
+		{ "The %s keeps following me round the fence when I walk past.", "I think we're friends now." },
+	},
+	Rarest = { -- the rarest animal's name, then its rarity in lower case
+		{ "I still can't believe we have a %s.", "A %s one! Your grandmother would have dropped her watering can." },
+		{ "The visitors go all quiet when they see the %s.", "That's how you know it's %s. They just stare." },
+	},
+	Count = { -- how many animals live in the zoo
+		{ "We're looking after %s animals now!", "I've given every single one a nickname. Don't tell anyone." },
+		{ "%s animals! When I started here, it was just me and a very grumpy goose.", "Look how far we've come." },
+	},
+	Enclosures = { -- how many enclosures there are
+		{ "%s enclosures, and every one of them is someone's home.", "That's a lot of homes to be proud of." },
+	},
+	Visitors = { -- no fill
+		{ "Did you see that family by the entrance?", "The little one wouldn't stop pointing at everything. That's the best kind of visitor." },
+		{ "A visitor told me this is their favourite zoo.", "I said, 'Mine too!' and they laughed. I wasn't joking." },
+	},
+	NoVisitors = { -- the ticket office isn't open yet
+		{ "It's peaceful without any visitors...", "But I can't wait to see people's faces when we open the gates!" },
+	},
+	Busy = { -- the zoo's rating is high (Config.Zookeeper.BusyRating)
+		{ "We're getting so popular! The queue at the gate went all the way to the car park.", "Well. Nearly. It felt like it, anyway." },
+	},
+	Likes = { -- how many likes the zoo has had
+		{ "Guess what? %s keepers have liked our zoo!", "I printed them out and stuck them on the fridge. Metaphorically." },
+	},
+	Stamps = { -- how many passport stamps the player has
+		{ "You've got %s stamps in your passport now!", "Where's your favourite place you've flown to? Not counting here, obviously." },
+	},
+	NoToilets = { -- the zoo has visitors but no toilets
+		{ "Erm, %s...", "I don't want to be rude, but a few visitors are doing a funny little dance. A toilet block might help!" },
+	},
+	-- Sometimes she finishes with one of these.
+	Bye = {
+		"Anyway, I'd better get back to it. Give me a shout if you need me!",
+		"Right! These buckets won't fill themselves. See you, %s!",
+		"Okay, I'll let you get on. Have fun!",
+		"Oh! I think I hear the feeding bell. Gotta dash!",
+	},
+}
+
 -- If the player hasn't tried build mode after a while (Config.Zookeeper.BuildNudgeAfter),
 -- she walks over and says this.
 Story.BuildNudge = {

@@ -114,6 +114,43 @@ local NO_DECOR = {
 	{ MinX = -10, MaxX = -5, MinZ = 11, MaxZ = 16 }, -- turnstiles
 	{ MinX = 5, MaxX = 10, MinZ = 11, MaxZ = 16 },
 } :: { ZooAreas.Rect }
+-- The starter garden's ground cells, read from the map (Cam, 20 Dec: build paths, buildings
+-- and enclosures on its grass too). "Path" = the garden's own path (dirt, can't be taken up),
+-- "Grass" = free to build on. Its four fixed enclosures, the ticket office, the turnstiles and
+-- the edge blocks aren't in here. LandService lays these cells instead of MapBuilder.
+ZooLand.StarterCells = {} :: { [string]: string }
+do
+	local function inside(r: ZooAreas.Rect, x: number, z: number): boolean
+		return x > r.MinX and x < r.MaxX and z > r.MinZ and z < r.MaxZ
+	end
+	for _, item in MapLayout.Items do
+		local name, p = item.Name, item.Position
+		local isPath = string.sub(name, 1, 11) == "Tile_Cobble"
+		local isGrass = string.sub(name, 1, 11) == "Tile_Grass_"
+		if (isPath or isGrass) and inside(STARTER, p.X, p.Z) then
+			local fixed = false
+			for _, plot in MapLayout.Plots do
+				if p.X > plot.Min.X and p.X < plot.Max.X and p.Z > plot.Min.Z and p.Z < plot.Max.Z then
+					fixed = true
+				end
+			end
+			for _, r in NO_DECOR do
+				if inside(r, p.X, p.Z) then
+					fixed = true
+				end
+			end
+			if not fixed then
+				local cx, cz = ZooLand.CellOf(p.X, p.Z)
+				ZooLand.StarterCells[ZooLand.Key(cx, cz)] = if isPath then "Path" else "Grass"
+			end
+		end
+	end
+end
+
+local function starterGrassCell(cx: number, cz: number): boolean
+	return ZooLand.StarterCells[ZooLand.Key(cx, cz)] == "Grass"
+end
+
 local function onStarterLand(x: number, z: number, margin: number): boolean
 	if not ZooAreas.InRect(STARTER, x, z) then
 		return false
@@ -231,8 +268,11 @@ function ZooLand.CheckEnclosure(state: State, cx: number, cz: number, turn: numb
 	for i = 0, PLOT - 1 do
 		for j = 0, PLOT - 1 do
 			local x, z = (cx + i + 0.5) * CELL, (cz + j + 0.5) * CELL
-			if not ZooLand.AreaAt(state.Owned, x, z) then
-				return false, "Enclosures go on land you've bought (past the starter garden)."
+			if not (ZooLand.AreaAt(state.Owned, x, z) or starterGrassCell(cx + i, cz + j)) then
+				if ZooLand.StarterCells[ZooLand.Key(cx + i, cz + j)] == "Path" then
+					return false, "That's on the garden's main path."
+				end
+				return false, "Enclosures go on your zoo's grass."
 			end
 			-- Paths underneath are fine (Cam, 17 Dec): they're taken up when it's built.
 			local other = ZooLand.PlotAtCell(state, cx + i, cz + j)
@@ -275,10 +315,13 @@ end
 -- same style can still be re-laid to turn it.
 function ZooLand.CheckPath(state: State, cx: number, cz: number, style: string?, turn: number?): (boolean, string?)
 	local centre = ZooLand.CellCentre(cx, cz)
-	if not ZooLand.AreaAt(state.Owned, centre.X, centre.Z) then
-		return false, "Paths go on land you've bought (past the starter garden)."
-	end
 	local k = ZooLand.Key(cx, cz)
+	if ZooLand.StarterCells[k] == "Path" then
+		return false, "There's a path here already."
+	end
+	if not (ZooLand.AreaAt(state.Owned, centre.X, centre.Z) or starterGrassCell(cx, cz)) then
+		return false, "Paths go on your zoo's grass."
+	end
 	if state.Paths[k] and (style == nil or ZooLand.StyleOf(state, k) == style)
 		and (turn == nil or state.PathTurns[k] == turn) then
 		return false, "There's a path here already."
@@ -321,7 +364,9 @@ function ZooLand.CheckAmenity(state: State, kind: Amenities.Kind, hx: number, hz
 	while x < maxX do
 		local z = minZ + half / 2
 		while z < maxZ do
-			if not (ZooLand.AreaAt(state.Owned, x, z) or onStarterGrass(x, z)) then
+			local hcx, hcz = ZooLand.CellOf(x, z)
+			if not (ZooLand.AreaAt(state.Owned, x, z) or onStarterGrass(x, z)
+				or ZooLand.StarterCells[ZooLand.Key(hcx, hcz)] ~= nil) then
 				return false, "Buildings go on your zoo's grass or paths."
 			end
 			if nearPlot(state, x, z, 0) then

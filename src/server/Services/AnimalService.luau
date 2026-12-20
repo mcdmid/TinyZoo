@@ -64,6 +64,8 @@ type Animal = {
 	NextDen: number, -- os.clock() when it may hide in a den again
 	DenGoal: DenState?, -- walking to this den's doorway
 	Hide: Hide?,
+	Swim: number?, -- sea animals in a water tank: studs above the floor they glide at (Config.Animals.Swim)
+	Seed: number, -- offsets its bobbing, so swimmers don't all bob together
 }
 
 type Pen = {
@@ -74,6 +76,7 @@ type Pen = {
 	Dens: { DenState },
 	Animals: { Animal },
 	Folder: Folder,
+	Water: boolean?, -- a water tank (the coral reef): sea animals swim in it
 }
 
 local INSET = 1.2 -- keep this far inside the fence
@@ -221,6 +224,18 @@ local function randomSpot(pen: Pen, me: Animal?, from: Vector2?, radius: number)
 end
 
 local function place(pen: Pen, a: Animal, hop: number)
+	if a.Swim and pen.Water then
+		-- Swimming (Cam, 20 Dec): glide at a steady depth with a slow bob and sway, rising
+		-- smoothly over rocks instead of hopping.
+		local t = a.JumpT
+		local base = if t < 1 then a.JumpFrom + (a.Level - a.JumpFrom) * (t * t * (3 - 2 * t)) else a.Level
+		local now = os.clock() + a.Seed
+		local y = base + a.Swim + math.sin(now * 1.7) * 0.3
+		a.Part.CFrame = CFrame.new(a.Pos.X, pen.Ground + y + a.HalfHeight, a.Pos.Y)
+			* CFrame.Angles(0, a.Yaw + Config.ModelFacingYaw, 0)
+			* CFrame.Angles(math.sin(now * 1.1) * 0.06, 0, math.sin(now * 1.3) * 0.08)
+		return
+	end
 	local y = a.Level
 	if a.JumpT < 1 then
 		local t = a.JumpT
@@ -347,6 +362,9 @@ end
 
 -- Maybe send an animal that's ready to hide to a free den's doorway. True if it's going.
 local function tryDen(pen: Pen, a: Animal): boolean
+	if a.Swim and pen.Water then
+		return false -- swimmers stay out in the water
+	end
 	local cfg = Config.Animals
 	if #pen.Dens == 0 or os.clock() < a.NextDen or rng:NextNumber() > cfg.DenChance then
 		return false
@@ -449,6 +467,9 @@ local function stepAnimal(pen: Pen, a: Animal, dt: number)
 	advanceJump(a, dt)
 	if a.Wait > 0 then
 		a.Wait -= dt
+		if a.Swim and pen.Water then
+			a.Yaw += math.sin(os.clock() * 0.7 + a.Seed) * dt * 0.25
+		end
 		place(pen, a, 0)
 		if a.Wait <= 0 then
 			releaseDen(a)
@@ -617,6 +638,14 @@ function AnimalService.SetDens(plot: number, dens: { Den })
 end
 
 -- Removes a plot's enclosure area and every animal in it.
+-- Marks a plot's enclosure as a water tank (or not), so its sea animals swim.
+function AnimalService.SetWater(plot: number, water: boolean)
+	local pen = pens[plot]
+	if pen then
+		pen.Water = water
+	end
+end
+
 function AnimalService.ClearPen(plot: number)
 	local pen = pens[plot]
 	if pen then
@@ -690,6 +719,8 @@ function AnimalService.AddAnimal(plot: number, id: string, pop: boolean?): boole
 		JumpFrom = 0,
 		JumpT = 1,
 		NextDen = os.clock() + rng:NextNumber(Config.Animals.DenFirstMin, Config.Animals.DenFirstMax),
+		Swim = Config.Animals.Swim[id],
+		Seed = rng:NextNumber(0, 100),
 	}
 	-- Somewhere free if possible; otherwise the middle (it will find room as others move).
 	local spot = randomSpot(pen, nil, nil, radius)

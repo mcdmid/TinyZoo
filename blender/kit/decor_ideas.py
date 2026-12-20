@@ -141,14 +141,43 @@ def mossy_rocks():
 
 
 def bamboo():
+    """The enclosure kit's leafy bamboo clump (build_penkit.bamboo_clump), just taller
+    (Cam, 20 Dec): slim 2x2 stalks with dark joints, leaf sprays off the upper joints and a
+    tuft on top. No stone slab: the stalks meet the grass, so clumps can sit close together."""
+    import random
+    green = [H('#8fcf6a'), H('#7ab85a'), H('#a8dc7a')]
+    node = H('#8f8a40')
+    leaf = [H('#5fae4a'), H('#4f9a40'), H('#7cc95f')]
     v = Vox()
-    for (x, y, h) in ((6, 8, 40), (12, 12, 46), (17, 7, 36), (9, 16, 32), (19, 15, 42)):
-        for z in range(0, h):
-            cyl(v, x, y, z, z + 1, 1.5, X['bamboo_d'] if z % 8 == 0 else X['bamboo'])
-        for t in range(1, 6):
-            v.d[(x + t, y, h - 6 + t // 2)] = C['leaf']
-            v.d[(x - t, y + 1, h - 10 + t // 2)] = C['leaf']
-    # No stone slab (Cam, 20 Dec): the stalks meet the grass, so clumps can sit close together.
+
+    def stalk(x, y, h, lean, seed):
+        r = random.Random(seed)
+        for i in range(h):
+            px = x + (i * lean) // 12
+            c = node if i % 6 == 5 else green[(i // 6) % 3]
+            for dx in (0, 1):
+                for dy in (0, 1):
+                    v.d[(px + dx, y + dy, i)] = c
+            if i % 6 == 5 and i > 8:
+                sx, sy = r.choice(((1, 0), (-1, 0), (0, 1), (0, -1)))
+                for k in range(1, 6):
+                    lx = px + (2 if sx > 0 else -1 if sx < 0 else 0) + sx * k
+                    ly = y + (2 if sy > 0 else -1 if sy < 0 else 0) + sy * k
+                    lz = i + k // 2
+                    v.d[(lx, ly, lz)] = leaf[k % 3]
+                    v.d[(lx + sy, ly + sx, lz)] = leaf[(k + 1) % 3]
+        top = x + (h * lean) // 12
+        for k, (dx, dy) in enumerate(((0, 0), (1, 0), (0, 1), (1, 1), (-1, 0), (2, 1), (0, -1), (1, 2))):
+            v.d[(top + dx, y + dy, h + (1 if k < 4 else 0))] = leaf[k % 3]
+
+    # Same five stalks as the enclosure clump, about half again as tall.
+    for i, (dx, dy, h, lean) in enumerate(((4, 5, 44, -2), (8, 9, 54, 0), (11, 4, 40, 3), (5, 11, 34, -1), (12, 11, 48, 2))):
+        stalk(dx + 2, dy + 2, h, lean, i)
+    # a few fallen leaves round the foot
+    for x in range(4, 19):
+        for y in range(4, 19):
+            if math.hypot(x - 10, y - 10) < 6.5 and (x * 3 + y) % 4 == 0 and (x, y, 0) not in v.d:
+                v.d[(x, y, 0)] = leaf[(x + y) % 3]
     return v
 
 

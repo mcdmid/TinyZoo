@@ -472,6 +472,10 @@ local function cellKind(state: ZooLand.State, data: PlayerData.Data?, cx: number
 		local pen = if saved then PenCatalog.ById[saved.Pen] else nil
 		return if pen and (pen.OwnFloor or pen.Design) then "None" else "Lawn"
 	end
+	-- The starter garden's own paths are dirt (Cam, 20 Dec: "dirt floor, not brick").
+	if ZooLand.StarterCells[k] == "Path" then
+		return "Path:Dirt"
+	end
 	return "Grass"
 end
 
@@ -612,12 +616,43 @@ local function buildOwned(area: ZooAreas.Area, parent: Instance, pop: boolean)
 	layArea(area, parent, state, data, pop)
 	-- Swap the zoo's edge blocks for path where the land joins the starter garden, so the
 	-- player has somewhere to start their paths from.
-	local rng = Random.new(#area.Id * 97)
 	for _, at in area.Opens do
 		MapBuilder.SetEdgeOpen(at, true)
-		local tile = piece(parent, COBBLE[rng:NextInteger(1, #COBBLE)], Vector3.new(at.X, 4.375, at.Z), 0)
+		local ocx, ocz = ZooLand.CellOf(at.X, at.Z)
+		local tile = layTile(parent, "Path:Dirt", ocx, ocz) -- dirt like the garden's paths (Cam, 20 Dec)
 		if tile and pop then
 			popTile(tile, Workspace:GetServerTimeNow())
+		end
+	end
+end
+
+-- The starter garden's grass and paths (ZooLand.StarterCells), so players can build there.
+local starterModel: Model? = nil
+local function layStarter(state: ZooLand.State?, data: PlayerData.Data?)
+	local model = starterModel
+	if not model then
+		local m = Instance.new("Model")
+		m.Name = "Land_Starter"
+		m.Parent = areasFolder
+		starterModel = m
+		model = m
+	end
+	local land = state or ZooLand.FromData({ Areas = {} })
+	for k in ZooLand.StarterCells do
+		local cx, cz = ZooLand.ParseKey(k)
+		if cx and cz then
+			local kind = cellKind(land, data, cx, cz)
+			local current = cellTiles[k]
+			if not current or current.Kind ~= kind then
+				if current and current.Part then
+					current.Part:Destroy()
+				end
+				local part = layTile(model :: Model, kind, cx, cz)
+				cellTiles[k] = { Part = part, Kind = kind, Area = "Starter" }
+				if current then
+					popTile(part, Workspace:GetServerTimeNow())
+				end
+			end
 		end
 	end
 end
@@ -636,6 +671,7 @@ function LandService.Refresh()
 			layArea(area, model, state, data, false)
 		end
 	end
+	layStarter(state, data)
 end
 
 local function fence(parent: Instance, r: ZooAreas.Rect)
@@ -713,6 +749,7 @@ local function renderArea(area: ZooAreas.Area, own: { [string]: boolean }, pop: 
 end
 
 local function renderAll()
+	layStarter(PlotService.LandState(), PlotService.ZooData())
 	local own = owned()
 	for _, area in ZooAreas.List do
 		if area.Id ~= "Starter" then
@@ -779,6 +816,7 @@ function LandService.Start()
 	areasFolder.Name = "Land"
 	areasFolder.Parent = Workspace
 	buildFields()
+	layStarter(nil, nil)
 	PlotService.SetBeforeRender(renderAll)
 	PlotService.OnLandChanged(LandService.Refresh)
 	buyLand.OnServerInvoke = onBuyLand
