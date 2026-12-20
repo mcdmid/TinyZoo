@@ -303,9 +303,9 @@ Config.GamePasses = {
 	AutoRoll = { Id = 2128872358, Price = 249 },
 	-- One-time starter pack (Cam, 17 Dec): see Config.StarterPack.
 	StarterPack = { Id = 2130368361, Price = 249 },
-	-- Robux decor packs (Cam, 17 Dec). Id 0 until the passes are made on Creator Hub.
-	SweetTreats = { Id = 0, Price = 299 },
-	SpringBlossom = { Id = 0, Price = 399 },
+	-- Robux decor packs (Cam, 17 Dec; passes made on Creator Hub 20 Dec).
+	SweetTreats = { Id = 2130779228, Price = 299 },
+	SpringBlossom = { Id = 2130395502, Price = 399 },
 }
 
 -- The decor packs as the Shop and Build menu show them. Key = the game pass above; the pieces
