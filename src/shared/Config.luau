@@ -349,6 +349,9 @@ Config.Visiting = {
 	OnlineSeconds = 150, -- an open zoo re-registers itself every minute; it's gone this long after
 	HubZoos = 16, -- billboards on Zoo Island (10-20, Cam)
 	HubPlayers = 20, -- a hub server takes this many before a new one opens
+	-- A zoo holds its keeper + 5 visitors (Cam, 21 Dec). The place's Max players on Creator
+	-- Hub is 20 so Zoo Island can fill up; zoo servers turn extras away themselves.
+	ZooPlayers = 6,
 	-- The default billboard photo (isometric): camera direction from the zoo's middle.
 	PhotoYaw = 45,
 	PhotoPitch = 35,

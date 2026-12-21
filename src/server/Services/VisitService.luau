@@ -255,7 +255,7 @@ local function registerTour()
 		return
 	end
 	local zoo = PlotService.ZooData()
-	local entry = { J = game.JobId, A = accessCode, N = PlotService.ZooName(), T = true, G = if zoo then zoo.Gate else "Open" }
+	local entry = { J = game.JobId, A = accessCode, N = PlotService.ZooName(), T = true, G = if zoo then zoo.Gate else "Open", P = #Players:GetPlayers() }
 	pcall(function()
 		(online :: MemoryStoreSortedMap):UpdateAsync(tostring(tourHost), function(old: any)
 			if type(old) == "table" and not old.T and old.J ~= game.JobId then
@@ -300,7 +300,7 @@ local function register()
 		return
 	end
 	local data = PlayerData.Get(o)
-	local entry = { J = game.JobId, A = accessCode, N = o.DisplayName, G = if data then data.Gate else "Open" }
+	local entry = { J = game.JobId, A = accessCode, N = o.DisplayName, G = if data then data.Gate else "Open", P = #Players:GetPlayers() }
 	local ok = pcall(function()
 		(online :: MemoryStoreSortedMap):SetAsync(tostring(o.UserId), entry, cfg.OnlineSeconds)
 	end)
@@ -405,6 +405,9 @@ local function flyToZoo(player: Player, userId: number): (boolean, any)
 	local allowed, why = gateAllows(player, userId, entry.G, entry.N)
 	if not allowed then
 		return false, why
+	end
+	if type(entry.P) == "number" and entry.P >= cfg.ZooPlayers then
+		return false, "That zoo is full right now. Try again in a little while!"
 	end
 	local options
 	if type(entry.A) == "string" then
@@ -914,6 +917,27 @@ local function joined(player: Player)
 	end
 	local function ready()
 		ensureCode(player)
+		-- One zoo per server (Cam, 21 Dec: server size). A stranger who lands in someone else's
+		-- public zoo from the Play button goes to a zoo of their own; a full zoo sends extras home.
+		if mode == "Zoo" and not RunService:IsStudio() and owner() ~= nil and owner() ~= player then
+			local visiting = type(tdata) == "table" and (tdata.Visit ~= nil or tdata.Tour ~= nil)
+			local following = player.FollowUserId ~= 0
+			local msg: string? = nil
+			if game.PrivateServerId == "" and not visiting and not following then
+				msg = "Taking you to your own zoo! ✈"
+			elseif #Players:GetPlayers() > cfg.ZooPlayers then
+				msg = "This zoo is full right now, so we're flying you home ✈"
+			end
+			if msg then
+				PlotService.Notify(player, msg)
+				task.delay(2, function()
+					if player.Parent then
+						VisitService.GoHome(player)
+					end
+				end)
+				return
+			end
+		end
 		if mode == "Zoo" and owner() == player then
 			collectGifts(player)
 			applyPending(player)
