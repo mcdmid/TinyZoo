@@ -12,6 +12,7 @@ local MapLayout = require(Shared:WaitForChild("MapLayout"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local Landmarks = require(Shared:WaitForChild("Landmarks"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
+local EarlyArrivals = require(script.Parent:WaitForChild("EarlyArrivals"))
 local BuildingSet = require(Shared:WaitForChild("BuildingSet"))
 local ZooLand = require(Shared:WaitForChild("ZooLand"))
 
@@ -68,7 +69,7 @@ local function makeCarParkWalls(parent: Instance)
 	end
 end
 
-local function makeSpawn(parent: Instance)
+local function makeSpawn(parent: Instance): SpawnLocation
 	for _, inst in Workspace:GetDescendants() do
 		if inst:IsA("SpawnLocation") then
 			inst.Enabled = false
@@ -87,6 +88,7 @@ local function makeSpawn(parent: Instance)
 		decal:Destroy()
 	end
 	spawn.Parent = parent
+	return spawn
 end
 
 function MapBuilder.Start()
@@ -167,10 +169,11 @@ function MapBuilder.Start()
 	end
 
 	makeFloor(map)
-	makeSpawn(map)
+	local spawn = makeSpawn(map)
 	makeCarParkWalls(map)
 	map.Parent = Workspace
 	mapModel = map
+	EarlyArrivals.MoveTo(spawn.CFrame)
 	print(("[MapBuilder] Built %d of %d map pieces."):format(built, #MapLayout.Items - skipped))
 end
 
