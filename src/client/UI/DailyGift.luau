@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
+local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
@@ -142,8 +143,9 @@ function DailyGift.Start()
 	gui.DisplayOrder = -1 -- under the HUD's wishes card when it drops down
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	-- Mobile layout (Cam, 17 Dec): the 4th round button in the row, no labels under them.
-	local button = Theme.IconButton(gui, "", nil, Theme.ButtonCream, 60, UDim2.fromOffset(256, 212))
+	-- The 4th round menu button (HudLayout places them), no labels under them.
+	local button = Theme.IconButton(gui, "", nil, Theme.ButtonCream, 60)
+	HudLayout.Dock(gui, button, 4)
 	button.Name = "Gift"
 	local icon = DailyGift.Present(button, 40)
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -183,7 +185,9 @@ function DailyGift.Start()
 
 	-- What's running now.
 	local chip = Theme.Chip(gui, "", Theme.Sun, 17)
-	chip.Position = UDim2.fromOffset(20, 304)
+	HudLayout.Watch(function()
+		chip.Position = if Theme.IsTouch() then UDim2.fromOffset(8, HudLayout.CornerSize() + 10) else UDim2.fromOffset(20, 304)
+	end)
 	chip.Visible = false
 	task.spawn(function()
 		while gui.Parent do

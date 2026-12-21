@@ -14,6 +14,9 @@ local SCALE = { 0, 2, 4, 7, 9, 12, 14, 16, 19, 21 }
 
 local Players = game:GetService("Players")
 
+-- Cam, 21 Dec: effects 20% louder with the slider at full.
+local LOUDNESS = 1.2
+
 local function play(id: string, volume: number, speed: number, soften: number?)
 	-- Settings > Sound effects slider (0-1).
 	local level = Players.LocalPlayer:GetAttribute("SfxVol")
@@ -23,7 +26,7 @@ local function play(id: string, volume: number, speed: number, soften: number?)
 	end
 	local s = Instance.new("Sound")
 	s.SoundId = id
-	s.Volume = volume * scale
+	s.Volume = volume * scale * LOUDNESS
 	s.PlaybackSpeed = speed
 	local eq = Instance.new("EqualizerSoundEffect")
 	eq.HighGain = -(soften or 18)

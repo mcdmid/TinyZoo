@@ -7,6 +7,7 @@
 local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local Theme = {}
 
@@ -65,6 +66,12 @@ function Theme.IsTouch(): boolean
 		return preferred == Enum.PreferredInput.Touch
 	end
 	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+-- True on a phone-sized touch screen (not a tablet).
+function Theme.IsPhone(): boolean
+	local view = Workspace.CurrentCamera.ViewportSize
+	return Theme.IsTouch() and math.min(view.X, view.Y) < 500
 end
 
 -- True when key hints like "(R)" should show.
@@ -405,21 +412,58 @@ function Theme.CoinText(button: TextButton, text: string, noCoin: boolean?)
 	coin.Visible = not noCoin
 end
 
+-- A chunky drawn cross (or plus) in the middle of a button. Symbols like "✕", "✚" and "▼" come
+-- out blank on some devices, so anything that isn't an emoji is drawn.
+function Theme.Cross(parent: Instance, size: number, color: Color3, plus: boolean?): Frame
+	local holder = Instance.new("Frame")
+	holder.Name = "Cross"
+	holder.BackgroundTransparency = 1
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Position = UDim2.new(0.5, 0, 0.5, -2)
+	holder.Size = UDim2.fromOffset(size, size)
+	holder.Rotation = if plus then 0 else 45
+	holder.Parent = parent
+	for _, angle in { 0, 90 } do
+		local bar = Instance.new("Frame")
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Position = UDim2.fromScale(0.5, 0.5)
+		bar.Size = UDim2.new(1, 0, 0, math.floor(size * 0.27))
+		bar.Rotation = angle
+		bar.BackgroundColor3 = color
+		bar.Parent = holder
+		Theme.Round(bar, 999)
+	end
+	return holder
+end
+
+-- A drawn arrow pointing down ("there's more").
+function Theme.DownArrow(parent: Instance, size: number, color: Color3): Frame
+	local holder = Instance.new("Frame")
+	holder.Name = "DownArrow"
+	holder.BackgroundTransparency = 1
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Position = UDim2.fromScale(0.5, 0.5)
+	holder.Size = UDim2.fromOffset(size, size)
+	holder.Parent = parent
+	for _, side in { -1, 1 } do
+		local bar = Instance.new("Frame")
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Position = UDim2.fromScale(0.5 + side * 0.2, 0.5)
+		bar.Size = UDim2.fromScale(0.68, 0.24)
+		bar.Rotation = -side * 45
+		bar.BackgroundColor3 = color
+		bar.Parent = holder
+		Theme.Round(bar, 999)
+	end
+	return holder
+end
+
 -- A round peach button with a drawn cross (Animal Crossing style), for closing panels.
 -- The cross is two rounded bars, so it doesn't depend on a font having a "✕".
 function Theme.CloseButton(parent: Instance, position: UDim2): TextButton
 	local button = Theme.Button(parent, "", Theme.Peach, UDim2.fromOffset(Theme.TouchSize, Theme.TouchSize), position)
 	button.Name = "Close"
-	for _, angle in { 45, -45 } do
-		local bar = Instance.new("Frame")
-		bar.AnchorPoint = Vector2.new(0.5, 0.5)
-		bar.Position = UDim2.new(0.5, 0, 0.5, -2)
-		bar.Size = UDim2.fromOffset(26, 7)
-		bar.Rotation = angle
-		bar.BackgroundColor3 = Color3.new(1, 1, 1)
-		bar.Parent = button
-		Theme.Round(bar, 999)
-	end
+	Theme.Cross(button, 26, Color3.new(1, 1, 1))
 	return button
 end
 
@@ -439,6 +483,11 @@ function Theme.IconButton(parent: Instance, icon: string, caption: string?, colo
 		label.TextColor3 = Theme.Text
 		label.Text = caption
 		label.Parent = button
+		-- A cream edge, so it reads over grass, paths and buildings alike.
+		local edge = Instance.new("UIStroke")
+		edge.Color = Theme.Panel
+		edge.Thickness = 3
+		edge.Parent = label
 	end
 	return button
 end

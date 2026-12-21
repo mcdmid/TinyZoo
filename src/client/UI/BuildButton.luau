@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
+local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
 local UpgradesMenu = require(script.Parent:WaitForChild("UpgradesMenu"))
 local ZooBuildMenu = require(script.Parent:WaitForChild("ZooBuildMenu"))
 
@@ -44,8 +45,20 @@ function BuildButton.Start()
 
 	local button = Theme.IconButton(gui, "🔨", nil, Theme.Sun, 72)
 	button.Name = "Build"
-	button.AnchorPoint = Vector2.new(1, 0)
-	button.Position = UDim2.new(1, -16, 0, 88) -- just below Settings (top right)
+	-- Just below Settings with a mouse; on touch, above the jump button, under your thumb. (The
+	-- jump button comes and goes with the character, so this is checked again below.)
+	local function dock()
+		if Theme.IsTouch() then
+			local size = if Theme.IsPhone() then 72 else 92
+			button.Size = UDim2.fromOffset(size, size)
+			HudLayout.AboveJump(gui, button)
+		else
+			button.AnchorPoint = Vector2.new(1, 0)
+			button.Position = UDim2.new(1, -16, 0, 88)
+			button.Size = UDim2.fromOffset(72, 72)
+		end
+	end
+	HudLayout.Watch(dock)
 	button.Visible = false
 
 	-- Nikki suggested building: the button bobs until it's pressed.
@@ -94,6 +107,7 @@ function BuildButton.Start()
 			return
 		end
 		elapsed = 0
+		dock()
 		local root = Workspace:FindFirstChild("ZooPlots")
 		local isOwner = root ~= nil and root:GetAttribute("OwnerId") == player.UserId
 		local menuOpen = false
