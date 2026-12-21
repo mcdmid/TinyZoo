@@ -34,6 +34,15 @@ export type Box = {
 export type Den = { Centre: Vector2, Look: Vector2, Half: number, Door: DenDoors.Door? }
 local DEFAULT_DOOR: DenDoors.Door = { W = 1.875, H = 2.188, Depth = 1.875, Side = 0, Front = 0 }
 
+-- An animal's shape on the ground: a sausage as wide as its narrow side and as long as its long
+-- side. Long animals (the dinosaurs) used to count as circles as wide as they are long, so a few
+-- of them filled a whole enclosure and nobody could move.
+type Body = {
+	Wide: number, -- half the narrow side
+	Spine: number, -- from the middle to the centre of either rounded end
+	Sideways: boolean, -- wider than it is long (spread wings)
+}
+
 type DenState = { Den: Den, Busy: any? }
 
 type Hide = {
@@ -51,7 +60,10 @@ type Animal = {
 	Id: string,
 	Rarity: string,
 	Part: BasePart,
-	Radius: number,
+	Radius: number, -- reach of the long side: keeps any way it turns inside the fence
+	Body: Body,
+	Squashed: number, -- strolls in a row with nowhere to go
+	Squeeze: boolean, -- on a stroll that may brush past others, to get unstuck
 	HalfHeight: number,
 	Pos: Vector2, -- X, Z
 	Target: Vector2,
@@ -131,40 +143,70 @@ local function solidAt(pen: Pen, p: Vector2, radius: number, level: number): boo
 	return false
 end
 
--- The level an animal would stand at here, or nil if it can't stand here (outside the fence,
--- in something solid, or hanging half off the edge of a block).
-local function standLevel(pen: Pen, p: Vector2, radius: number): number?
+-- Which way the body's long side points for a heading.
+local function spineOf(body: Body, yaw: number): Vector2
+	if body.Sideways then
+		return Vector2.new(math.cos(yaw), -math.sin(yaw)) * body.Spine
+	end
+	return Vector2.new(math.sin(yaw), math.cos(yaw)) * body.Spine
+end
+
+local function yawTo(a: Vector2, b: Vector2): number
+	return math.atan2(b.X - a.X, b.Y - a.Y)
+end
+
+-- Is any part of the body in something solid?
+local function bodySolid(pen: Pen, p: Vector2, body: Body, yaw: number, level: number, pad: number): boolean
+	local spine = spineOf(body, yaw)
+	return solidAt(pen, p, pad, level) or solidAt(pen, p + spine, pad, level) or solidAt(pen, p - spine, pad, level)
+end
+
+-- The level an animal would stand at here, facing this way, or nil if it can't stand here
+-- (outside the fence, in something solid, or hanging half off the edge of a block).
+local function standLevel(pen: Pen, p: Vector2, radius: number, body: Body, yaw: number): number?
 	if not inArea(pen, p, radius) then
 		return nil
 	end
 	local level = heightAt(pen, p)
-	local r = radius * 0.8
-	for _, off in { Vector2.new(r, r), Vector2.new(-r, r), Vector2.new(r, -r), Vector2.new(-r, -r) } do
-		if math.abs(heightAt(pen, p + off) - level) > 0.3 then
-			return nil
+	local r = body.Wide * 0.8
+	local spine = spineOf(body, yaw)
+	for _, q in { p, p + spine, p - spine } do
+		for _, off in { Vector2.new(r, r), Vector2.new(-r, r), Vector2.new(r, -r), Vector2.new(-r, -r) } do
+			if math.abs(heightAt(pen, q + off) - level) > 0.3 then
+				return nil
+			end
 		end
 	end
-	if solidAt(pen, p, radius, level) then
+	if bodySolid(pen, p, body, yaw, level, body.Wide) then
 		return nil
 	end
 	return level
 end
 
-local function blocked(pen: Pen, p: Vector2, radius: number): boolean
-	return standLevel(pen, p, radius) == nil
-end
-
 -- Can an animal walk (and hop) in a straight line from a to b? Each hop is one block at most,
--- and it never brushes along the side of a block it isn't hopping onto.
-local function pathClear(pen: Pen, a: Vector2, b: Vector2, radius: number): boolean
+-- and it never brushes along the side of a block it isn't hopping onto or off.
+-- squeeze = it's stuck: let it turn on the spot even if its nose or tail brushes something.
+local function pathClear(
+	pen: Pen,
+	a: Vector2,
+	b: Vector2,
+	radius: number,
+	body: Body,
+	squeeze: boolean?
+): boolean
 	local delta = b - a
 	if delta.Magnitude < 0.05 then
 		return true
 	end
 	local dir = delta.Unit
+	local yaw = yawTo(a, b)
 	local steps = math.max(2, math.ceil(delta.Magnitude / 0.75))
 	local prev = heightAt(pen, a)
 	local prevP = a
+	local left: { [Box]: boolean } = {} -- blocks it has stood on along the way
+	for _, c in pen.Climbs do
+		left[c] = inBox(a, c, 0)
+	end
 	for i = 1, steps do
 		local p = a:Lerp(b, i / steps)
 		if not inArea(pen, p, radius) then
@@ -174,53 +216,152 @@ local function pathClear(pen: Pen, a: Vector2, b: Vector2, radius: number): bool
 		if math.abs(level - prev) > math.max(stepAt(pen, p), stepAt(pen, prevP)) then
 			return false
 		end
-		if solidAt(pen, p, radius * 0.8, level) then
+		if squeeze and (p - a).Magnitude < body.Spine then
+			if solidAt(pen, p, 0, level) then
+				return false
+			end
+		elseif bodySolid(pen, p, body, yaw, level, body.Wide * 0.8) then
 			return false
 		end
-		-- Higher blocks beside the path are walls unless it's about to hop onto them.
+		-- Higher blocks beside the path are walls unless it's about to hop onto them, or has
+		-- just hopped down off them.
 		local ahead = heightAt(pen, p + dir * radius)
 		for _, c in pen.Climbs do
 			local top = c.Top or 0
-			if top > level + 0.3 and math.abs(top - ahead) > 0.3 and inBox(p, c, radius * 0.6) then
+			if inBox(p, c, 0) then
+				left[c] = true
+			elseif
+				not left[c]
+				and top > level + 0.3
+				and math.abs(top - ahead) > 0.3
+				and inBox(p, c, body.Wide * 0.7)
+			then
 				return false
 			end
 		end
 		prev = level
 		prevP = p
 	end
-	return standLevel(pen, b, radius) ~= nil
+	return standLevel(pen, b, radius, body, yaw) ~= nil
 end
 
-local function tooClose(pen: Pen, me: Animal?, p: Vector2, radius: number): boolean
+local function pointToSegment(p: Vector2, a: Vector2, b: Vector2): number
+	local ab = b - a
+	local len2 = ab:Dot(ab)
+	local t = if len2 > 0 then math.clamp((p - a):Dot(ab) / len2, 0, 1) else 0
+	return (a + ab * t - p).Magnitude
+end
+
+local function segmentGap(a1: Vector2, a2: Vector2, b1: Vector2, b2: Vector2): number
+	local function side(p: Vector2, q: Vector2, r: Vector2): number
+		return (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X)
+	end
+	if side(a1, a2, b1) * side(a1, a2, b2) < 0 and side(b1, b2, a1) * side(b1, b2, a2) < 0 then
+		return 0 -- they cross
+	end
+	return math.min(
+		pointToSegment(a1, b1, b2),
+		pointToSegment(a2, b1, b2),
+		pointToSegment(b1, a1, a2),
+		pointToSegment(b2, a1, a2)
+	)
+end
+
+-- Studs between two animals' bodies (negative when they overlap).
+local function bodyGap(p: Vector2, yaw: number, body: Body, q: Vector2, otherYaw: number, other: Body): number
+	local s, o = spineOf(body, yaw), spineOf(other, otherYaw)
+	return segmentGap(p - s, p + s, q - o, q + o) - body.Wide - other.Wide
+end
+
+-- Would an animal standing here, facing this way, be too near another one or where it's going?
+local function tooClose(pen: Pen, me: Animal?, p: Vector2, body: Body, yaw: number): boolean
 	for _, other in pen.Animals do
 		if other ~= me then
-			local gap = radius + other.Radius + 0.6
-			if (other.Pos - p).Magnitude < gap or (other.Target - p).Magnitude < gap then
+			if bodyGap(p, yaw, body, other.Pos, other.Yaw, other.Body) < 0.6 then
 				return true
+			end
+			if (other.Target - other.Pos).Magnitude > 0.1 then
+				local goalYaw = yawTo(other.Pos, other.Target)
+				if bodyGap(p, yaw, body, other.Target, goalYaw, other.Body) < 0.6 then
+					return true
+				end
 			end
 		end
 	end
 	return false
 end
 
-local function randomSpot(pen: Pen, me: Animal?, from: Vector2?, radius: number): Vector2?
+-- Can this animal turn towards p and walk there without bumping into anyone standing about?
+-- squeeze = it's stuck, so turning may brush past others and it may walk out of an overlap.
+local function wayFree(pen: Pen, me: Animal, p: Vector2, squeeze: boolean): boolean
+	local body, yaw = me.Body, yawTo(me.Pos, p)
+	local turn = (yaw - me.Yaw + math.pi) % (2 * math.pi) - math.pi
+	local spine = if body.Sideways then Vector2.zero else spineOf(body, yaw)
+	local wide = if body.Sideways then body.Wide + body.Spine else body.Wide
+	for _, other in pen.Animals do
+		if other == me then
+			continue
+		end
+		if squeeze and bodyGap(me.Pos, yaw, body, other.Pos, other.Yaw, other.Body) < 0.1 then
+			continue
+		end
+		local o = spineOf(other.Body, other.Yaw)
+		local gap = segmentGap(me.Pos - spine, p + spine, other.Pos - o, other.Pos + o)
+		if gap < wide + other.Body.Wide + 0.1 then
+			return false
+		end
+		if not squeeze then
+			for i = 1, 4 do
+				if bodyGap(me.Pos, me.Yaw + turn * i / 4, body, other.Pos, other.Yaw, other.Body) < 0.1 then
+					return false
+				end
+			end
+		end
+	end
+	return true
+end
+
+-- Can this animal stroll to p from where it is?
+local function canStroll(pen: Pen, a: Animal, p: Vector2, squeeze: boolean): boolean
+	return not tooClose(pen, a, p, a.Body, yawTo(a.Pos, p))
+		and wayFree(pen, a, p, squeeze)
+		and pathClear(pen, a.Pos, p, a.Radius, a.Body, squeeze)
+end
+
+local function randomPoint(pen: Pen, onClimb: boolean, radius: number): Vector2
 	local a = pen.Area
+	if onClimb then
+		local c = pen.Climbs[rng:NextInteger(1, #pen.Climbs)]
+		return Vector2.new(rng:NextNumber(c.MinX, c.MaxX), rng:NextNumber(c.MinZ, c.MaxZ))
+	end
+	return Vector2.new(
+		rng:NextNumber(a.MinX + radius, a.MaxX - radius),
+		rng:NextNumber(a.MinZ + radius, a.MaxZ - radius)
+	)
+end
+
+-- Somewhere to stroll to next, or nil if there's nowhere right now.
+local function strollSpot(pen: Pen, a: Animal, squeeze: boolean): Vector2?
 	local climbFirst = #pen.Climbs > 0 and rng:NextNumber() < Config.Animals.ClimbChance
 	for i = 1, 40 do
-		local p = Vector2.new(rng:NextNumber(a.MinX, a.MaxX), rng:NextNumber(a.MinZ, a.MaxZ))
-		if climbFirst and i <= 20 then
-			local c = pen.Climbs[rng:NextInteger(1, #pen.Climbs)]
-			p = Vector2.new(rng:NextNumber(c.MinX, c.MaxX), rng:NextNumber(c.MinZ, c.MaxZ))
-		end
-		if
-			not blocked(pen, p, radius)
-			and not tooClose(pen, me, p, radius)
-			and (from == nil or pathClear(pen, from :: Vector2, p, radius))
-		then
+		local p = randomPoint(pen, climbFirst and i <= 20, a.Radius)
+		if canStroll(pen, a, p, squeeze) then
 			return p
 		end
 	end
 	return nil
+end
+
+-- Anywhere free to put an animal down, and the way to face there.
+local function freeSpot(pen: Pen, me: Animal): (Vector2?, number)
+	for _ = 1, 80 do
+		local p = randomPoint(pen, false, me.Radius)
+		local yaw = rng:NextNumber(0, 2 * math.pi)
+		if standLevel(pen, p, me.Radius, me.Body, yaw) and not tooClose(pen, me, p, me.Body, yaw) then
+			return p, yaw
+		end
+	end
+	return nil, me.Yaw
 end
 
 local function place(pen: Pen, a: Animal, hop: number)
@@ -374,11 +515,7 @@ local function tryDen(pen: Pen, a: Animal): boolean
 		local state = pen.Dens[(start + i - 1) % #pen.Dens + 1]
 		if state.Busy == nil then
 			local door = doorSpot(state.Den, a.Radius)
-			if
-				standLevel(pen, door, a.Radius) == 0
-				and not tooClose(pen, a, door, a.Radius)
-				and pathClear(pen, a.Pos, door, a.Radius)
-			then
+			if heightAt(pen, door) == 0 and canStroll(pen, a, door, false) then
 				state.Busy = a
 				a.DenGoal = state
 				a.Target = door
@@ -474,7 +611,13 @@ local function stepAnimal(pen: Pen, a: Animal, dt: number)
 		if a.Wait <= 0 then
 			releaseDen(a)
 			if not tryDen(pen, a) then
-				a.Target = randomSpot(pen, a, a.Pos, a.Radius) or a.Pos
+				-- After a few goes with nowhere to walk, squeeze past whoever is in the way.
+				a.Squeeze = a.Squashed >= 2
+				local spot = strollSpot(pen, a, a.Squeeze)
+				a.Squashed = if spot then 0 else a.Squashed + 1
+				a.Target = spot or a.Pos
+			else
+				a.Squeeze, a.Squashed = false, 0
 			end
 		end
 		return
@@ -493,12 +636,22 @@ local function stepAnimal(pen: Pen, a: Animal, dt: number)
 	local dir = toTarget.Unit
 	local nextPos = a.Pos + dir * math.min(dist, cfg.WalkSpeed * dt)
 
-	-- Stop (and later pick somewhere else) rather than walk into another animal.
-	for _, other in pen.Animals do
-		if other ~= a and (other.Pos - nextPos).Magnitude < a.Radius + other.Radius then
-			a.Target = a.Pos
-			a.Wait = rng:NextNumber(0.5, 1.5)
-			return
+	local wantYaw = math.atan2(dir.X, dir.Y) -- heading; Config.ModelFacingYaw is added when placing
+	local diff = (wantYaw - a.Yaw + math.pi) % (2 * math.pi) - math.pi
+	local nextYaw = a.Yaw + diff * math.min(1, dt * 8)
+
+	-- Stop (and later pick somewhere else) rather than walk into another animal. Walking away
+	-- from one it already touches is fine.
+	if not a.Squeeze then
+		for _, other in pen.Animals do
+			if other ~= a then
+				local gap = bodyGap(nextPos, nextYaw, a.Body, other.Pos, other.Yaw, other.Body)
+				if gap < 0 and gap < bodyGap(a.Pos, a.Yaw, a.Body, other.Pos, other.Yaw, other.Body) then
+					a.Target = a.Pos
+					a.Wait = rng:NextNumber(0.5, 1.5)
+					return
+				end
+			end
 		end
 	end
 
@@ -512,9 +665,7 @@ local function stepAnimal(pen: Pen, a: Animal, dt: number)
 		end
 		a.JumpFrom, a.Level, a.JumpT = from, level, 0
 	end
-	local wantYaw = math.atan2(dir.X, dir.Y) -- heading; Config.ModelFacingYaw is added when placing
-	local diff = (wantYaw - a.Yaw + math.pi) % (2 * math.pi) - math.pi
-	a.Yaw += diff * math.min(1, dt * 8)
+	a.Yaw = nextYaw
 	a.Phase += dt * cfg.WalkSpeed * 2.2
 	place(pen, a, math.abs(math.sin(a.Phase)) * cfg.HopHeight)
 end
@@ -580,10 +731,11 @@ function AnimalService.SetObstacles(plot: number, obstacles: { Box })
 		if a.Hide then
 			continue
 		end
-		local level = standLevel(pen, a.Pos, a.Radius)
+		local level = standLevel(pen, a.Pos, a.Radius, a.Body, a.Yaw)
 		if level == nil then
-			local spot = randomSpot(pen, a, nil, a.Radius)
+			local spot, yaw = freeSpot(pen, a)
 			if spot then
+				a.Yaw = yaw
 				setSpot(pen, a, spot)
 				a.Wait = rng:NextNumber(0.5, 1.5)
 			end
@@ -591,7 +743,7 @@ function AnimalService.SetObstacles(plot: number, obstacles: { Box })
 			-- A block was built under it or picked up from under it: hop to the new level.
 			a.JumpFrom, a.Level, a.JumpT = a.Level, level, 0
 			a.Target = a.Pos
-		elseif not pathClear(pen, a.Pos, a.Target, a.Radius) then
+		elseif not pathClear(pen, a.Pos, a.Target, a.Radius, a.Body) then
 			a.Target = a.Pos
 		end
 		place(pen, a, 0)
@@ -704,11 +856,15 @@ function AnimalService.AddAnimal(plot: number, id: string, pop: boolean?): boole
 	part.CanCollide = false
 	local size = part.Size
 	local radius = math.max(size.X, size.Z) / 2 * 0.85
+	local wide = math.min(size.X, size.Z) / 2 * 0.85
 	local a: Animal = {
 		Id = id,
 		Rarity = rarityById[id] or "Common",
 		Part = part,
 		Radius = radius,
+		Body = { Wide = wide, Spine = radius - wide, Sideways = size.X > size.Z },
+		Squashed = 0,
+		Squeeze = false,
 		HalfHeight = size.Y / 2,
 		Pos = Vector2.zero,
 		Target = Vector2.zero,
@@ -723,7 +879,8 @@ function AnimalService.AddAnimal(plot: number, id: string, pop: boolean?): boole
 		Seed = rng:NextNumber(0, 100),
 	}
 	-- Somewhere free if possible; otherwise the middle (it will find room as others move).
-	local spot = randomSpot(pen, nil, nil, radius)
+	local spot, yaw = freeSpot(pen, a)
+	a.Yaw = yaw
 	if not spot then
 		local area = pen.Area
 		spot = Vector2.new((area.MinX + area.MaxX) / 2, (area.MinZ + area.MaxZ) / 2)
