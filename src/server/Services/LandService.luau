@@ -460,6 +460,8 @@ local GRASS = { "Tile_Grass_1", "Tile_Grass_1", "Tile_Grass_2", "Tile_Grass_2", 
 
 -- What a cell of bought land should show: "Path", "Lawn" (under an enclosure that has no
 -- floor of its own), "None" (under one that does) or "Grass".
+local openEdge: { [string]: boolean } = {} -- starter edge cells opened onto bought land
+
 local function cellKind(state: ZooLand.State, data: PlayerData.Data?, cx: number, cz: number): string
 	local k = ZooLand.Key(cx, cz)
 	if state.Paths[k] then
@@ -472,8 +474,9 @@ local function cellKind(state: ZooLand.State, data: PlayerData.Data?, cx: number
 		local pen = if saved then PenCatalog.ById[saved.Pen] else nil
 		return if pen and (pen.OwnFloor or pen.Design) then "None" else "Lawn"
 	end
-	-- The starter garden's own paths are dirt (Cam, 20 Dec: "dirt floor, not brick").
-	if ZooLand.StarterCells[k] == "Path" then
+	-- The starter garden's own paths are dirt (Cam, 20 Dec: "dirt floor, not brick"), and so
+	-- are the gaps in its edge where bought land joins on.
+	if ZooLand.StarterCells[k] == "Path" or openEdge[k] then
 		return "Path:Dirt"
 	end
 	return "Grass"
@@ -604,28 +607,6 @@ local function layArea(area: ZooAreas.Area, parent: Instance, state: ZooLand.Sta
 	end
 end
 
-local function buildOwned(area: ZooAreas.Area, parent: Instance, pop: boolean)
-	-- Forget this area's old tiles (its model was just replaced).
-	for k, entry in table.clone(cellTiles) do
-		if entry.Area == area.Id then
-			cellTiles[k] = nil
-		end
-	end
-	local data = PlotService.ZooData()
-	local state = PlotService.LandState() or ZooLand.FromData({ Areas = { area.Id } })
-	layArea(area, parent, state, data, pop)
-	-- Swap the zoo's edge blocks for path where the land joins the starter garden, so the
-	-- player has somewhere to start their paths from.
-	for _, at in area.Opens do
-		MapBuilder.SetEdgeOpen(at, true)
-		local ocx, ocz = ZooLand.CellOf(at.X, at.Z)
-		local tile = layTile(parent, "Path:Dirt", ocx, ocz) -- dirt like the garden's paths (Cam, 20 Dec)
-		if tile and pop then
-			popTile(tile, Workspace:GetServerTimeNow())
-		end
-	end
-end
-
 -- The starter garden's grass and paths (ZooLand.StarterCells), so players can build there.
 local starterModel: Model? = nil
 local function layStarter(state: ZooLand.State?, data: PlayerData.Data?)
@@ -654,6 +635,41 @@ local function layStarter(state: ZooLand.State?, data: PlayerData.Data?)
 				end
 			end
 		end
+	end
+end
+
+local function buildOwned(area: ZooAreas.Area, parent: Instance, pop: boolean)
+	-- Forget this area's old tiles (its model was just replaced).
+	for k, entry in table.clone(cellTiles) do
+		if entry.Area == area.Id then
+			cellTiles[k] = nil
+		end
+	end
+	local data = PlotService.ZooData()
+	local state = PlotService.LandState() or ZooLand.FromData({ Areas = { area.Id } })
+	layArea(area, parent, state, data, pop)
+	-- Swap the zoo's edge blocks for path where the land joins the starter garden, so the
+	-- player has somewhere to start their paths from.
+	local edgeChanged = false
+	for _, at in area.Opens do
+		MapBuilder.SetEdgeOpen(at, true)
+		local ocx, ocz = ZooLand.CellOf(at.X, at.Z)
+		local ok = ZooLand.Key(ocx, ocz)
+		if ZooLand.StarterCells[ok] then
+			-- The garden's edge is laid by layStarter now (Cam, 21 Dec), so paths show on it.
+			if not openEdge[ok] then
+				openEdge[ok] = true
+				edgeChanged = true
+			end
+		else
+			local tile = layTile(parent, "Path:Dirt", ocx, ocz) -- dirt like the garden's paths (Cam, 20 Dec)
+			if tile and pop then
+				popTile(tile, Workspace:GetServerTimeNow())
+			end
+		end
+	end
+	if edgeChanged and starterModel then
+		layStarter(PlotService.LandState(), data)
 	end
 end
 
@@ -705,6 +721,8 @@ end
 local function buildForSale(area: ZooAreas.Area, parent: Instance, own: { [string]: boolean })
 	for _, at in area.Opens do
 		MapBuilder.SetEdgeOpen(at, false)
+		local ocx, ocz = ZooLand.CellOf(at.X, at.Z)
+		openEdge[ZooLand.Key(ocx, ocz)] = nil
 	end
 	fence(parent, area.Bounds)
 	local rng = Random.new(#area.Id * 31 + 7)

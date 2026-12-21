@@ -115,7 +115,7 @@ function MapBuilder.Start()
 				position = Vector3.new(position.X, ZooPlots.GroundHeight - 0.625, position.Z)
 			end
 		end
-		if string.sub(name, 1, 5) == "Tile_" then
+		if string.sub(name, 1, 5) == "Tile_" or name == "Block_Grass" then
 			-- The starter garden's free grass and its paths are laid by LandService, so players
 			-- can build on them (Cam, 20 Dec).
 			local cx, cz = ZooLand.CellOf(position.X, position.Z)

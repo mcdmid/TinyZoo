@@ -126,7 +126,7 @@ do
 	for _, item in MapLayout.Items do
 		local name, p = item.Name, item.Position
 		local isPath = string.sub(name, 1, 11) == "Tile_Cobble"
-		local isGrass = string.sub(name, 1, 11) == "Tile_Grass_"
+		local isGrass = string.sub(name, 1, 11) == "Tile_Grass_" or name == "Block_Grass" -- the garden's edge (Cam, 21 Dec)
 		if (isPath or isGrass) and inside(STARTER, p.X, p.Z) then
 			local fixed = false
 			for _, plot in MapLayout.Plots do
