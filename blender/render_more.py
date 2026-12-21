@@ -158,6 +158,15 @@ def main():
             paths_shot(path)
         elif shot == 'strung':
             strung_shot(path)
+        elif shot in ('shed', 'house'):  # existing buildings, before and after their redesign
+            import buildings as BL
+            old, new = (BL.cleaner_shed, BL.cleaner_shed_v2) if shot == 'shed' else (BL.animal_house, BL.animal_house_v2)
+            row([('Now', old()), ('Redesign', new())], path, res=(1800, 1300), gap=0.8)
+        elif shot == 'existing':
+            import buildings as BL
+            by = {n: f for n, f, *_ in BL.BUILDINGS}
+            row([(t, by['Bld_' + k]()) for t, k in (('Ticket office', 'TicketOffice'), ('Toilets', 'Toilets'), ('Snack stall', 'SnackStall'),
+                                                    ('Ice cream', 'IceCream'), ('Lemonade', 'Lemonade'))], path, res=(2000, 900))
         elif shot == 'food':
             row([(n, b[1]()) for n, b in zip(names, ZM.BUILDINGS)], path, res=(2000, 900))
         elif shot.startswith('item:'):

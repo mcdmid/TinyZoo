@@ -17,9 +17,13 @@ function DecorParts.List(info: ZooLand.DecorInfo, find: (string) -> BasePart?): 
 			table.insert(out, { Template = template, Name = name, Kind = kind, At = CFrame.new(offset or Vector3.new(0, template.Size.Y / 2, 0)) })
 		end
 	end
-	add(if info.Mesh and find(info.Mesh) then info.Mesh else info.Id, "Main")
-	for _, extra in info.Extra or {} do
-		add(extra, "Extra")
+	-- Extra parts only go with the old WorldKit model: a newer Mesh has them built in.
+	local mesh = if info.Mesh and find(info.Mesh) then info.Mesh else nil
+	add(mesh or info.Id, "Main")
+	if not mesh then
+		for _, extra in info.Extra or {} do
+			add(extra, "Extra")
+		end
 	end
 	if info.Move then
 		add(info.Move.Mesh, "Move", info.Move.Offset)

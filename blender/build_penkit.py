@@ -33,6 +33,7 @@ import pens as P  # noqa: E402
 import pens20 as Z  # noqa: E402
 import roblox_export as RX  # noqa: E402
 import dens as D  # noqa: E402
+import props_v3 as V3  # noqa: E402
 import platforms as PL  # noqa: E402
 
 N = 16
@@ -643,6 +644,198 @@ def mossy_rock(w, x0, y0):
             w.d[(x, y, z)] = H('#86b84e') if (x + y) % 3 else H('#a8d06a')
 
 
+# Second redo of the weakest props (Cam, 21 Dec: yes, redo them, professional and cosy).
+
+def _tube(w, pts, r0, r1, col):
+    """A tapered round tube through a list of points (x, y, z), radius r0 -> r1."""
+    n = len(pts) - 1
+    for i in range(n * 4 + 1):
+        t = i / (n * 4)
+        k = min(int(t * n), n - 1)
+        u = t * n - k
+        a, b = pts[k], pts[k + 1]
+        cx, cy, cz = (a[j] + (b[j] - a[j]) * u for j in range(3))
+        r = r0 + (r1 - r0) * t
+        for x in range(int(cx - r) - 1, int(cx + r) + 2):
+            for y in range(int(cy - r) - 1, int(cy + r) + 2):
+                for z in range(int(cz - r) - 1, int(cz + r) + 2):
+                    if z >= TOP and (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 + (z + 0.5 - cz) ** 2 <= r * r:
+                        w.d[(x, y, z)] = col(x, y, z, t) if callable(col) else col
+
+
+def coral_tower_v2(w, x0, y0):
+    """A reef cluster: branching orange staghorn coral over a round pink brain coral, a purple
+    sea fan and a little anemone, on a sandy rock."""
+    cx, cy = x0 + 8, y0 + 8
+    orange, orange_d, orange_l = H('#ff9a3a'), H('#e8782a'), H('#ffc070')
+    _ball(w, cx, cy, TOP + 0.5, 6.5, lambda x, y, z: H('#e8d4a0') if (x + y) % 3 else H('#d8c088'))
+    _ball(w, cx - 3, cy - 3, TOP + 3, 3.6, lambda x, y, z: H('#ff9ec4') if (x + z) % 2 else H('#f27aa8'))
+    trunk = [(cx + 1, cy + 1, TOP + 1), (cx + 1, cy + 1, TOP + 8)]
+    _tube(w, trunk, 2.2, 1.8, orange_d)
+    branches = [[(cx + 1, cy + 1, TOP + 8), (cx - 3, cy + 2, TOP + 13), (cx - 4, cy + 1, TOP + 19)],
+                [(cx + 1, cy + 1, TOP + 8), (cx + 5, cy, TOP + 13), (cx + 6, cy - 1, TOP + 17)],
+                [(cx + 1, cy + 1, TOP + 9), (cx + 1, cy + 4, TOP + 15), (cx + 2, cy + 5, TOP + 22)],
+                [(cx - 3, cy + 2, TOP + 13), (cx - 6, cy + 4, TOP + 15)]]
+    for br in branches:
+        _tube(w, br, 1.5, 1.0, lambda x, y, z, t: orange_l if t > 0.8 else (orange if (z // 2) % 2 else orange_d))
+    for br in branches:
+        ex, ey, ez = br[-1]
+        w.d[(int(ex), int(ey), int(ez) + 1)] = H('#fff0c8')
+    # purple sea fan at the back
+    for x in range(cx - 6, cx + 1):
+        for z in range(TOP + 2, TOP + 12):
+            if math.hypot(x + 0.5 - (cx - 3), (z - TOP - 2) * 0.75) <= 4.5 and (x + z) % 2 == 0:
+                w.d[(x, cy + 6, z)] = H('#b58aff')
+    for z in range(TOP + 1, TOP + 4):
+        w.d[(cx - 3, cy + 6, z)] = H('#9a6ad8')
+    # anemone: a teal tuft with pink tips
+    ax, ay = cx + 5, cy - 4
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            w.d[(ax + dx, ay + dy, TOP + 1)] = H('#5cc2b8')
+            if (dx + dy) % 2 == 0:
+                w.d[(ax + dx, ay + dy, TOP + 2)] = H('#ff9ec4')
+
+
+def crystal_cluster(cols, seed, specs, base=None):
+    """Faceted crystals: hexagonal-ish prisms with pointed tips, each leaning a little, lit face /
+    shaded face, poking out of a rock (or a cloud). specs: (dx, dy, height, radius, lean_x, lean_y)."""
+    lit, mid, dark, tip = cols
+
+    def draw(w, x0, y0):
+        cx, cy = x0 + 8, y0 + 8
+        if base:
+            base(w, cx, cy)
+        for (dx, dy, h, r, lx, ly) in specs:
+            bx, by = cx + dx, cy + dy
+            for k in range(h):
+                t = k / h
+                rr = r if t < 0.72 else r * (1 - (t - 0.72) / 0.28) + 0.35
+                ax, ay = bx + lx * k, by + ly * k
+                for x in range(int(ax - r) - 1, int(ax + r) + 2):
+                    for y in range(int(ay - r) - 1, int(ay + r) + 2):
+                        ux, uy = x + 0.5 - ax, y + 0.5 - ay
+                        # hexagon: max of three projections
+                        d = max(abs(ux), abs(ux * 0.5 + uy * 0.866), abs(-ux * 0.5 + uy * 0.866))
+                        if d <= rr:
+                            face = lit if ux < -0.2 and uy < 0.6 else (dark if ux > 0.6 else mid)
+                            if t > 0.9:
+                                face = tip
+                            w.d[(x, y, TOP + 1 + k)] = face
+    return draw
+
+
+def _rock_base(w, cx, cy):
+    _ball(w, cx, cy, TOP - 0.5, 6.2, lambda x, y, z: H('#3a3238') if (x + y + z) % 3 else H('#5a5058'))
+    for (x, y) in ((cx - 5, cy + 1), (cx + 4, cy - 4), (cx + 1, cy + 5)):
+        w.d[(x, y, TOP)] = H('#ff7a3a')  # little lava glints
+
+
+def _cloud_base(w, cx, cy):
+    for (dx, dy, dz, r) in ((0, 0, 1.5, 5.6), (-4, 2, 1.0, 3.8), (4, -2, 1.0, 4.0), (2, 4, 1.2, 3.4)):
+        _ball(w, cx + dx, cy + dy, TOP + dz, r, lambda x, y, z: H('#ffffff') if z > TOP + 1 else H('#e4ecff'))
+
+
+volcano_crystals = crystal_cluster((H('#ffd27a'), H('#ff9a3a'), H('#e0602a'), H('#fff0b0')), 1,
+                                   [(0, 0, 18, 2.6, -0.06, 0.04), (-4, 2, 12, 2.0, -0.16, 0.08), (4, -1, 13, 2.1, 0.17, -0.05),
+                                    (1, 4, 9, 1.6, 0.05, 0.2), (-2, -4, 8, 1.5, -0.08, -0.2)], base=_rock_base)
+sky_crystal = crystal_cluster((H('#fffbd0'), H('#fff27a'), H('#e8c84a'), H('#ffffff')), 2,
+                              [(0, 0, 20, 2.8, 0.0, 0.0), (-4, 1, 11, 1.8, -0.15, 0.05), (4, -1, 12, 1.9, 0.15, -0.04),
+                               (1, 4, 8, 1.4, 0.04, 0.18)], base=_cloud_base)
+
+
+def dino_bone_post(w, x0, y0):
+    """A fossil totem: a stack of chunky vertebrae on a mossy rock, topped by a cute horned
+    dino skull with a frill, looking out the front."""
+    cx, cy = x0 + 8, y0 + 8
+    bone, bone_d, bone_l = H('#fff1d8'), H('#e8d4b0'), H('#fffaf0')
+    _ball(w, cx, cy, TOP - 0.5, 5.6, lambda x, y, z: H('#8a8478') if (x + z) % 3 else H('#a49e90'))
+    for (x, y) in ((cx - 4, cy - 2), (cx + 3, cy + 3), (cx - 1, cy + 4), (cx + 4, cy - 3)):
+        w.d[(x, y, TOP + 1)] = H('#6fa04a')
+    z = TOP + 3
+    for i in range(5):
+        r = 2.9 - i * 0.15
+        for x in range(cx - 4, cx + 5):
+            for y in range(cy - 4, cy + 5):
+                if math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= r:
+                    w.d[(x, y, z)] = bone_d
+                    w.d[(x, y, z + 1)] = bone
+                    w.d[(x, y, z + 2)] = bone_l
+        for sx in (-1, 1):  # little side wings on each vertebra
+            for k in range(3, 5):
+                w.d[(cx + sx * k - (1 if sx < 0 else 0), cy, z + 1)] = bone
+        w.d[(cx, cy + 3, z + 2)] = bone  # spine nub at the back
+        z += 3
+    # skull: rounded box with a big frill behind, two brow horns and a nose horn
+    sz = z
+    for x in range(cx - 4, cx + 4):
+        for y in range(cy - 5, cy + 3):
+            for zz in range(sz, sz + 6):
+                ex = abs(x + 0.5 - cx) / 4.2; ey = abs(y + 1.5 - cy) / 4.5; ez = abs(zz + 0.5 - sz - 3) / 3.3
+                if ex ** 2 + ey ** 2 + ez ** 2 <= 1.1:
+                    w.d[(x, y, zz)] = bone if zz > sz + 1 else bone_d
+    for x in range(cx - 7, cx + 7):
+        for zz in range(sz + 1, sz + 12):
+            if math.hypot(x + 0.5 - cx, (zz - sz - 3) * 1.1) <= 7.2 and zz >= sz + 2:
+                rim = math.hypot(x + 0.5 - cx, (zz - sz - 3) * 1.1) > 6.0
+                w.d[(x, y0 + 8 + 3, zz)] = H('#ffb07a') if rim else H('#ffd8a8')
+    for sx in (-3, 2):
+        for k in range(4):
+            w.d[(cx + sx, cy - 3 - k // 2, sz + 6 + k)] = bone_l
+    for k in range(2):
+        w.d[(cx - 1, cy - 6 - k, sz + 2 + k)] = bone_l
+        w.d[(cx, cy - 6 - k, sz + 2 + k)] = bone_l
+    # eye holes (dark) and a cheeky grin line, on the front face
+    for (ex, ez) in ((cx - 3, sz + 4), (cx + 1, sz + 4)):
+        for dx in (0, 1):
+            for dz in (0, -1):
+                front = min(y for (xx, y, zzz) in w.d if xx == ex + dx and zzz == ez + dz and y < cy)
+                w.d[(ex + dx, front, ez + dz)] = H('#4a3b45')
+    for x in range(cx - 2, cx + 2):
+        front = min(y for (xx, y, zzz) in w.d if xx == x and zzz == sz + 1 and y < cy)
+        w.d[(x, front, sz + 1)] = H('#c8b08a')
+
+
+def tusk_arch_v2(w, x0, y0):
+    """Two great curved mammoth tusks rising from snowy rocks and meeting in an arch, with
+    icicles and a little carved wooden plaque hung between them."""
+    ivory, ivory_d, ivory_l = H('#fff3dc'), H('#e8d6b4'), H('#fffbf0')
+    cx, cy = x0 + 16, y0 + 8
+    for side in (-1, 1):
+        bx = cx + side * 11
+        _ball(w, bx, cy, TOP - 0.5, 5.2, lambda x, y, z: H('#9aaebe') if (x + z) % 3 else H('#b8c8d6'))
+        for x in range(bx - 4, bx + 5):
+            for y in range(cy - 4, cy + 5):
+                tz = max([zz for (xx, yy, zz) in w.d if xx == x and yy == y] or [None]) if (x, y, TOP) in w.d else None
+                if tz is not None:
+                    w.d[(x, y, tz + 1)] = H('#ffffff')
+        pts = []
+        for i in range(17):
+            u = i / 16
+            px = bx + side * 3.2 * math.sin(math.pi * u * 0.8) - side * 11 * u ** 2.2
+            pz = TOP + 3 + 25 * math.sin(math.pi / 2 * u) ** 0.85
+            pts.append((px, cy, pz))
+        _tube(w, pts, 2.4, 0.8, lambda x, y, z, t: ivory_l if t > 0.88 else (ivory if (x + y + z) % 5 else ivory_d))
+    # icicles hanging from the underside of the tusks
+    for dx in (-7, -4, 4, 7):
+        col = [z for (x, y, z) in w.d if x == cx + dx and y == cy and z > TOP + 12]
+        if col:
+            low = min(col)
+            for k in range(1, 3 + (dx % 2)):
+                w.d[(cx + dx, cy, low - k)] = H('#d8f2ff')
+    # plaque on ropes
+    for x in range(cx - 4, cx + 4):
+        for z in range(TOP + 15, TOP + 19):
+            w.d[(x, cy - 1, z)] = H('#a8744a') if z in (TOP + 15, TOP + 18) or x in (cx - 4, cx + 3) else H('#c98a52')
+    w.d[(cx - 1, cy - 2, TOP + 16)] = H('#fff3dc')
+    w.d[(cx, cy - 2, TOP + 17)] = H('#fff3dc')
+    for x in (cx - 3, cx + 2):
+        for z in range(TOP + 19, TOP + 34):
+            if any((x, yy, z) in w.d for yy in range(cy - 3, cy + 3)):
+                break
+            w.d[(x, cy - 1, z)] = H('#7a4b31')
+
+
 def woodland_oak(w, x0, y0):
     """Woodland tree (Cam, 18 Dec: make it look different to the Garden tree): a stout old oak
     with flared roots, a forked trunk, an owl hole, and a wide, lumpy canopy of three clumps in
@@ -741,6 +934,62 @@ def polish_props():
             pr['Lantern'] = lantern_v2
         if k == 'Woodland':
             pr['Tree'] = woodland_oak
+        # third pass (Cam, 21 Dec): the rest of the weaker props and the plain wall fences
+        if 'Carrots' in pr:
+            pr['Carrots'] = V3.carrots
+        if 'Pebbles' in pr:
+            pr['Pebbles'] = V3.pebbles
+        if 'Tufts' in pr:
+            pr['Tufts'] = {'Farm': V3.tufts([H('#e8c060'), H('#d8b050'), H('#f2d27a')], 2, heads=H('#f8e08a')),
+                           'Savanna': V3.tufts([H('#d8b050'), H('#c8a040'), H('#e8c870')], 5, h=8, heads=H('#f2dc9a')),
+                           'Outback': V3.tufts([H('#8a9a4a'), H('#a0a860'), H('#7a8a40')], 7, h=6)}.get(k, pr['Tufts'])
+        if 'Reeds' in pr:
+            pr['Reeds'] = V3.reeds(H('#6a9a4a'), H('#7a5232'), [H('#7ccb5c'), H('#6fbf5a')] if k == 'Pond' else [H('#6b7a3a'), H('#5a6a32')], seed=len(k))
+        if 'Mushroom' in pr:
+            pr['Mushroom'] = V3.toadstools(*({'Swamp': (H('#c87a4a'), H('#a8603a'))}.get(k, (H('#ef6b62'), H('#d85a5a')))), seed=len(k))
+        if 'Log' in pr:
+            pr['Log'] = {'Woodland': V3.log(H('#9a6542'), H('#7a4b31'), H('#e6c08a'), H('#c89a62'), H('#86b84e'), 4),
+                         'Outback': V3.log(H('#c9a88a'), H('#a8876a'), H('#efe0c8'), H('#d8c0a0'), None, 10, shrooms=False),
+                         'NightHouse': V3.log(H('#5a4a3a'), H('#4a3a2e'), H('#c8a878'), H('#a88a62'), H('#3f6a4a'), 15)}.get(k, pr['Log'])
+        if k == 'Savanna':
+            pr['Acacia'] = V3.acacia
+        if k == 'Outback':
+            pr['Tree'] = V3.eucalyptus
+        if 'Palm' in pr:
+            pr['Palm'] = {'Jungle': V3.palm(H('#b5794a'), H('#9a6542'), 3, h=30),
+                          'Seashore': V3.palm(H('#d8b080'), H('#c09868'), 5, h=32, lean=(7, 3)),
+                          'DinoValley': V3.palm(H('#8a6a48'), H('#6b4a32'), 8, h=34, lean=(-3, 4), nuts=False)}[k]
+        if k == 'Jungle':
+            pr['Bamboo'] = bamboo_clump
+            pr['Bush'] = V3.tropical_bush
+        if k == 'Swamp':
+            pr['Stump'] = V3.broken_stump(H('#6b4a32'), H('#5a3e28'), H('#c8a878'), H('#86b84e'), 14)
+        if k == 'Arctic':
+            pr['IceRocks'] = V3.rock_cluster([H('#d8f0ff'), H('#bfe6fa'), H('#eaf8ff')], H('#ffffff'), 11)
+        if k == 'IceAge':
+            pr['Rocks'] = V3.rock_cluster([H('#8a9a7a'), H('#9aaa8a'), H('#7a8a6a')], H('#ffffff'), 17)
+        if k == 'SkyIslands':
+            pr['Cloud'] = V3.cloud
+        if k == 'CoralReef':
+            pr['Seaweed'] = V3.kelp
+            pr['Coral'] = V3.corals
+        if k == 'DinoValley':
+            pr['Fern'] = V3.fern
+        fences = {'Mountain': V3.fence_drystone, 'Desert': V3.fence_adobe, 'Outback': V3.fence_outback,
+                  'Swamp': V3.fence_swamp, 'NightHouse': V3.fence_night, 'DinoValley': V3.fence_dino,
+                  'Volcano': V3.fence_basalt, 'SkyIslands': V3.fence_cloud}
+        if k in fences:
+            z['fence'] = fences[k]
+        if 'CoralTower' in pr:
+            pr['CoralTower'] = coral_tower_v2
+        if k == 'Volcano' and 'Crystals' in pr:
+            pr['Crystals'] = volcano_crystals
+        if k == 'SkyIslands' and 'Crystal' in pr:
+            pr['Crystal'] = sky_crystal
+        if 'BonePost' in pr:
+            pr['BonePost'] = dino_bone_post
+        if 'TuskArch' in pr:
+            pr['TuskArch'] = tusk_arch_v2
         if k == 'BambooForest':
             z['fence'] = bamboo_fence
             z['floor'] = C('#7cb05a', '#5f9a48', '#e6dfca', '#a8d06a')

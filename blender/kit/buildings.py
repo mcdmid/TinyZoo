@@ -455,6 +455,60 @@ def animal_house():
     return v
 
 
+def cleaner_shed_v2():
+    """1 x 1 block (third pass): a mint potting shed on a stone step: white corner posts, a
+    stable door, a window with a flower box, a hanging broom sign and a bucket."""
+    v = Vox()
+    W = D = 16
+    for x in range(0, W):
+        for y in range(1, D):
+            v.d[(x, y, 0)] = C['stone'] if (x + y) % 3 else C['stone_d']
+    plank = lambda x, y, z: C['mint'] if z % 3 else C['mint_d']
+    walls(v, 1, 4, W - 1, D - 1, 1, 15, plank, 0)
+    for (x, y) in ((1, 4), (W - 2, 4), (1, D - 2), (W - 2, D - 2)):
+        for z in range(1, 15):
+            v.d[(x, y, z)] = C['white']
+    for x in range(3, 8):  # stable door: two halves with a ledge
+        for z in range(1, 12):
+            v.d[(x, 3, z)] = C['white'] if x in (3, 7) or z in (6, 11) else C['wood_l']
+    v.d[(6, 2, 6)] = C['sun']
+    window(v, 10, 7, 3, 4, 3, C['white'])
+    box(v, 9, 1, 5, 14, 3, 6, C['wood'])
+    for x in range(9, 14):
+        v.d[(x, 2, 6)] = (C['rose'], C['sun'], C['leaf'], C['pink'], C['white'])[x % 5]
+    top = gable_roof(v, 1, W - 1, 4, D - 1, 15, C['coral'], C['coral_d'], C['white'], over=1)
+    for x in range(6, 10):  # chimney
+        for y in range(11, 13):
+            for z in range(17, top + 3):
+                v.d[(x + 3, y, z)] = C['stone_d'] if z % 2 else C['stone']
+    for z in range(11, 15):  # hanging broom sign on the corner post
+        v.d[(1, 3, z)] = C['dark']
+    box(v, 0, 2, 7, 3, 3, 11, C['cream'])
+    v.d[(2, 1, 10)] = C['wood']; v.d[(1, 1, 9)] = C['wood']; v.d[(1, 1, 8)] = C['straw']; v.d[(0, 1, 8)] = C['straw']; v.d[(0, 1, 7)] = C['straw']; v.d[(1, 1, 7)] = C['straw']
+    box(v, 12, 0, 1, 15, 2, 4, C['sky_d'])
+    box(v, 12, 0, 4, 15, 2, 5, C['grey'])
+    return v
+
+
+def animal_house_v2():
+    """2 x 2 blocks (third pass): the cosy barn with a warm shingle roof, a hayloft door with a
+    heart, a weathervane and hay bales."""
+    v = animal_house()
+    W = D = 32
+    for k, (x, y, z) in enumerate([k for k in v.d if k[2] >= 22]):
+        c = v.d[(x, y, z)]
+        if c in (C['dark'], C['grey_d']):
+            v.d[(x, y, z)] = C['wood'] if (x + z) % 4 else C['wood_d']
+    for x in range(W // 2 - 1, W // 2 + 1):
+        for z in range(30, 38):
+            v.d[(x, W // 2, z)] = C['dark']
+    for x in range(W // 2 - 4, W // 2 + 4):
+        v.d[(x, W // 2, 38)] = C['dark']
+    for x in range(W // 2 + 1, W // 2 + 5):
+        v.d[(x, W // 2, 39)] = C['sun']
+    return v
+
+
 def car(body, body_d, roof=None):
     """bubbly toy car, 16 wide x 30 long, facing +y (front at high y)"""
     v = Vox()
@@ -663,7 +717,7 @@ BUILDINGS = [
     ('Bld_SnackStall', snack_stall, 'box'),
     ('Bld_IceCream', ice_cream_cart, 'box'),
     ('Bld_Lemonade', lemonade_cart, 'box'),
-    ('Bld_CleanerShed', cleaner_shed, 'box'),
-    ('Bld_AnimalHouse', animal_house, 'box'),
+    ('Bld_CleanerShed', cleaner_shed_v2, 'box'),
+    ('Bld_AnimalHouse', animal_house_v2, 'box'),
     ('Bld_Airplane', airplane, 'box'),
 ]
