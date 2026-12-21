@@ -536,44 +536,62 @@ end
 
 local VIP_GOLD = Color3.fromRGB(255, 206, 84)
 
--- A little gold crown, a "⭐ VIP" name tag and a few soft sparkles.
-local function dressVip(part: BasePart)
-	local crown = Instance.new("Part")
-	crown.Name = "VipCrown"
-	crown.Size = Vector3.new(math.max(1.2, part.Size.X * 0.45), 0.55, math.max(1.2, part.Size.Z * 0.45))
-	crown.Color = VIP_GOLD
-	crown.Material = Enum.Material.SmoothPlastic
-	crown.CanCollide = false
-	crown.CanQuery = false
-	crown.CanTouch = false
-	crown.Massless = true
-	crown.Anchored = false
-	crown.CFrame = part.CFrame * CFrame.new(0, part.Size.Y / 2 + 0.25, 0)
-	for i = -1, 1 do
-		local point = Instance.new("Part")
-		point.Size = Vector3.new(0.35, 0.45, 0.35)
-		point.Color = VIP_GOLD
-		point.Material = Enum.Material.SmoothPlastic
-		point.CanCollide = false
-		point.CanQuery = false
-		point.CanTouch = false
-		point.Massless = true
-		point.CFrame = crown.CFrame * CFrame.new(i * crown.Size.X * 0.36, 0.5, 0)
+-- The 10 VIP characters (Cam, 21 Dec): Vip_01 ... Vip_10 in Assets > Visitors, from
+-- blender/kit/vip_visitors.py (same order). One is picked at random for each VIP visit.
+local VIPS = {
+	{ Name = "Business woman", Line = "I'm thinking of investing in a zoo just like this one!" },
+	{ Name = "Pop singer", Line = "This zoo is so cute, I might write a song about it!" },
+	{ Name = "Pro golfer", Line = "What a lovely day for a walk round the zoo. Fore!" },
+	{ Name = "Movie star", Line = "Darling, this zoo is simply fabulous!" },
+	{ Name = "Rock star", Line = "This zoo rocks! Let's see those animals!" },
+	{ Name = "Celebrity chef", Line = "Five stars! Now, where's the snack stall?" },
+	{ Name = "Astronaut", Line = "I've seen the whole world from space, and this zoo is the best bit!" },
+	{ Name = "Wildlife TV presenter", Line = "And here we are, at one of the finest zoos in the land!" },
+	{ Name = "Football star", Line = "Goal! What a brilliant zoo!" },
+	{ Name = "Magician", Line = "Ta-da! I couldn't magic up a better zoo than this!" },
+}
+
+-- A "⭐ VIP" name tag and a few soft sparkles. A VIP character keeps their own look; the old
+-- fallback (when the VIP models aren't imported yet) is a random visitor in a gold crown.
+local function dressVip(part: BasePart, who: string?)
+	if not who then
+		local crown = Instance.new("Part")
+		crown.Name = "VipCrown"
+		crown.Size = Vector3.new(math.max(1.2, part.Size.X * 0.45), 0.55, math.max(1.2, part.Size.Z * 0.45))
+		crown.Color = VIP_GOLD
+		crown.Material = Enum.Material.SmoothPlastic
+		crown.CanCollide = false
+		crown.CanQuery = false
+		crown.CanTouch = false
+		crown.Massless = true
+		crown.Anchored = false
+		crown.CFrame = part.CFrame * CFrame.new(0, part.Size.Y / 2 + 0.25, 0)
+		for i = -1, 1 do
+			local point = Instance.new("Part")
+			point.Size = Vector3.new(0.35, 0.45, 0.35)
+			point.Color = VIP_GOLD
+			point.Material = Enum.Material.SmoothPlastic
+			point.CanCollide = false
+			point.CanQuery = false
+			point.CanTouch = false
+			point.Massless = true
+			point.CFrame = crown.CFrame * CFrame.new(i * crown.Size.X * 0.36, 0.5, 0)
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = crown
+			weld.Part1 = point
+			weld.Parent = point
+			point.Parent = crown
+		end
 		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = crown
-		weld.Part1 = point
-		weld.Parent = point
-		point.Parent = crown
+		weld.Part0 = part
+		weld.Part1 = crown
+		weld.Parent = crown
+		crown.Parent = part
 	end
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = part
-	weld.Part1 = crown
-	weld.Parent = crown
-	crown.Parent = part
 
 	local tag = Instance.new("BillboardGui")
 	tag.Name = "VipTag"
-	tag.Size = UDim2.fromOffset(84, 28)
+	tag.Size = UDim2.fromOffset(if who then 200 else 84, 28)
 	tag.StudsOffsetWorldSpace = Vector3.new(0, part.Size.Y / 2 + 1.5, 0)
 	tag.MaxDistance = 90
 	local label = Instance.new("TextLabel")
@@ -582,7 +600,7 @@ local function dressVip(part: BasePart)
 	label.TextColor3 = Color3.fromRGB(92, 64, 51)
 	label.Font = Enum.Font.FredokaOne
 	label.TextScaled = true
-	label.Text = "⭐ VIP"
+	label.Text = if who then "⭐ VIP " .. who else "⭐ VIP"
 	label.Parent = tag
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0.5, 0)
@@ -606,7 +624,7 @@ local function dressVip(part: BasePart)
 	sparkles.Parent = part
 end
 
-local function spawnVisitor(template: BasePart, areas: { [string]: boolean }, vip: boolean?)
+local function spawnVisitor(template: BasePart, areas: { [string]: boolean }, vip: boolean?, vipIndex: number?)
 	local part = template:Clone()
 	part.Anchored = true
 	part.CanCollide = false
@@ -615,10 +633,11 @@ local function spawnVisitor(template: BasePart, areas: { [string]: boolean }, vi
 	setCFrame(v, 0)
 	if vip then
 		vipOut = true
-		dressVip(part)
+		local info = if vipIndex then VIPS[vipIndex] else nil
+		dressVip(part, if info then info.Name else nil)
 		task.delay(3, function()
 			if part.Parent then
-				say(part, "⭐ I've heard wonderful things about this zoo!")
+				say(part, "⭐ " .. (if info then info.Line else "I've heard wonderful things about this zoo!"))
 			end
 		end)
 	end
@@ -732,6 +751,10 @@ function VisitorService.Start()
 			table.insert(templates, part)
 		end
 	end
+	local vipTemplates: { [number]: BasePart } = {}
+	for i = 1, #VIPS do
+		vipTemplates[i] = AssetLibrary.Find(("Vip_%02d"):format(i))
+	end
 	if #templates == 0 then
 		local only = AssetLibrary.Get("Visitor")
 		if not only then
@@ -760,7 +783,17 @@ function VisitorService.Start()
 			end
 			-- A VIP visitor (Robux) walks in as soon as one is bought.
 			if not vipOut and vipTime() then
-				spawnVisitor(templates[rng:NextInteger(1, #templates)], pickAreas(data), true)
+				-- One of the 10 VIP characters at random (any that are imported).
+				local choices = {}
+				for i in vipTemplates do
+					table.insert(choices, i)
+				end
+				if #choices > 0 then
+					local i = choices[rng:NextInteger(1, #choices)]
+					spawnVisitor(vipTemplates[i], pickAreas(data), true, i)
+				else
+					spawnVisitor(templates[rng:NextInteger(1, #templates)], pickAreas(data), true)
+				end
 			end
 			-- How happy visitors are with the amenities right now.
 			mood = Amenities.Mood(data.Amenities, #visitors)
