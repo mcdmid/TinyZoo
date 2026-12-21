@@ -60,21 +60,35 @@ def piece_id(title):
     return 'Dec_' + re.sub(r'[^A-Za-z]', '', title.title())
 
 
+# Third art pass (21 Dec): a builder with a *_v2 twin is drawn by the twin. The paper lanterns'
+# old builder is lantern_post.
+V2_NAMES = {'lantern_post': 'paper_lanterns_v2'}
+
+
+def v2(mod, fn):
+    return getattr(mod, V2_NAMES.get(fn.__name__, fn.__name__ + '_v2'), fn)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     lib.reset()
     ps = []
     for title, fn, price, group in D.IDEAS:
-        ps.append((RX.Piece(piece_id(title), fn(), collide='none' if title in OPEN else 'box'), title, price, group, None))
+        ps.append((RX.Piece(piece_id(title), v2(D, fn)(), collide='none' if title in OPEN else 'box'), title, price, group, None))
     for name, _blurb, _price, _rgb, items in DP.PACKS:
         if name in PACKS:
             for title, fn in items:
-                ps.append((RX.Piece(piece_id(title), fn(), collide='none' if title in OPEN else 'box'), title, 0, name, PACKS[name]))
+                ps.append((RX.Piece(piece_id(title), v2(DP, fn)(), collide='none' if title in OPEN else 'box'), title, 0, name, PACKS[name]))
     # Meshes that stand in for older pieces (not new Build menu entries): the zoo Flower bed
     # (Config.ZooDecor "Planter", Mesh = "Dec_FlowerBed"), half a block tall since 18 Dec.
     # The zoo Lamp post (Config.ZooDecor "Lamp", Mesh = "Dec_LampPost") was redone 21 Dec.
     extra = [RX.Piece('Dec_FlowerBed', D.flower_bed_half(), collide='box'),
-             RX.Piece('Dec_LampPost', D.lamp_post(), collide='box')]
+             RX.Piece('Dec_LampPost', D.lamp_post(), collide='box'),
+             # Third pass (21 Dec): the rest of the starter zoo decor (Config.ZooDecor Mesh).
+             RX.Piece('Dec_RoundTree', D.round_tree_v2(), collide='box'),
+             RX.Piece('Dec_LittleTree', D.little_tree_v2(), collide='box'),
+             RX.Piece('Dec_Bench', D.park_bench_v2(), collide='box'),
+             RX.Piece('Dec_Fountain', D.fountain_v2(), collide='box')]
     ids = [p.name for p, *_ in ps] + [p.name for p in extra]
     assert len(ids) == len(set(ids)), 'duplicate decor ids'
     palette = RX.Palette()

@@ -285,7 +285,7 @@ function ZooCard.Build(card: Card): Model
 	for _, item in card.De do
 		local info = ZooLand.DecorById[item.P]
 		local names = { if info and info.Mesh and find(info.Mesh) then info.Mesh else item.P }
-		if info and info.Extra then
+		if info and info.Extra and names[1] == item.P then
 			for _, extra in info.Extra do
 				table.insert(names, extra)
 			end

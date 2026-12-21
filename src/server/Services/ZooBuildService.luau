@@ -45,7 +45,7 @@ local function decorModel(item: ZooLand.DecorItem, index: number): Model?
 	local turn = CFrame.Angles(0, math.rad(item.R), 0)
 	local main = if info.Mesh and AssetLibrary.Find(info.Mesh) then info.Mesh else item.P
 	local names = { main }
-	for _, extra in info.Extra or {} do
+	for _, extra in (if main == item.P then info.Extra else nil) or {} do
 		table.insert(names, extra)
 	end
 	for _, name in names do

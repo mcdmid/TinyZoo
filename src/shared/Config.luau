@@ -205,8 +205,8 @@ Config.Benches = {
 	Dec_LogBench = { { X = -2.2, Z = 0, Y = 3.5, FX = 0, FZ = -1 }, { X = 2.2, Z = 0, Y = 3.5, FX = 0, FZ = -1 } },
 	Dec_HayBales = { { X = -3.3, Z = 0, Y = 3.1, FX = 0, FZ = -1 }, { X = 3.3, Z = 0, Y = 3.1, FX = 0, FZ = -1 } },
 	Dec_PicnicTable = {
-		{ X = -1.6, Z = -3.44, Y = 2.5, FX = 0, FZ = 1 }, { X = 1.6, Z = -3.44, Y = 2.5, FX = 0, FZ = 1 },
-		{ X = -1.6, Z = 3.44, Y = 2.5, FX = 0, FZ = -1 }, { X = 1.6, Z = 3.44, Y = 2.5, FX = 0, FZ = -1 },
+		{ X = -1.6, Z = -3.9, Y = 2.5, FX = 0, FZ = 1 }, { X = 1.6, Z = -3.9, Y = 2.5, FX = 0, FZ = 1 },
+		{ X = -1.6, Z = 3.9, Y = 2.5, FX = 0, FZ = -1 }, { X = 1.6, Z = 3.9, Y = 2.5, FX = 0, FZ = -1 },
 	},
 	Dec_CupcakeSeat = { { X = 0, Z = 0, Y = 5.7, FX = 0, FZ = -1 } },
 } :: { [string]: { { X: number, Z: number, Y: number, FX: number, FZ: number } } }
@@ -216,12 +216,13 @@ Config.ZooDecor = {
 	RefundShare = 1,
 	TurnStep = 45, -- degrees per press of Turn
 	Items = {
-		{ Id = "Tree_Round_1", Name = "Round tree", Icon = "🌳", Price = 0, Radius = 2.6 },
-		{ Id = "Tree_Round_2", Name = "Little tree", Icon = "🌲", Price = 10, Radius = 2.4 },
+		{ Id = "Tree_Round_1", Name = "Round tree", Icon = "🌳", Price = 0, Radius = 2.6, Mesh = "Dec_RoundTree" },
+		{ Id = "Tree_Round_2", Name = "Little tree", Icon = "🌲", Price = 10, Radius = 2.4, Mesh = "Dec_LittleTree" },
 		{ Id = "Planter", Name = "Flower bed", Icon = "🌷", Price = 15, Radius = 2.4, Mesh = "Dec_FlowerBed" }, -- half a block tall (Cam, 18 Dec)
-		{ Id = "Bench", Name = "Bench", Icon = "🪑", Price = 20, Radius = 2.2 },
+		{ Id = "Bench", Name = "Bench", Icon = "🪑", Price = 20, Radius = 2.2, Mesh = "Dec_Bench" },
 		{ Id = "Lamp", Name = "Lamp post", Icon = "💡", Price = 25, Radius = 0.9, Mesh = "Dec_LampPost" }, -- redone 21 Dec
-		{ Id = "Fountain", Name = "Fountain", Icon = "⛲", Price = 150, Radius = 4.4, Extra = { "FountainWater" } },
+		-- Extra parts only go with the old WorldKit model: the Dec_Fountain mesh has its own water.
+		{ Id = "Fountain", Name = "Fountain", Icon = "⛲", Price = 150, Radius = 4.4, Mesh = "Dec_Fountain", Extra = { "FountainWater" } },
 	},
 }
 

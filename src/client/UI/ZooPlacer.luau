@@ -190,7 +190,7 @@ local function decorGhost(info: ZooLand.DecorInfo): Model?
 	local model = Instance.new("Model")
 	local main = if info.Mesh and assets and assets:FindFirstChild(info.Mesh, true) then info.Mesh else info.Id
 	local names = { main }
-	for _, extra in info.Extra or {} do
+	for _, extra in (if main == info.Id then info.Extra else nil) or {} do
 		table.insert(names, extra)
 	end
 	for _, name in names do

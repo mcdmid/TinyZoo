@@ -201,7 +201,7 @@ end
 -- Decor faces -Z, so the camera sits on that side (the fact board's text, the panda's face).
 function ModelView.Decor(parent: GuiObject, info: ZooLand.DecorInfo, aspect: number): ViewportFrame?
 	local names = { if info.Mesh and ModelView.Template(info.Mesh) then info.Mesh else info.Id }
-	for _, extra in info.Extra or {} do
+	for _, extra in (if names[1] == info.Id then info.Extra else nil) or {} do
 		table.insert(names, extra)
 	end
 	local parts: { BasePart } = {}
