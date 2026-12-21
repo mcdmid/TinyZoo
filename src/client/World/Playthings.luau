@@ -12,6 +12,7 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Playthings = {}
@@ -137,9 +138,12 @@ local function slide(prompt: ProximityPrompt)
 	sliding = false
 end
 
--- Telescope and coin viewer: zoom in until the player walks off (or taps Look again).
+-- Telescope and coin viewer: the view out of its far end, zoomed in, until the player walks off
+-- (or taps Look again). Moving the mouse (or a finger) about turns it. The camera is ours
+-- meanwhile: going through first person instead left the mouse locked afterwards.
+local LOOK_YAW, LOOK_PITCH = math.rad(65), math.rad(20) -- how far it turns each way
 local looking = false
-local function look()
+local function look(prompt: ProximityPrompt)
 	if looking then
 		looking = false
 		return
@@ -147,16 +151,48 @@ local function look()
 	local camera = Workspace.CurrentCamera
 	local character = Players.LocalPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not (camera and humanoid) then
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local model = prompt:FindFirstAncestorOfClass("Model")
+	local eye = prompt.Parent
+	if not (camera and humanoid and root and root:IsA("BasePart") and model and eye and eye:IsA("Attachment")) or humanoid.Sit then
+		return
+	end
+	local out = model:GetPivot().Position - eye.WorldPosition
+	out = Vector3.new(out.X, 0, out.Z)
+	if out.Magnitude < 0.1 then
 		return
 	end
 	looking = true
+	local start = root.Position
+	local rest = CFrame.lookAlong(eye.WorldPosition + out.Unit * 1.5 + Vector3.new(0, 1, 0), out.Unit)
+	local hidden: { BasePart } = {}
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.LocalTransparencyModifier = 1
+			table.insert(hidden, part)
+		end
+	end
+	local before = camera.FieldOfView
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.CFrame = rest
 	TweenService:Create(camera, TweenInfo.new(0.5), { FieldOfView = LOOK_FOV }):Play()
-	while looking and humanoid.Parent and humanoid.Health > 0 and humanoid.MoveDirection.Magnitude < 0.1 do
-		task.wait(0.1)
+	local yaw, pitch = 0, 0
+	-- Ends if they walk, are moved somewhere else, or the telescope is taken away.
+	while looking and humanoid.Parent and humanoid.Health > 0 and model.Parent
+		and humanoid.MoveDirection.Magnitude < 0.1 and (root.Position - start).Magnitude < 3 do
+		local dt = RunService.RenderStepped:Wait()
+		local at, view = UserInputService:GetMouseLocation(), camera.ViewportSize
+		local ease = math.min(1, dt * 4)
+		yaw += (-math.clamp(at.X / view.X * 2 - 1, -1, 1) * LOOK_YAW - yaw) * ease
+		pitch += (-math.clamp(at.Y / view.Y * 2 - 1, -1, 1) * LOOK_PITCH - pitch) * ease
+		camera.CFrame = rest * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
 	end
 	looking = false
-	TweenService:Create(camera, TweenInfo.new(0.4), { FieldOfView = 70 }):Play()
+	for _, part in hidden do
+		part.LocalTransparencyModifier = 0
+	end
+	camera.CameraType = Enum.CameraType.Custom
+	TweenService:Create(camera, TweenInfo.new(0.4), { FieldOfView = before }):Play()
 end
 
 function Playthings.Start()
@@ -181,7 +217,7 @@ function Playthings.Start()
 		if prompt.Name == "Slide" then
 			slide(prompt)
 		elseif prompt.Name == "Look" then
-			look()
+			look(prompt)
 		end
 	end)
 end

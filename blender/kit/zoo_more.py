@@ -893,7 +893,7 @@ def tyre_swing():
     box(m, 14, 13, 21, 16, 15, 36, X['rope'])
     box(m, 13, 12, 20, 17, 16, 22, C['wood_l'])  # the knot
     box(m, 13, 12, 36, 17, 16, 38, C['grey_d'])  # iron ring under the beam
-    return v, {'move': (m, 'Swing', 'x', (14, 13, 39)), 'move_seats': [(14, 13, 12, 0, -1)]}
+    return v, {'move': (m, 'Swing', 'x', (14, 13, 39)), 'move_seats': [(14, 16, 12, 0, -1)]}
 
 
 def telescope():
