@@ -36,11 +36,11 @@ def main():
         name = 'Visitor_%02d' % (len(pieces) + 1)
         pieces.append(RX.Piece(name, VS.visitor(**kw), collide='none', folder='Visitors'))
         names.append((name, title))
-    # VIP visitors (Cam, 21 Dec): 10 unique characters, 20% slimmer in width and depth.
-    # The game picks one of Vip_01 ... Vip_10 at random for each VIP purchase.
+    # VIP visitors (Cam, 21 Dec): 10 unique characters at full size, like the other visitors
+    # (the game makes every visitor 20% slimmer in code). The game picks one of Vip_01 ...
+    # Vip_10 at random for each VIP purchase.
     for i, (title, fn) in enumerate(VV.VIPS):
         p = RX.Piece('Vip_%02d' % (i + 1), fn(), collide='none', folder='Visitors')
-        p.scale = (0.8, 1.0, 0.8)
         pieces.append(p)
         names.append((p.name, 'VIP: ' + title))
     palette = RX.Palette()
