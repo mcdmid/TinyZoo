@@ -160,7 +160,7 @@ def main():
             strung_shot(path)
         elif shot in ('shed', 'house'):  # existing buildings, before and after their redesign
             import buildings as BL
-            old, new = (BL.cleaner_shed, BL.cleaner_shed_v2) if shot == 'shed' else (BL.animal_house, BL.animal_house_v2)
+            old, new = (BL.cleaner_shed, BL.cleaner_shed_v2) if shot == 'shed' else (BL.animal_house, BL.animal_house_v3)
             row([('Now', old()), ('Redesign', new())], path, res=(1800, 1300), gap=0.8)
         elif shot in ('fix1', 'fix2'):
             import buildings as BL

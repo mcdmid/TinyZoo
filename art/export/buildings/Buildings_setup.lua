@@ -10,7 +10,7 @@ local SPECS = {
 	["Bld_IceCream"] = { Size = Vector3.new(5.625, 14.375, 5.3125), Collide = true, Precise = false, Transparency = 0.0 },
 	["Bld_Lemonade"] = { Size = Vector3.new(5.625, 13.75, 5.3125), Collide = true, Precise = false, Transparency = 0.0 },
 	["Bld_CleanerShed"] = { Size = Vector3.new(5, 7.5, 5), Collide = true, Precise = false, Transparency = 0.0 },
-	["Bld_AnimalHouse"] = { Size = Vector3.new(10, 12.5, 10), Collide = true, Precise = false, Transparency = 0.0 },
+	["Bld_AnimalHouse"] = { Size = Vector3.new(10, 13.75, 10), Collide = true, Precise = false, Transparency = 0.0 },
 	["Bld_Airplane"] = { Size = Vector3.new(22.8125, 10.9375, 17.1875), Collide = true, Precise = false, Transparency = 0.0 },
 	["Bld_BurgerShack"] = { Size = Vector3.new(10, 11.5625, 10), Collide = true, Precise = false, Transparency = 0.0 },
 	["Bld_PizzaVan"] = { Size = Vector3.new(10.625, 12.1875, 5), Collide = true, Precise = false, Transparency = 0.0 },

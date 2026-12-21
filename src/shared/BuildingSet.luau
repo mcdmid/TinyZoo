@@ -18,7 +18,7 @@ BuildingSet.Amenities = {
 	IceCream = { Mesh = "Bld_IceCream", Offset = Vector3.new(0.000, 7.188, -0.156) },
 	Lemonade = { Mesh = "Bld_Lemonade", Offset = Vector3.new(0.000, 6.875, -0.156) },
 	CleanerShed = { Mesh = "Bld_CleanerShed", Offset = Vector3.new(0.000, 3.750, -0.000) },
-	AnimalHouse = { Mesh = "Bld_AnimalHouse", Offset = Vector3.new(0.000, 6.250, -0.000) },
+	AnimalHouse = { Mesh = "Bld_AnimalHouse", Offset = Vector3.new(0.000, 6.875, -0.000) },
 	BurgerShack = { Mesh = "Bld_BurgerShack", Offset = Vector3.new(0.000, 5.781, -0.000) },
 	PizzaVan = { Mesh = "Bld_PizzaVan", Offset = Vector3.new(0.000, 6.094, -0.000) },
 	PopcornCart = { Mesh = "Bld_PopcornCart", Offset = Vector3.new(0.000, 3.906, -0.156) },
