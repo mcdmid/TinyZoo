@@ -606,8 +606,19 @@ local function dressVip(part: BasePart)
 	sparkles.Parent = part
 end
 
+-- Visitors and Nikki are 20% slimmer, side to side and front to back, at the same height (Cam, 21 Dec).
+local SLIM = Vector3.new(0.8, 1, 0.8)
+local function slim(part: BasePart)
+	local mesh = part:FindFirstChildWhichIsA("SpecialMesh")
+	if mesh then
+		mesh.Scale *= SLIM
+	end
+	part.Size *= SLIM
+end
+
 local function spawnVisitor(template: BasePart, areas: { [string]: boolean }, vip: boolean?)
 	local part = template:Clone()
+	slim(part)
 	part.Anchored = true
 	part.CanCollide = false
 	local start = Landmarks.VisitorIn[1]

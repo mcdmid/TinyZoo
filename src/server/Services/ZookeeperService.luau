@@ -130,6 +130,16 @@ for i, b in VOXELS do
 	})
 end
 
+-- Visitors and Nikki are 20% slimmer, side to side and front to back, at the same height (Cam, 21 Dec).
+local SLIM = Vector3.new(0.8, 1, 0.8)
+local function slim(part: BasePart)
+	local mesh = part:FindFirstChildWhichIsA("SpecialMesh")
+	if mesh then
+		mesh.Scale *= SLIM
+	end
+	part.Size *= SLIM
+end
+
 local function buildModel(): Model
 	local model = Instance.new("Model")
 	model.Name = "Zookeeper"
@@ -138,7 +148,7 @@ local function buildModel(): Model
 	root.Anchored = true
 	root.CanCollide = true -- players bump into her rather than walk through
 	root.Transparency = 1
-	root.Size = Vector3.new(5, 5.6, 4)
+	root.Size = Vector3.new(5, 5.6, 4) * SLIM
 	root.CFrame = CFrame.new(0, 2.8, 0)
 	root.PivotOffset = CFrame.new(0, -2.8, 0) -- pivot at her feet
 	root.Parent = model
@@ -161,6 +171,7 @@ local function buildModel(): Model
 	if imported then
 		local part = imported:Clone()
 		part.CanCollide = false
+		slim(part)
 		part.CFrame = CFrame.new(0, part.Size.Y / 2, 0)
 		attach(part)
 	else
@@ -174,8 +185,8 @@ local function buildModel(): Model
 			part.TopSurface = Enum.SurfaceType.Smooth
 			part.BottomSurface = Enum.SurfaceType.Smooth
 			part.Color = block.Color
-			part.Size = block.Size
-			part.CFrame = CFrame.new(block.At)
+			part.Size = block.Size * SLIM
+			part.CFrame = CFrame.new(block.At * SLIM)
 			attach(part)
 		end
 	end
