@@ -33,6 +33,7 @@ import pens as P  # noqa: E402
 import pens20 as Z  # noqa: E402
 import roblox_export as RX  # noqa: E402
 import dens as D  # noqa: E402
+import props_v3 as V3  # noqa: E402
 import platforms as PL  # noqa: E402
 
 N = 16
@@ -933,6 +934,52 @@ def polish_props():
             pr['Lantern'] = lantern_v2
         if k == 'Woodland':
             pr['Tree'] = woodland_oak
+        # third pass (Cam, 21 Dec): the rest of the weaker props and the plain wall fences
+        if 'Carrots' in pr:
+            pr['Carrots'] = V3.carrots
+        if 'Pebbles' in pr:
+            pr['Pebbles'] = V3.pebbles
+        if 'Tufts' in pr:
+            pr['Tufts'] = {'Farm': V3.tufts([H('#e8c060'), H('#d8b050'), H('#f2d27a')], 2, heads=H('#f8e08a')),
+                           'Savanna': V3.tufts([H('#d8b050'), H('#c8a040'), H('#e8c870')], 5, h=8, heads=H('#f2dc9a')),
+                           'Outback': V3.tufts([H('#8a9a4a'), H('#a0a860'), H('#7a8a40')], 7, h=6)}.get(k, pr['Tufts'])
+        if 'Reeds' in pr:
+            pr['Reeds'] = V3.reeds(H('#6a9a4a'), H('#7a5232'), [H('#7ccb5c'), H('#6fbf5a')] if k == 'Pond' else [H('#6b7a3a'), H('#5a6a32')], seed=len(k))
+        if 'Mushroom' in pr:
+            pr['Mushroom'] = V3.toadstools(*({'Swamp': (H('#c87a4a'), H('#a8603a'))}.get(k, (H('#ef6b62'), H('#d85a5a')))), seed=len(k))
+        if 'Log' in pr:
+            pr['Log'] = {'Woodland': V3.log(H('#9a6542'), H('#7a4b31'), H('#e6c08a'), H('#c89a62'), H('#86b84e'), 4),
+                         'Outback': V3.log(H('#c9a88a'), H('#a8876a'), H('#efe0c8'), H('#d8c0a0'), None, 10, shrooms=False),
+                         'NightHouse': V3.log(H('#5a4a3a'), H('#4a3a2e'), H('#c8a878'), H('#a88a62'), H('#3f6a4a'), 15)}.get(k, pr['Log'])
+        if k == 'Savanna':
+            pr['Acacia'] = V3.acacia
+        if k == 'Outback':
+            pr['Tree'] = V3.eucalyptus
+        if 'Palm' in pr:
+            pr['Palm'] = {'Jungle': V3.palm(H('#b5794a'), H('#9a6542'), 3, h=30),
+                          'Seashore': V3.palm(H('#d8b080'), H('#c09868'), 5, h=32, lean=(7, 3)),
+                          'DinoValley': V3.palm(H('#8a6a48'), H('#6b4a32'), 8, h=34, lean=(-3, 4), nuts=False)}[k]
+        if k == 'Jungle':
+            pr['Bamboo'] = bamboo_clump
+            pr['Bush'] = V3.tropical_bush
+        if k == 'Swamp':
+            pr['Stump'] = V3.broken_stump(H('#6b4a32'), H('#5a3e28'), H('#c8a878'), H('#86b84e'), 14)
+        if k == 'Arctic':
+            pr['IceRocks'] = V3.rock_cluster([H('#d8f0ff'), H('#bfe6fa'), H('#eaf8ff')], H('#ffffff'), 11)
+        if k == 'IceAge':
+            pr['Rocks'] = V3.rock_cluster([H('#8a9a7a'), H('#9aaa8a'), H('#7a8a6a')], H('#ffffff'), 17)
+        if k == 'SkyIslands':
+            pr['Cloud'] = V3.cloud
+        if k == 'CoralReef':
+            pr['Seaweed'] = V3.kelp
+            pr['Coral'] = V3.corals
+        if k == 'DinoValley':
+            pr['Fern'] = V3.fern
+        fences = {'Mountain': V3.fence_drystone, 'Desert': V3.fence_adobe, 'Outback': V3.fence_outback,
+                  'Swamp': V3.fence_swamp, 'NightHouse': V3.fence_night, 'DinoValley': V3.fence_dino,
+                  'Volcano': V3.fence_basalt, 'SkyIslands': V3.fence_cloud}
+        if k in fences:
+            z['fence'] = fences[k]
         if 'CoralTower' in pr:
             pr['CoralTower'] = coral_tower_v2
         if k == 'Volcano' and 'Crystals' in pr:

@@ -462,3 +462,407 @@ PACKS = [
         ('Blossom arch', blossom_arch), ('Picnic blanket', picnic_blanket), ('Watering-can fountain', watering_can_fountain),
         ('Beehive', beehive_stand), ('Blossom lantern', blossom_lantern), ('Blossom bunny', bunny_topiary)]),
 ]
+
+
+# ------------------------------------------------------------------ third pass (Cam, 21 Dec)
+# Chunkier, better-made versions of the weaker pack pieces. Same footprints as before.
+from decor_ideas import _canopy, _trunk, _roots, _bark
+
+
+def _disc_y(v, cx, cy, cz, r, col, th=2):
+    """A round disc standing upright, facing -y (front), th voxels thick."""
+    for x in range(int(cx - r) - 1, int(cx + r) + 2):
+        for z in range(int(cz - r) - 1, int(cz + r) + 2):
+            if (x + .5 - cx) ** 2 + (z + .5 - cz) ** 2 <= r * r:
+                for y in range(cy, cy + th):
+                    v.d[(x, y, z)] = col(x, y, z) if callable(col) else col
+
+
+def lollipop_tree_v2():
+    """Lollipop tree: a thick striped stick in a gumdrop base holding a big chunky swirl,
+    tied with a ribbon bow."""
+    v = Vox()
+    cx, cy = 16, 15
+    for x in range(9, 24):
+        for y in range(8, 23):
+            for z in range(0, 5):
+                if math.hypot(x + .5 - cx, y + .5 - cy - .5) <= 6.5 - z * 0.7:
+                    v.d[(x, y, z)] = P['candy_mint'] if z < 3 else P['candy_mint_d']
+    for z in range(4, 26):
+        for x in (15, 16):
+            for y in (15, 16):
+                v.d[(x, y, z)] = P['cream'] if (z + x) % 4 < 2 else P['candy_pink']
+
+    def swirl(x, y, z):
+        dx, dz = x + .5 - cx, z + .5 - 31
+        a = math.atan2(dz, dx)
+        rr = math.hypot(dx, dz)
+        return P['candy_pink'] if int(rr - a * 1.6 / math.pi * 1.5 + 20) % 3 else P['cream']
+    _disc_y(v, cx, 13, 31, 9.5, swirl, th=4)
+    _disc_y(v, cx, 13, 31, 9.5, P['candy_pink_d'], th=0)
+    for x in range(int(cx - 10), int(cx + 11)):  # rim
+        for z in range(20, 42):
+            d = math.hypot(x + .5 - cx, z + .5 - 31)
+            if 9.0 < d <= 10.2:
+                for y in (13, 14, 15, 16):
+                    v.d[(x, y, z)] = P['candy_pink_d']
+    for (x, z) in ((13, 22), (14, 21), (18, 22), (17, 21), (15, 21), (16, 21), (12, 23), (19, 23)):  # bow
+        v.d[(x, 14, z)] = P['candy_red']
+        v.d[(x, 17, z)] = P['candy_red']
+    return v
+
+
+def candy_cane_lamp_v2():
+    """Candy-cane lamp: a thick striped cane curling over, holding a round glowing gumdrop lamp,
+    on a chocolate base."""
+    v = Vox()
+    for x in range(10, 21):
+        for y in range(10, 21):
+            for z in range(0, 3):
+                if math.hypot(x + .5 - 15, y + .5 - 15.5) <= 5 - z:
+                    v.d[(x, y, z)] = P['choc'] if z < 2 else P['choc_d']
+    pts = [(15, 15.5, 2 + k) for k in range(0, 36)]
+    for k in range(0, 19):
+        a = math.pi * k / 18
+        pts.append((21 - 6 * math.cos(a) - 0.0, 15.5, 37 + 6 * math.sin(a)))
+    for i, (px, py, pz) in enumerate(pts):
+        for x in range(int(px) - 2, int(px) + 3):
+            for y in range(int(py) - 2, int(py) + 3):
+                for z in range(int(pz) - 2, int(pz) + 3):
+                    if (x + .5 - px) ** 2 + (y + .5 - py) ** 2 + (z + .5 - pz) ** 2 <= 2.3 ** 2:
+                        v.d[(x, y, z)] = P['candy_red'] if (i // 3) % 2 else P['cream']
+    for z in range(28, 33):
+        v.d[(27, 15, z)] = P['choc_d']
+    ball(v, 27.5, 15.5, 24.5, 4.0, lambda x, y, z: P['candy_lemon'] if z < 26 else H('#fff3b0'))
+    for x in range(25, 31):
+        for y in range(13, 19):
+            v.d[(x, y, 28)] = P['candy_pink_d']
+    return v
+
+
+def ice_cream_fountain_v2():
+    """Ice cream fountain: a waffle-cone bowl basin of strawberry milk, a big upside-down cone
+    with three scoops dripping sauce, and a cherry on top."""
+    v = Vox()
+    c0 = 15.5
+    for x in range(1, 31):
+        for y in range(1, 31):
+            d = math.hypot(x + .5 - c0, y + .5 - c0)
+            if d <= 14.5:
+                v.d[(x, y, 0)] = P['cone_d']
+                if d > 12:
+                    for z in range(1, 6):
+                        v.d[(x, y, z)] = P['cone'] if (x + y + z) % 4 else P['cone_d']
+                    v.d[(x, y, 6)] = P['cream'] if int(math.degrees(math.atan2(y - c0, x - c0)) // 18) % 2 else P['candy_pink']
+                else:
+                    v.d[(x, y, 1)] = P['cone_d']
+                    v.d[(x, y, 4)] = H('#ffc6dc') if abs(d - 7) > 0.6 else P['cream']
+    for z in range(4, 22):  # cone, narrow at the bottom
+        r = 1.5 + (z - 4) * 0.22
+        for x in range(10, 22):
+            for y in range(10, 22):
+                if math.hypot(x + .5 - c0, y + .5 - c0) <= r:
+                    v.d[(x, y, z)] = P['cone_d'] if (x + z) % 3 == 0 or (y + z) % 3 == 0 else P['cone']
+    for (zc, r, col, d) in ((24, 5.4, P['candy_pink'], P['candy_pink_d']), (31, 4.6, P['cream'], P['cream_d']), (37, 3.8, P['choc'], P['choc_d'])):
+        ball(v, c0, c0, zc, r, lambda x, y, z, c=col, dd=d, zz=zc: dd if z < zz - 2 and (x + y) % 3 == 0 else c, 0.85)
+    for (x, y) in ((11, 15), (20, 16), (15, 11), (16, 20)):  # sauce drips down the cone
+        for z in range(17, 22):
+            v.d[(x, y, z)] = P['candy_pink_d']
+    ball(v, c0, c0, 42, 1.6, P['candy_red'])
+    v.d[(15, 15, 44)] = H('#6fb852'); v.d[(16, 15, 45)] = H('#6fb852')
+    for a in range(0, 360, 45):  # sprinkles in the milk
+        x = int(c0 + 10 * math.cos(math.radians(a))); y = int(c0 + 10 * math.sin(math.radians(a)))
+        v.d[(x, y, 4)] = [P['sprinkle_b'], P['candy_lemon'], P['candy_mint'], P['candy_lilac']][a // 45 % 4]
+    return v
+
+
+def swing_tree_v2():
+    """Blossom swing tree: a sturdy curving trunk with a long branch, a full pink canopy and a
+    rope swing with a little cushioned seat."""
+    v = Vox()
+    col = _bark(H('#7a5a4a'), H('#5e4438'))
+    _trunk(v, [(7, 17, 0), (8, 17, 14), (6, 17, 22)], 2.2, 1.6, col)
+    _trunk(v, [(8, 17, 22), (24, 17, 30)], 1.4, 1.1, col)
+    _roots(v, 7, 17, H('#5e4438'))
+    _canopy(v, [(5, 17, 32, 7), (14, 17, 34, 7.5), (23, 17, 33, 6.5), (11, 20, 39, 5.5), (19, 14, 38, 5)],
+            (H('#ffd6e4'), P['blossom'], P['blossom_d'], P['petal']), seed=11)
+    for x in (15, 22):
+        for z in range(10, 28):
+            v.d[(x, 17, z)] = P['rope']
+    for x in range(14, 24):
+        for y in (15, 16, 17, 18, 19):
+            v.d[(x, y, 9)] = C['wood']
+            v.d[(x, y, 10)] = P['candy_pink'] if 15 < x < 22 else C['wood_l']
+    for (x, y) in ((20, 6), (25, 24), (3, 25), (14, 4), (27, 11)):
+        v.d[(x, y, 0)] = P['blossom']
+    return v
+
+
+def flower_cart_v2():
+    """Flower cart: a wooden market cart with spoked wheels, a striped awning on posts, and
+    buckets of tulips and blossom along the front."""
+    v = Vox()
+    for x in range(4, 30):  # body
+        for y in range(9, 22):
+            for z in range(5, 12):
+                if x in (4, 29) or y in (9, 21) or z == 5:
+                    v.d[(x, y, z)] = C['wood'] if (x // 3) % 2 or z in (5, 11) else C['wood_l']
+    for x in (4, 29):
+        for y in range(9, 22):
+            v.d[(x, y, 11)] = C['wood_d']
+    for x in range(30, 36):  # handles
+        v.d[(x, 11, 9)] = C['wood_d']; v.d[(x, 19, 9)] = C['wood_d']
+    for wx in (9, 23):  # spoked wheels
+        for y in (7, 22):
+            for x in range(wx - 4, wx + 5):
+                for z in range(0, 9):
+                    d = math.hypot(x + .5 - wx - .5, z + .5 - 4.5)
+                    if d <= 4.5 and (d > 3.4 or abs(x - wx) < 1 or abs(z - 4) < 1 or d < 1.2):
+                        v.d[(x, y, z)] = C['wood_d'] if d > 3.4 else C['choc']
+    for (x, y) in ((5, 10), (28, 10), (5, 20), (28, 20)):  # awning posts
+        for z in range(12, 27):
+            v.d[(x, y, z)] = C['cream']
+    for x in range(2, 32):  # striped awning, sloping to the front
+        for y in range(6, 24):
+            z = 27 + (y - 6) // 4
+            v.d[(x, y, z)] = P['candy_pink'] if (x // 3) % 2 else C['white']
+        for z in range(25, 27):
+            if (x // 3) % 2 == 0 or x % 3 == 1:
+                v.d[(x, 6, z)] = P['candy_pink'] if (x // 3) % 2 else C['white']
+    cols = [P['tulip_r'], P['tulip_y'], P['tulip_p'], P['blossom'], C['white']]
+    for i, bx in enumerate(range(7, 28, 5)):  # buckets of flowers
+        for x in range(bx, bx + 4):
+            for y in range(11, 15):
+                for z in range(11, 14):
+                    v.d[(x, y, z)] = C['sky'] if i % 2 else C['mint']
+        for (dx, dy) in ((0, 0), (2, 1), (1, 2), (3, 3), (0, 3)):
+            v.d[(bx + dx, 11 + dy, 14)] = P['leaf_d']
+            v.d[(bx + dx, 11 + dy, 15)] = cols[(i + dx) % 5]
+            v.d[(bx + dx, 11 + dy, 16)] = cols[(i + dx) % 5]
+        for x in range(bx, bx + 4):
+            for y in range(16, 20):
+                v.d[(x, y, 11)] = P['leaf'] if (x + y) % 2 else P['leaf_d']
+    return v
+
+
+def butterfly_topiary_v2():
+    """Butterfly topiary: a clipped hedge butterfly with rounded wings dotted with flowers,
+    curly antennae, on a terracotta pot."""
+    v = Vox()
+    for x in range(10, 22):
+        for y in range(10, 22):
+            for z in range(0, 7):
+                if max(abs(x + .5 - 16), abs(y + .5 - 16)) <= 5 - (1 if z < 2 else 0) or (z == 6 and max(abs(x + .5 - 16), abs(y + .5 - 16)) <= 6):
+                    v.d[(x, y, z)] = C['coral_d'] if z in (0, 6) else C['coral']
+    for z in range(7, 11):
+        v.d[(15, 16, z)] = C['wood_d']; v.d[(16, 16, z)] = C['wood_d']
+    leafy = lambda x, y, z: P['leaf'] if (x * 3 + z * 5 + y) % 7 else P['leaf_d']
+    for (wx, wz, rx, rz) in ((10, 22, 6.5, 6.5), (22, 22, 6.5, 6.5), (11, 13, 4.5, 3.8), (21, 13, 4.5, 3.8)):
+        for x in range(int(wx - rx) - 1, int(wx + rx) + 2):
+            for z in range(int(wz - rz) - 1, int(wz + rz) + 2):
+                if ((x + .5 - wx) / rx) ** 2 + ((z + .5 - wz) / rz) ** 2 <= 1:
+                    for y in (14, 15, 16, 17):
+                        v.d[(x, y, z)] = leafy(x, y, z)
+    for z in range(10, 29):  # body
+        for x in (15, 16):
+            for y in (14, 15, 16, 17):
+                v.d[(x, y, z)] = P['leaf_d']
+    for (x, z) in ((14, 29), (13, 30), (12, 31), (17, 29), (18, 30), (19, 31)):
+        v.d[(x, 15, z)] = C['wood_d']
+    for (x, z, c) in ((8, 24, P['tulip_r']), (11, 20, P['tulip_y']), (23, 25, P['tulip_r']), (21, 20, P['tulip_y']),
+                      (10, 13, P['tulip_p']), (22, 12, P['tulip_p']), (6, 21, P['petal']), (25, 22, P['petal'])):
+        v.d[(x, 13, z)] = c; v.d[(x + 1, 13, z)] = c; v.d[(x, 13, z + 1)] = c; v.d[(x + 1, 13, z + 1)] = c
+    return v
+
+
+def tulip_planter_v2():
+    """Tulip planter: a white-trimmed planked box with rows of cupped tulips on leafy stems."""
+    v = Vox()
+    for x in range(2, 30):
+        for y in range(10, 22):
+            for z in range(0, 7):
+                if x in (2, 29) or y in (10, 21) or z == 0:
+                    v.d[(x, y, z)] = C['white'] if z == 6 or x in (2, 29) else (C['mint'] if z % 2 else C['mint_d'])
+                elif z == 5:
+                    v.d[(x, y, z)] = C['choc']
+    cols = [P['tulip_r'], P['tulip_y'], P['tulip_p'], P['blossom'], C['coral']]
+    i = 0
+    for row, y in enumerate((13, 18)):
+        for x in range(5, 28, 4):
+            x2 = x + (2 if row else 0)
+            if x2 > 27:
+                continue
+            h = 13 + (i * 7) % 5
+            for z in range(6, h):
+                v.d[(x2, y, z)] = P['leaf_d']
+            for (dx, dz) in ((-1, 7), (1, 8), (-2, 8), (2, 9)):
+                v.d[(x2 + dx, y, dz)] = P['leaf']
+            c = cols[i % 5]
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for dz in range(0, 4):
+                        if not (dz == 3 and dx == 0 and dy == 0) and not (dz == 3 and dx * dy != 0 and (dx + dy) == 0):
+                            v.d[(x2 + dx, y + dy, h + dz)] = c
+            i += 1
+    return v
+
+
+def birdhouse_post_v2():
+    """Birdhouse: a little cottage birdhouse with a shingled roof, round door, perch and a
+    tiny bird, on a post wrapped in ivy."""
+    v = Vox()
+    for x in range(12, 20):
+        for y in range(11, 19):
+            if max(abs(x + .5 - 16), abs(y + .5 - 15)) <= 3.5:
+                v.d[(x, y, 0)] = C['stone_d']
+    for z in range(0, 24):
+        for x in (15, 16):
+            for y in (14, 15):
+                v.d[(x, y, z)] = C['wood'] if (x + z) % 5 else C['wood_d']
+    for z in range(2, 22, 3):
+        v.d[(14 if z % 2 else 17, 14 + (z // 3) % 2, z)] = P['leaf']
+        v.d[(14 if z % 2 else 17, 14 + (z // 3) % 2, z + 1)] = P['leaf_d']
+    box(v, 9, 9, 24, 23, 21, 26, C['wood_d'])
+    for x in range(10, 22):
+        for y in range(10, 20):
+            for z in range(26, 36):
+                v.d[(x, y, z)] = C['sky'] if (z % 3) else C['sky_d']
+    for x in range(8, 24):  # roof
+        for k in range(0, 9):
+            for y in range(8 + k, 10 + k):
+                pass
+    for y in range(8, 22):
+        for x in range(8, 24):
+            h = 36 + min(x - 8, 23 - x) * 0.8
+            for z in range(36, int(h) + 1):
+                if z >= h - 1.2:
+                    v.d[(x, y, z)] = C['coral'] if (x + z) % 2 else C['coral_d']
+                else:
+                    v.d[(x, y, z)] = C['sky']
+    for x in range(14, 18):
+        for z in range(29, 33):
+            if math.hypot(x + .5 - 16, z + .5 - 31) <= 1.8:
+                v.d[(x, 9, z)] = C['dark']
+    for x in range(15, 17):
+        for y in range(5, 10):
+            v.d[(x, y, 27)] = C['wood_d']
+    ball(v, 12, 9, 38, 1.8, C['sun'])
+    v.d[(11, 7, 38)] = H('#ff9a4a')
+    v.d[(12, 8, 39)] = C['dark']
+    return v
+
+
+def blossom_arch_v2():
+    """Blossom arch: a curved wooden arch with a lattice, thick with pink blossom clusters and
+    hanging lanterns of petals."""
+    from lib import noise
+    v = Vox()
+    for x in (0, 1, 31, 32):
+        for y in (14, 15, 16, 17):
+            for z in range(0, 25):
+                v.d[(x, y, z)] = C['wood'] if x in (0, 32) else C['wood_d']
+        for z in range(4, 24, 4):
+            for y in (13, 18):
+                v.d[(x, y, z)] = C['wood_l']
+    for i in range(0, 61):
+        a = math.pi * i / 60
+        x = 16.5 - 16 * math.cos(a)
+        z = 24 + 10 * math.sin(a)
+        for dx in (-1, 0, 1):
+            for y in (14, 15, 16, 17):
+                v.d[(int(round(x)) + dx, y, int(round(z)))] = C['wood']
+    pts = [k for k in list(v.d) if k[2] > 10]
+    for (x, y, z) in pts:
+        for (dx, dy, dz) in ((0, -1, 0), (0, 1, 0), (0, -2, 1), (0, 2, 1), (1, -1, 1), (-1, 1, 1), (0, 0, 1)):
+            q = (x + dx, y + dy, z + dz)
+            n = noise(*q, 2.5, 13)
+            if q not in v.d and n > 0.42:
+                v.d[q] = P['petal'] if n > 0.8 else (P['blossom_d'] if n < 0.52 else P['blossom'])
+    for (x, z) in ((7, 29), (25, 29), (16, 31)):  # hanging petal balls
+        for zz in range(z - 4, z):
+            v.d[(x, 15, zz)] = P['rope']
+        ball(v, x + .5, 15.5, z - 6, 2.0, lambda a, b, c: P['blossom'] if (a + c) % 2 else P['petal'])
+    return v
+
+
+def beehive_stand_v2():
+    """Beehive: a classic stacked honey skep with a little door, on a wooden stand, honey pot,
+    sunflowers and chunky bees."""
+    v = Vox()
+    for x in range(6, 26):
+        for y in range(6, 26):
+            if max(abs(x + .5 - 16), abs(y + .5 - 16)) <= 7:
+                v.d[(x, y, 8)] = C['wood']
+                v.d[(x, y, 9)] = C['wood_l'] if (x // 2) % 2 else C['wood']
+    for (x, y) in ((10, 10), (21, 10), (10, 21), (21, 21)):
+        for z in range(0, 8):
+            v.d[(x, y, z)] = C['wood_d']
+    for z in range(10, 30):  # skep: stacked straw rings
+        r = 6.8 * math.sqrt(max(0, 1 - ((z - 10) / 20.5) ** 2)) + 0.4
+        for x in range(8, 25):
+            for y in range(8, 25):
+                d = math.hypot(x + .5 - 16, y + .5 - 16)
+                if d <= r:
+                    v.d[(x, y, z)] = P['tulip_y'] if (z - 10) % 3 else H('#e0a92e')
+    for x in range(14, 18):
+        for z in range(10, 14):
+            if math.hypot(x + .5 - 16, z + .5 - 10) <= 2.4:
+                for y in range(8, 11):
+                    v.d[(x, y, z)] = C['dark']
+    for x in range(21, 25):  # honey pot
+        for y in range(3, 7):
+            for z in range(10, 14):
+                v.d[(x, y, z)] = H('#ffb84d') if z < 13 else C['cream']
+    for (bx, by, bz) in ((4, 8, 26), (27, 14, 30), (12, 3, 32)):
+        for dx in (0, 1, 2):
+            v.d[(bx + dx, by, bz)] = C['dark'] if dx == 1 else P['tulip_y']
+        v.d[(bx + 1, by + 1, bz + 1)] = C['white']
+        v.d[(bx + 1, by - 1, bz + 1)] = C['white']
+    for (fx, fy) in ((3, 24), (28, 26)):
+        for z in range(0, 12):
+            v.d[(fx, fy, z)] = P['leaf_d']
+        for dx in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                v.d[(fx + dx, fy - 1, 13 + dz)] = H('#7a4a2a') if dx == dz == 0 else P['tulip_y']
+    return v
+
+
+def blossom_lantern_v2():
+    """Blossom lantern: a curved shepherd's-crook post with a blossom branch twined round it
+    and a pink paper lantern with a soft glow."""
+    v = Vox()
+    for x in range(10, 18):
+        for y in range(11, 19):
+            if max(abs(x + .5 - 14), abs(y + .5 - 15)) <= 3.5:
+                v.d[(x, y, 0)] = C['stone_d']; v.d[(x, y, 1)] = C['stone']
+    for z in range(2, 30):
+        for x in (13, 14):
+            for y in (14, 15):
+                v.d[(x, y, z)] = H('#5e4438') if (x + z) % 4 else H('#7a5a4a')
+    for k in range(0, 15):
+        a = math.pi * k / 14
+        x = int(round(19 - 5 * math.cos(a)))
+        z = int(round(30 + 5 * math.sin(a)))
+        for dx in (0, 1):
+            for y in (14, 15):
+                v.d[(x + dx - 1, y, z)] = H('#5e4438')
+    for z in range(24, 30):
+        v.d[(24, 14, z)] = C['dark']
+    for x in range(20, 29):  # lantern
+        for y in range(10, 19):
+            for z in range(14, 25):
+                if ((x + .5 - 24.5) / 4) ** 2 + ((y + .5 - 14.5) / 4) ** 2 + ((z + .5 - 19) / 5.2) ** 2 <= 1:
+                    v.d[(x, y, z)] = P['blossom_d'] if z % 3 == 0 else (H('#ffe4ee') if (x + y) % 5 == 0 else P['blossom'])
+    for x in range(22, 27):
+        for y in range(12, 17):
+            v.d[(x, y, 24)] = C['dark']; v.d[(x, y, 14)] = C['dark']
+    for z in range(10, 14):
+        v.d[(24, 14, z)] = P['blossom_d']
+    for k in range(4, 30, 3):  # blossom twining the post
+        a = k * 0.9
+        x = int(14 + 2.6 * math.cos(a)); y = int(15 + 2.6 * math.sin(a))
+        v.d[(x, y, k)] = P['leaf']
+        if k % 2:
+            v.d[(x, y, k + 1)] = P['blossom']
+            v.d[(x + 1, y, k + 1)] = P['petal']
+    return v

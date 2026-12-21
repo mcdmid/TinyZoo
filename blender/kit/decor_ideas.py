@@ -704,3 +704,418 @@ IDEAS = [
     ('Pinwheel bed', pinwheels, 30, 'Garden'),
     ('Zoo bin', zoo_bin, 15, 'Garden'),
 ]
+
+
+# ------------------------------------------------------------------ third pass (Cam, 21 Dec)
+# Same quality bar as the redone lamp post: shaped canopies with light tops and shaded
+# undersides, real joinery on wooden pieces, little lived-in details.
+
+def _canopy(v, clumps, cols, seed=1, holes=0.0):
+    """Overlapping lumpy clumps: (x, y, z, r). cols = (light, mid, dark, accent or None)."""
+    from lib import noise
+    light, mid, dark, accent = cols
+    for (cx, cy, cz, r) in clumps:
+        for x in range(int(cx - r) - 1, int(cx + r) + 2):
+            for y in range(int(cy - r) - 1, int(cy + r) + 2):
+                for z in range(int(cz - r) - 1, int(cz + r) + 2):
+                    d = math.sqrt(((x + .5 - cx) / r) ** 2 + ((y + .5 - cy) / r) ** 2 + ((z + .5 - cz) / (r * 0.85)) ** 2)
+                    n = noise(x, y, z, 3, seed)
+                    if d < 0.8 + 0.28 * n and z >= 0:
+                        rel = (z + .5 - cz) / r
+                        c = light if rel > 0.35 + 0.2 * (n - 0.5) else (dark if rel < -0.3 else mid)
+                        if accent and n > 0.86:
+                            c = accent
+                        v.d[(x, y, z)] = c
+
+
+def _trunk(v, pts, r0, r1, col):
+    n = len(pts) - 1
+    for i in range(n * 6 + 1):
+        t = i / (n * 6)
+        k = min(int(t * n), n - 1)
+        u = t * n - k
+        a, b = pts[k], pts[k + 1]
+        cx, cy, cz = (a[j] + (b[j] - a[j]) * u for j in range(3))
+        r = r0 + (r1 - r0) * t
+        for x in range(int(cx - r) - 1, int(cx + r) + 2):
+            for y in range(int(cy - r) - 1, int(cy + r) + 2):
+                for z in range(int(cz - r) - 1, int(cz + r) + 2):
+                    if z >= 0 and (x + .5 - cx) ** 2 + (y + .5 - cy) ** 2 + (z + .5 - cz) ** 2 <= r * r:
+                        v.d[(x, y, z)] = col(x, y, z) if callable(col) else col
+
+
+def _roots(v, cx, cy, col):
+    for (dx, dy) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        for k in range(3):
+            for s in (0, 1):
+                v.d[(cx + dx * (2 + k) - (1 if dx < 0 else 0) + (s if dy else 0) - 1, cy + dy * (2 + k) - (1 if dy < 0 else 0) + (s if dx else 0) - 1, max(0, 1 - k // 2))] = col
+
+
+def _bark(c, d):
+    return lambda x, y, z: d if (x + z * 2) % 5 == 0 else c
+
+
+def round_tree_v2():
+    """Zoo Round tree: a sturdy trunk with root flare and two limbs into a full, clumpy crown."""
+    v = Vox()
+    cx, cy = 16, 16
+    col = _bark(C['wood'], C['wood_d'])
+    _trunk(v, [(cx, cy, 0), (cx, cy, 12)], 2.3, 1.8, col)
+    _trunk(v, [(cx, cy, 9), (cx - 5, cy + 1, 17)], 1.3, 1.0, col)
+    _trunk(v, [(cx, cy, 10), (cx + 5, cy - 1, 18)], 1.3, 1.0, col)
+    _roots(v, cx, cy, C['wood_d'])
+    _canopy(v, [(cx - 5, cy + 1, 20, 7.5), (cx + 5, cy - 1, 21, 7.5), (cx, cy + 2, 26, 8.5), (cx, cy - 4, 22, 6.5)],
+            (C['leaf_l'], C['leaf'], C['leaf_d'], None), seed=3)
+    return v
+
+
+def little_tree_v2():
+    """Zoo Little tree: a young apple tree on a slim trunk, with red apples."""
+    v = Vox()
+    cx, cy = 12, 12
+    _trunk(v, [(cx, cy, 0), (cx, cy, 12)], 1.2, 1.0, _bark(C['wood'], C['wood_d']))
+    _canopy(v, [(cx, cy, 17, 6), (cx - 3, cy + 1, 15, 4), (cx + 3, cy - 1, 15, 4)],
+            (C['leaf_l'], C['leaf'], C['leaf_d'], None), seed=5)
+    for i in range(7):
+        a = i * 2.4
+        ax, ay, az = int(cx + 5.6 * math.cos(a)), int(cy + 5.6 * math.sin(a)), 13 + (i * 3) % 7
+        for d in ((0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (0, 0, 1), (1, 0, 1), (0, 1, 1), (1, 1, 1)):
+            v.d[(ax + d[0], ay + d[1], az + d[2])] = C['red'] if d != (1, 1, 1) else C['red_d']
+        v.d[(ax, ay, az + 2)] = C['choc']
+    return v
+
+
+def blossom_tree_v2():
+    """Blossom tree: a dark, curving trunk with spreading limbs and soft pink clouds of blossom,
+    a few petals scattered round its foot."""
+    v = Vox()
+    cx, cy = 16, 16
+    col = _bark(H('#7a5a4a'), H('#5e4438'))
+    _trunk(v, [(cx, cy, 0), (cx + 1, cy, 10), (cx - 1, cy + 1, 15)], 2.0, 1.5, col)
+    _trunk(v, [(cx + 1, cy, 10), (cx + 8, cy - 1, 19)], 1.2, 0.9, col)
+    _trunk(v, [(cx - 1, cy + 1, 15), (cx - 8, cy + 2, 21)], 1.2, 0.9, col)
+    _roots(v, cx, cy, H('#5e4438'))
+    _canopy(v, [(cx - 8, cy + 2, 23, 6.5), (cx + 8, cy - 1, 22, 6.5), (cx, cy, 27, 7.5), (cx + 2, cy + 5, 23, 5.5)],
+            (H('#ffd6e4'), X['blossom'], X['blossom_d'], C['white']), seed=7)
+    for (x, y) in ((6, 9), (25, 22), (9, 25), (27, 8), (20, 4)):
+        v.d[(x, y, 0)] = X['blossom']
+    return v
+
+
+def maple_tree_v2():
+    """Autumn maple: a tall oval crown in reds, oranges and gold, with leaves fallen at its feet."""
+    v = Vox()
+    cx, cy = 16, 16
+    col = _bark(H('#8a5a3c'), H('#6e4434'))
+    _trunk(v, [(cx, cy, 0), (cx, cy, 15)], 2.0, 1.5, col)
+    _trunk(v, [(cx, cy, 11), (cx - 4, cy + 2, 19)], 1.1, 0.9, col)
+    _roots(v, cx, cy, H('#6e4434'))
+    _canopy(v, [(cx, cy, 24, 8.5), (cx - 3, cy + 2, 21, 6.5), (cx + 3, cy - 2, 22, 6.5), (cx, cy, 30, 6.5)],
+            (H('#ffc04a'), X['maple'], X['maple_d'], H('#e0523a')), seed=9)
+    for (x, y, c) in ((7, 10, H('#e0523a')), (24, 21, X['maple']), (10, 24, H('#ffc04a')), (26, 9, X['maple_d']), (21, 26, H('#e0523a'))):
+        v.d[(x, y, 0)] = c
+        v.d[(x + 1, y, 0)] = c
+    return v
+
+
+def palm_tree_v2():
+    """Palm tree: a curved, ringed trunk with a crown of arching fronds and coconuts."""
+    import props_v3 as V3
+    w = Vox()
+    V3.palm(H('#d8a878'), H('#b88a5a'), 5, h=32, lean=(6, 3))(w, 10, 10)
+    v = Vox()
+    for (x, y, z), c in w.d.items():
+        v.d[(x, y, z - V3.TOP)] = c
+    return v
+
+
+def bamboo_v2():
+    """Bamboo clump: jointed stalks of different heights leaning a little, with leafy sprays."""
+    import random as _r
+    v = Vox()
+    g = [H('#8fcf6a'), H('#7ab85a'), H('#a8dc7a')]
+    node = H('#5f8a3a')
+    leaf = [H('#5fae4a'), H('#4f9a40'), H('#7cc95f')]
+    for i, (x, y, h, lean) in enumerate(((10, 10, 44, -2), (15, 13, 52, 0), (19, 9, 38, 3), (12, 16, 32, -1), (19, 16, 46, 2), (15, 7, 28, 1))):
+        r = _r.Random(i)
+        for k in range(h):
+            px = x + (k * lean) // 16
+            c = node if k % 7 == 6 else g[(k // 7) % 3]
+            for dx in (0, 1):
+                for dy in (0, 1):
+                    v.d[(px + dx, y + dy, k)] = c
+            if k % 7 == 6 and k > 10:
+                sx, sy = r.choice(((1, 0), (-1, 0), (0, 1), (0, -1)))
+                for j in range(1, 6):
+                    lx = px + (2 if sx > 0 else -1 if sx < 0 else 0) + sx * j
+                    ly = y + (2 if sy > 0 else -1 if sy < 0 else 0) + sy * j
+                    lz = k + j // 2
+                    v.d[(lx, ly, lz)] = leaf[j % 3]
+                    v.d[(lx + sy, ly + sx, lz)] = leaf[(j + 1) % 3]
+        top = x + (h * lean) // 16
+        for j, (dx, dy) in enumerate(((0, 0), (1, 0), (0, 1), (1, 1), (-1, 0), (2, 1))):
+            v.d[(top + dx, y + dy, h + (1 if j < 4 else 0))] = leaf[j % 3]
+    for x in range(7, 23):
+        for y in range(5, 20):
+            if (x * 3 + y) % 5 == 0:
+                v.d[(x, y, 0)] = leaf[(x + y) % 3]
+    return v
+
+
+def park_bench_v2():
+    """Zoo Bench: a park bench with wooden slats on curly green cast-iron ends."""
+    v = Vox()
+    iron, iron_d = H('#2f6b55'), H('#245644')
+    W = 22
+    for x in (0, 1, W - 2, W - 1):
+        for (y, z) in ((0, 0), (0, 1), (1, 2), (1, 3), (1, 4), (5, 0), (5, 1), (5, 2), (5, 3), (5, 4), (6, 5), (6, 6), (6, 7), (6, 8), (6, 9), (6, 10), (6, 11)):
+            v.d[(x, y, z)] = iron if x in (0, W - 1) else iron_d
+        for (y, z) in ((0, 7), (1, 7), (2, 7), (0, 6), (0, 8), (1, 8)):  # armrest scroll
+            v.d[(x, y, z)] = iron
+        for y in range(0, 6):
+            v.d[(x, y, 5)] = iron
+    for x in range(2, W - 2):
+        for y in (0, 2, 4):  # seat slats
+            for yy in (y, y + 1) if y < 4 else (y,):
+                v.d[(x, yy, 5)] = C['wood'] if y % 4 == 0 else C['wood_l']
+        for z in (7, 9, 11):  # back slats
+            v.d[(x, 6, z)] = C['wood'] if z % 4 == 3 else C['wood_l']
+            v.d[(x, 7, z)] = C['wood_d']
+    return v
+
+
+def log_bench_v2():
+    """Log bench: a split half-log seat with bark sides and ringed ends, on two stumps."""
+    v = Vox()
+    for sx in (3, 22):
+        for x in range(sx, sx + 6):
+            for y in range(2, 9):
+                if math.hypot(x + .5 - sx - 3, y + .5 - 5.5) <= 3.2:
+                    for z in range(0, 7):
+                        v.d[(x, y, z)] = C['wood_d'] if (x + z) % 3 == 0 else C['choc']
+    for x in range(0, 31):
+        for y in range(0, 11):
+            for z in range(7, 12):
+                d = math.hypot(y + .5 - 5.5, (z - 6.5) * 1.1)
+                if d <= 5.6 and z <= 11:
+                    top = z == 11
+                    end = x in (0, 30)
+                    if top:
+                        c = C['wood_l'] if (x // 4) % 2 else C['plank']
+                    elif end:
+                        c = C['wood_l'] if abs(d - 3) < 0.6 else (C['choc'] if d > 4.8 else C['plank'])
+                    else:
+                        c = C['choc'] if (x + z) % 4 == 0 else C['wood_d']
+                    v.d[(x, y, z)] = c
+    return v
+
+
+def picnic_table_v2():
+    """Picnic table: chunky planked top and benches on A-frame legs, a gingham runner, a basket
+    and a jug of lemonade."""
+    v = Vox()
+    plank = lambda x: C['wood'] if (x // 2) % 3 else C['wood_l']
+    for x in range(2, 30):
+        for y in range(9, 23):
+            if (y - 9) % 5 != 4:
+                v.d[(x, y, 12)] = plank(y)
+        for y in list(range(1, 6)) + list(range(26, 31)):
+            if y not in (3, 28):
+                v.d[(x, y, 7)] = plank(y + x // 7)
+    for lx in (5, 26):  # A-frame legs
+        for z in range(0, 12):
+            for y in (9 - (11 - z) // 2, 22 + (11 - z) // 2):
+                v.d[(lx, y, z)] = C['wood_d']
+                v.d[(lx + 1, y, z)] = C['wood_d']
+        for y in range(1, 31):
+            v.d[(lx, y, 6)] = C['wood_d']
+    for x in range(8, 24):  # gingham runner
+        for y in range(13, 19):
+            v.d[(x, y, 13)] = C['red'] if (x // 2 + y // 2) % 2 else C['white']
+    for x in range(9, 14):  # basket
+        for y in range(14, 18):
+            for z in range(14, 17):
+                v.d[(x, y, z)] = C['straw'] if (x + z) % 2 else H('#dcb558')
+    for x in (9, 13):
+        for z in (17, 18):
+            v.d[(x, 16, z)] = H('#a8744a')
+    for x in range(10, 13):
+        v.d[(x, 16, 19)] = H('#a8744a')
+    for z in range(14, 19):  # jug
+        for x in (19, 20):
+            for y in (15, 16):
+                v.d[(x, y, z)] = C['lemon'] if z < 17 else C['glass']
+    return v
+
+
+def sunflowers_v2():
+    """Sunflower box: a planked wooden planter with three tall sunflowers, big seed faces ringed
+    with petals, leaves on the stems."""
+    v = Vox()
+    for x in range(0, 26):
+        for y in range(4, 13):
+            for z in range(0, 6):
+                edge = x in (0, 25) or y in (4, 12)
+                if edge or z == 0:
+                    v.d[(x, y, z)] = C['wood_d'] if z in (0, 5) or x in (0, 25) else (C['wood'] if z % 2 else C['wood_l'])
+                elif z == 4:
+                    v.d[(x, y, z)] = C['choc']
+    for i, (x, h) in enumerate(((5, 26), (13, 32), (20, 22))):
+        y = 8
+        for z in range(5, h):
+            v.d[(x, y, z)] = C['leaf_d']
+        for (lz, s) in ((h - 12, 1), (h - 18, -1)):
+            for k in range(1, 4):
+                v.d[(x + s * k, y, lz + (k > 1))] = C['leaf']
+                v.d[(x + s * k, y - 1, lz + (k > 1))] = C['leaf_l']
+        fz = h + 3
+        for dx in range(-4, 5):
+            for dz in range(-4, 5):
+                d = math.hypot(dx, dz)
+                if d <= 4.4:
+                    c = H('#7a4a2a') if d <= 2.0 else (C['sun'] if d > 3.2 or (dx + dz) % 2 else C['sun_d'])
+                    v.d[(x + dx, y - 1, fz + dz)] = c
+                    if d <= 2.0:
+                        v.d[(x + dx, y - 2, fz + dz)] = H('#5e3a22') if (dx + dz) % 2 else H('#7a4a2a')
+    return v
+
+
+def fountain_v2():
+    """Zoo Fountain: a round stone basin with a scalloped rim, a fluted pedestal, an upper bowl
+    spilling water down, and a little bud finial spouting at the top. Water is part of the mesh."""
+    v = Vox()
+    st, sd, cr = C['stone'], C['stone_d'], C['cream']
+    water, ripple = X['water'], H('#bfe9ff')
+    c0 = 14
+    for x in range(0, 29):
+        for y in range(0, 29):
+            d = math.hypot(x + .5 - c0, y + .5 - c0)
+            if d <= 14:
+                v.d[(x, y, 0)] = sd
+                if d > 11.5:
+                    for z in range(1, 5):
+                        v.d[(x, y, z)] = st if z < 4 else (cr if int(math.degrees(math.atan2(y - c0, x - c0)) // 20) % 2 else st)
+                else:
+                    v.d[(x, y, 1)] = sd
+                    v.d[(x, y, 2)] = ripple if abs(d - 8) < 0.5 or abs(d - 4.5) < 0.5 else water
+    for z in range(2, 13):
+        r = 2.4 if 3 < z < 11 else 3.2
+        for x in range(10, 19):
+            for y in range(10, 19):
+                if math.hypot(x + .5 - c0, y + .5 - c0) <= r:
+                    v.d[(x, y, z)] = sd if (x + y) % 2 and 3 < z < 11 else st
+    for x in range(5, 24):  # upper bowl with water and a lip
+        for y in range(5, 24):
+            d = math.hypot(x + .5 - c0, y + .5 - c0)
+            if d <= 7.5:
+                v.d[(x, y, 13)] = st
+                if d > 6.3:
+                    v.d[(x, y, 14)] = cr
+                else:
+                    v.d[(x, y, 14)] = water
+    for a in range(0, 360, 60):  # thin streams spilling over the lip
+        x = int(c0 + 7.9 * math.cos(math.radians(a)))
+        y = int(c0 + 7.9 * math.sin(math.radians(a)))
+        for z in range(3, 13):
+            v.d[(x, y, z)] = water if z % 3 else ripple
+    for z in range(15, 19):  # finial and spout
+        for x in (13, 14):
+            for y in (13, 14):
+                v.d[(x, y, z)] = st if z < 17 else cr
+    for z in range(19, 23):
+        v.d[(13, 13, z)] = ripple if z % 2 else C['white']
+    return v
+
+
+def string_lights_v2():
+    """String lights: two posts with lantern caps and a drooping wire of chunky glowing bulbs."""
+    v = Vox()
+    for x in (0, 45):
+        box(v, x, 6, 0, x + 2, 8, 32, C['wood'])
+        box(v, x - 1, 5, 0, x + 3, 9, 2, C['wood_d'])
+        box(v, x - 1, 5, 32, x + 3, 9, 34, C['wood_d'])
+    cols = [X['bulb1'], X['bulb2'], X['bulb3'], X['bulb4']]
+    for i in range(2, 46):
+        t = (i - 1) / 45
+        z = int(round(30 - 7 * math.sin(math.pi * t)))
+        v.d[(i, 7, z)] = C['dark']
+        if i % 4 == 0:
+            c = cols[(i // 4) % 4]
+            v.d[(i, 7, z - 1)] = C['grey']
+            for (dx, dz) in ((0, -2), (1, -2), (0, -3), (1, -3)):
+                v.d[(i + dx, 7, z + dz)] = c
+            v.d[(i, 6, z - 2)] = c
+            v.d[(i, 8, z - 2)] = c
+    return v
+
+
+def paper_lanterns_v2():
+    """Paper lanterns: a wooden beam on two posts with three round ribbed lanterns and tassels."""
+    v = Vox()
+    for x in (3, 28):
+        box(v, x, 10, 0, x + 2, 12, 34, C['wood'])
+        box(v, x - 1, 9, 0, x + 3, 13, 2, C['wood_d'])
+    box(v, 1, 10, 34, 32, 12, 36, C['wood_d'])
+    for i, (x, c, c2) in enumerate(((8, X['lantern'], H('#e8785a')), (16, X['lantern2'], H('#f2b84a')), (24, H('#ff9ec4'), H('#f27aa8')))):
+        top = 33
+        drop = 4 + (i % 2) * 2
+        for z in range(top - drop, top + 1):
+            v.d[(x, 11, z)] = C['dark']
+        cz = top - drop - 5
+        for dx in range(-4, 5):
+            for dy in range(-4, 5):
+                for dz in range(-5, 6):
+                    if (dx / 3.4) ** 2 + (dy / 3.4) ** 2 + (dz / 4.6) ** 2 <= 1:
+                        v.d[(x + dx, 11 + dy, cz + dz)] = c2 if dz % 3 == 0 else c
+        for dx in range(-2, 3):
+            for dy in range(-2, 3):
+                v.d[(x + dx, 11 + dy, cz + 5)] = C['dark']
+                v.d[(x + dx, 11 + dy, cz - 5)] = C['dark']
+        for z in range(cz - 9, cz - 5):
+            v.d[(x, 11, z)] = c2
+    return v
+
+
+def bunting_v2():
+    """Bunting: posts with ball tops and a drooping rope of proper triangle flags."""
+    v = Vox()
+    for x in (0, 46):
+        box(v, x, 6, 0, x + 2, 8, 30, C['wood'])
+        ball(v, x + 1, 7, 31, 1.8, C['sun'])
+    cols = [C['pink'], C['sky'], C['lemon'], C['mint'], C['coral']]
+    for i in range(2, 46):
+        t = (i - 1) / 45
+        z = int(round(28 - 6 * math.sin(math.pi * t)))
+        v.d[(i, 7, z)] = C['cream_d']
+        k = (i - 2) % 7
+        if k < 5:
+            flag = cols[((i - 2) // 7) % len(cols)]
+            depth = 7 - abs(k - 2) * 3
+            for dz in range(1, max(1, depth) + 1):
+                v.d[(i, 7, z - dz)] = flag
+    return v
+
+
+def flower_arch_v2():
+    """Flower arch: a white wooden arch with a rounded top, wrapped in leafy climbing roses."""
+    v = Vox()
+    from lib import noise
+    for x in (0, 1, 31, 32):
+        for z in range(0, 26):
+            v.d[(x, 7, z)] = C['white'] if x in (0, 32) else C['cream_d']
+    for i in range(0, 41):
+        a = math.pi * i / 40
+        x = 16.5 - 16 * math.cos(a)
+        z = 25 + 9 * math.sin(a)
+        for dx in (0, 1):
+            v.d[(int(round(x)) + dx - (1 if i > 20 else 0), 7, int(round(z)))] = C['white']
+    leaves = [C['leaf'], C['leaf_d'], C['leaf_l']]
+    roses = [C['rose'], C['pink'], C['white'], C['pink_d']]
+    pts = [p for p in list(v.d)]
+    for (x, y, z) in pts:
+        for (dx, dy, dz) in ((0, -1, 0), (0, 1, 0), (1, -1, 1), (-1, 1, 0), (0, -2, 1), (0, 2, -1)):
+            n = noise(x + dx, y + dy, z + dz, 2, 5)
+            if n > 0.35 and z + dz >= 0 and (x + dx, y + dy, z + dz) not in v.d:
+                q = (x + dx) * 7 + (z + dz) * 13 + (y + dy) * 3
+                v.d[(x + dx, y + dy, z + dz)] = roses[q % 4] if q % 6 == 0 else leaves[int(n * 30) % 3]
+    return v
