@@ -366,6 +366,70 @@ function TravelMenu.Open()
 	end
 end
 
+-- Joining a friend ------------------------------------------------------------------------------
+
+-- Covers the screen while someone who joined a friend is flown to their own zoo first.
+local cover: ScreenGui? = nil
+local function setCover(on: boolean)
+	if cover then
+		cover:Destroy()
+		cover = nil
+	end
+	if not on then
+		return
+	end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "FlyingHome"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 50
+	local back = Instance.new("TextButton") -- a button so taps don't reach the zoo behind
+	back.Text = ""
+	back.AutoButtonColor = false
+	back.BackgroundColor3 = Theme.Sky
+	back.BorderSizePixel = 0
+	back.Size = UDim2.fromScale(1, 1)
+	back.Parent = gui
+	local title = Theme.Label(back, "Flying to your zoo ✈", UDim2.new(0.9, 0, 0, 56), UDim2.fromScale(0.5, 0.44))
+	title.AnchorPoint = Vector2.new(0.5, 0.5)
+	Theme.MaxText(title, 44)
+	local sub = Theme.Body(back, "You can visit your friend from there.", 22, UDim2.new(0.9, 0, 0, 60), UDim2.new(0.5, 0, 0.44, 60))
+	sub.AnchorPoint = Vector2.new(0.5, 0.5)
+	sub.TextColor3 = Theme.Text
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	cover = gui
+	-- Never leave anyone stuck behind it.
+	task.delay(45, function()
+		if cover == gui then
+			setCover(false)
+		end
+	end)
+end
+
+-- In your own car park, after joining a friend from Roblox: fly to the zoo they're in?
+local function askToVisit(userId: number, friend: string, zooName: string)
+	local popup = Popup.Open("VisitFriend", 520, 300, { Title = "Visit a friend? ✈", TitleColor = Theme.Sky })
+	local panel = popup.Panel
+	local head = Theme.Label(panel, if friend == zooName then ("%s is at their zoo!"):format(friend) else ("%s is at %s's zoo!"):format(friend, zooName),
+		UDim2.new(1, -80, 0, 44), UDim2.fromOffset(40, 52))
+	Theme.MaxText(head, 30)
+	Theme.Body(panel, "Fly over now, or stay here and visit later from your airplane.", 20, UDim2.new(1, -80, 0, 60), UDim2.fromOffset(40, 104))
+	local go = Theme.Button(panel, "Fly there ✈", Theme.Leaf, UDim2.new(0.5, -46, 0, 64), UDim2.new(0, 40, 1, -100))
+	local stay = Theme.Button(panel, "Stay here", Theme.ButtonCream, UDim2.new(0.5, -46, 0, 64), UDim2.new(0.5, 6, 1, -100))
+	stay.Activated:Connect(function()
+		popup:Close()
+	end)
+	go.Activated:Connect(function()
+		local done, msg = call("GoUser", userId)
+		if done then
+			Popup.Toast("All aboard! ✈")
+			popup:Close()
+		elseif msg then
+			Popup.Toast(msg)
+		end
+	end)
+end
+
 -- Where-you-are chip ------------------------------------------------------------------------------
 
 local function clock(seconds: number): string
@@ -382,8 +446,14 @@ function TravelMenu.Start()
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	local travelOpen = remotes:WaitForChild("TravelOpen") :: RemoteEvent
-	travelOpen.OnClientEvent:Connect(function()
-		TravelMenu.Open()
+	travelOpen.OnClientEvent:Connect(function(what: any)
+		if type(what) ~= "table" then
+			TravelMenu.Open() -- they tapped an airplane
+		elseif what.Cover ~= nil then
+			setCover(what.Cover == true)
+		elseif type(what.Ask) == "number" then
+			askToVisit(what.Ask, tostring(what.Friend), tostring(what.ZooName))
+		end
 	end)
 
 	-- A tappable chip at the top: opens the menu (so visitors can always get home).

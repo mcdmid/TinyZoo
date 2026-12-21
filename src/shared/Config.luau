@@ -459,6 +459,9 @@ Config.Dev = {
 	-- Studio only: start the test as a TOUR of your own saved zoo, as a guest would see it
 	-- while you're offline (look-only; bronze tokens and likes wait in ZooGifts for next time).
 	TourInStudio = false,
+	-- Studio only: show the "visit your friend's zoo?" card in your car park, as if you'd just
+	-- joined a friend from Roblox (there's no friend to fly to, so Fly just says so).
+	JoinAskInStudio = false,
 	-- Studio only: act as if you own the Auto-roll game pass (it's free to test).
 	AutoRollInStudio = true,
 }
