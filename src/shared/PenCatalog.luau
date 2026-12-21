@@ -45,7 +45,7 @@ PenCatalog.Pens = {
 	{
 		Id = "GardenMeadow_Simple",
 		Name = "Garden Meadow",
-		Blurb = "A white picket fence and a carrot patch.",
+		Blurb = "A sunny lawn with a carrot patch",
 		Zone = "01_Garden",
 		ZoneName = "Garden",
 		Cost = 10,
@@ -55,7 +55,7 @@ PenCatalog.Pens = {
 	{
 		Id = "GardenMeadow_Cosy",
 		Name = "Cosy Garden Meadow",
-		Blurb = "Adds a hutch and grassy steps to climb.",
+		Blurb = "A sunny lawn with a hutch and steps",
 		Zone = "01_Garden",
 		ZoneName = "Garden",
 		Cost = 30,
@@ -73,6 +73,31 @@ PenCatalog.Pens = {
 		},
 	},
 } :: { Pen }
+
+-- What each zone enclosure is like to live in (Cam, 21 Dec: the place itself, not its fence).
+-- Two short lines on a Build menu card, so keep them under about 36 letters.
+local BLURBS: { [string]: string } = {
+	Garden = "A sunny lawn full of little flowers",
+	Farm = "A straw-covered yard for farm pals",
+	Pond = "Grassy banks for your own pools",
+	Woodland = "A mossy, leafy forest floor",
+	Mountain = "A rocky peak dusted with snow",
+	Savanna = "Golden plains for lions and zebras",
+	Jungle = "Deep, green home for wild things",
+	Desert = "Soft, sandy dunes in the hot sun",
+	BambooForest = "A calm, green grove for pandas",
+	Outback = "Red, dusty earth for kangaroos",
+	Arctic = "A frozen floe for polar bears",
+	Seashore = "A sandy beach for seals and crabs",
+	CoralReef = "A big blue tank for sea animals",
+	Swamp = "Murky, muddy ground for toads",
+	NightHouse = "A dark, glowing night-time home",
+	DinoValley = "A lost valley where dinos roam",
+	IceAge = "Icy tundra for woolly mammoths",
+	FairyGlade = "A flowery glade full of magic",
+	Volcano = "Dark rock with glowing embers",
+	SkyIslands = "Soft meadow above the clouds",
+}
 
 -- Prices grow zone by zone (Config.ZonePrices, see Economy.EnclosureCost).
 PenCatalog.Enclosures = {} :: { string }
@@ -92,7 +117,7 @@ for i, e in EnclosureSet do
 	table.insert(PenCatalog.Pens, {
 		Id = id,
 		Name = e.Name,
-		Blurb = ("A %s floor with a fence all the way round. Decorate it your way!"):format(e.ZoneName),
+		Blurb = BLURBS[e.Key] or ("A home for %s animals"):format(e.ZoneName),
 		Zone = e.Zone,
 		ZoneName = e.ZoneName,
 		Cost = Economy.EnclosureCost(e.Zone),

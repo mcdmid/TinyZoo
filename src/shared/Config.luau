@@ -321,13 +321,16 @@ Config.GamePasses = {
 }
 
 -- The decor packs as the Shop and Build menu show them. Key = the game pass above; the pieces
--- are the DecorSet entries with Pack = Key. Once owned, they cost no coins to place.
+-- are the DecorSet entries with Pack = Key. Once owned, they cost no coins to place. Packs are
+-- shown whole, with the pass's own picture (Image = "rbxassetid://..." uses another one), and a
+-- "See items" button lists the pieces (Cam, 21 Dec; client UI/PackItems).
+export type DecorPack = { Key: string, Name: string, Icon: string, Blurb: string, Image: string? }
 Config.DecorPacks = {
 	{ Key = "SweetTreats", Name = "Sweet Treats", Icon = "🍭",
-		Blurb = "A candy land for your zoo: lollipop trees, cupcake seats, a donut arch and more. 6 pieces, place as many as you like!" },
+		Blurb = "6 candy land pieces to place as often as you like." },
 	{ Key = "SpringBlossom", Name = "Spring Blossom", Icon = "🌸",
-		Blurb = "Blossom, tulips, bees and butterflies: a swing tree, little bridge, picnic blanket and more. 12 pieces, place as many as you like!" },
-}
+		Blurb = "12 springtime pieces to place as often as you like." },
+} :: { DecorPack }
 
 -- The starter pack game pass: a free Garden enclosure the player places from the Build
 -- menu, with these four animals already inside (a full pen: 1 Epic, 2 Rare, 1 Uncommon).
