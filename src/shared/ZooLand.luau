@@ -147,8 +147,43 @@ do
 	end
 end
 
+-- Most of the garden's grass is plain ground, not a map tile, so any open starter cell
+-- counts (Cam, 21 Dec): inside the garden, off its paths, away from the fixed pens, the
+-- ticket office and turnstiles, and not under one of the map's own props.
+local starterProp = {} :: { [string]: boolean }
+for _, item in MapLayout.Items do
+	local name, p = item.Name, item.Position
+	local ground = string.sub(name, 1, 5) == "Tile_" or string.sub(name, 1, 6) == "Block_" or string.sub(name, 1, 6) == "Decal_" or string.sub(name, 1, 4) == "Kerb"
+	if not ground and ZooAreas.InRect(STARTER, p.X, p.Z) then
+		local cx, cz = ZooLand.CellOf(p.X, p.Z)
+		starterProp[ZooLand.Key(cx, cz)] = true
+	end
+end
+
 local function starterGrassCell(cx: number, cz: number): boolean
-	return ZooLand.StarterCells[ZooLand.Key(cx, cz)] == "Grass"
+	local k = ZooLand.Key(cx, cz)
+	local kind = ZooLand.StarterCells[k]
+	if kind then
+		return kind == "Grass"
+	end
+	if starterProp[k] then
+		return false
+	end
+	local x, z = (cx + 0.5) * CELL, (cz + 0.5) * CELL
+	if not ZooAreas.InRect(STARTER, x, z) then
+		return false
+	end
+	for _, r in NO_DECOR do
+		if ZooAreas.InRect(r, x, z) then
+			return false
+		end
+	end
+	for _, plot in MapLayout.Plots do
+		if x > plot.Min.X - CELL / 2 and x < plot.Max.X + CELL / 2 and z > plot.Min.Z - CELL / 2 and z < plot.Max.Z + CELL / 2 then
+			return false
+		end
+	end
+	return true
 end
 
 local function onStarterLand(x: number, z: number, margin: number): boolean
@@ -316,10 +351,13 @@ end
 function ZooLand.CheckPath(state: State, cx: number, cz: number, style: string?, turn: number?): (boolean, string?)
 	local centre = ZooLand.CellCentre(cx, cz)
 	local k = ZooLand.Key(cx, cz)
-	if ZooLand.StarterCells[k] == "Path" then
-		return false, "There's a path here already."
+	-- The garden's own dirt paths can be paved over in any style (Cam, 20 Dec); taking that
+	-- path up again brings the dirt back.
+	local starterPath = ZooLand.StarterCells[k] == "Path"
+	if starterPath and not state.Paths[k] and style == "Dirt" then
+		return false, "There's a dirt path here already."
 	end
-	if not (ZooLand.AreaAt(state.Owned, centre.X, centre.Z) or starterGrassCell(cx, cz)) then
+	if not (ZooLand.AreaAt(state.Owned, centre.X, centre.Z) or starterGrassCell(cx, cz) or starterPath) then
 		return false, "Paths go on your zoo's grass."
 	end
 	if state.Paths[k] and (style == nil or ZooLand.StyleOf(state, k) == style)
@@ -366,7 +404,7 @@ function ZooLand.CheckAmenity(state: State, kind: Amenities.Kind, hx: number, hz
 		while z < maxZ do
 			local hcx, hcz = ZooLand.CellOf(x, z)
 			if not (ZooLand.AreaAt(state.Owned, x, z) or onStarterGrass(x, z)
-				or ZooLand.StarterCells[ZooLand.Key(hcx, hcz)] ~= nil) then
+				or ZooLand.StarterCells[ZooLand.Key(hcx, hcz)] ~= nil or starterGrassCell(hcx, hcz)) then
 				return false, "Buildings go on your zoo's grass or paths."
 			end
 			if nearPlot(state, x, z, 0) then
