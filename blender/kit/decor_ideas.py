@@ -388,6 +388,65 @@ def photo_board():
     return v
 
 
+def lamp_post():
+    """Zoo street lamp (Cam, 21 Dec: redo it): a stepped stone base, a fluted green iron post with
+    gold rings, a curly bracket holding a hanging flower basket, and a lantern head with warm
+    glowing panes under a little peaked roof."""
+    v = Vox()
+    iron, iron_d, gold = H('#2f6b55'), H('#245644'), H('#e8b85a')
+    glow, glow_l = H('#ffe08a'), H('#fff4c8')
+    cx, cy = 6, 6
+    box(v, 1, 1, 0, 11, 11, 2, C['stone_d'])
+    box(v, 2, 2, 2, 10, 10, 4, C['stone'])
+    box(v, 3, 3, 4, 9, 9, 6, iron_d)
+    for z in range(6, 34):
+        for x in range(4, 8):
+            for y in range(4, 8):
+                corner = x in (4, 7) and y in (4, 7)
+                if corner:
+                    continue
+                v.d[(x, y, z)] = gold if z in (14, 26) else (iron_d if (x + y) % 2 and 8 < z < 30 else iron)
+    box(v, 3, 3, 34, 9, 9, 35, iron_d)
+    # lantern: glass panes framed in iron
+    for z in range(35, 43):
+        for x in range(2, 10):
+            for y in range(2, 10):
+                edge = x in (2, 9) or y in (2, 9)
+                if not edge:
+                    v.d[(x, y, z)] = glow_l if z in (38, 39) and 4 <= x <= 7 and 4 <= y <= 7 else glow
+                    continue
+                frame = (x in (2, 9) and y in (2, 9)) or z in (35, 42) or (x in (5, 6) and y in (2, 9)) or (y in (5, 6) and x in (2, 9))
+                v.d[(x, y, z)] = iron if frame else glow
+    # peaked roof with a gold finial
+    for i, z in enumerate(range(43, 47)):
+        box(v, 1 + i, 1 + i, z, 11 - i, 11 - i, z + 1, iron if i % 2 == 0 else iron_d)
+    v.d[(5, 5, 47)] = gold; v.d[(6, 6, 47)] = gold; v.d[(5, 6, 47)] = gold; v.d[(6, 5, 47)] = gold
+    v.d[(5, 5, 48)] = gold
+    # curly bracket out to the right with a hanging flower basket
+    for x in range(8, 15):
+        v.d[(x, 5, 28)] = iron
+        v.d[(x, 6, 28)] = iron
+    for (x, z) in ((9, 27), (10, 26), (11, 26), (12, 27)):
+        v.d[(x, 5, z)] = iron  # little curl under the arm
+    v.d[(14, 5, 27)] = iron_d
+    v.d[(14, 5, 26)] = iron_d
+    for z in range(19, 25):
+        r = 3.2 if z < 23 else 3.6
+        for x in range(10, 19):
+            for y in range(1, 10):
+                d = math.hypot(x + 0.5 - 14.5, y + 0.5 - 5.5)
+                if d <= r and (z < 23 or d > r - 1.2):
+                    v.d[(x, y, z)] = C['wood'] if (x + z) % 2 else C['wood_d']
+    cols = [C['flower_p'], C['flower_w'], C['flower_y'], C['rose']]
+    for i, (x, y) in enumerate(((12, 3), (16, 3), (12, 7), (16, 7), (14, 5), (14, 2), (17, 5), (11, 5))):
+        v.d[(x, y, 25)] = C['leaf'] if i % 2 else C['leaf_d']
+        v.d[(x, y, 26)] = cols[i % 4]
+    for (x, y, z) in ((10, 5, 22), (18, 4, 21), (13, 1, 21), (15, 9, 22)):
+        v.d[(x, y, z)] = C['leaf']
+        v.d[(x, y, z - 1)] = C['leaf_d']
+    return v
+
+
 def flower_bed_half():
     """Zoo Flower bed, half a block tall (Cam, 18 Dec): a low brick planter brimming with flowers."""
     v = Vox()

@@ -51,6 +51,7 @@ local SPECS = {
 	["Dec_BlossomLantern"] = { Size = Vector3.new(6.5625, 11.875, 3.125), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_BlossomBunny"] = { Size = Vector3.new(5.625, 11.5625, 6.25), Collide = true, Precise = false, Transparency = 0.0 },
 	["Dec_FlowerBed"] = { Size = Vector3.new(5, 3.125, 5), Collide = true, Precise = false, Transparency = 0.0 },
+	["Dec_LampPost"] = { Size = Vector3.new(5.625, 15.3125, 3.125), Collide = true, Precise = false, Transparency = 0.0 },
 }
 local Selection = game:GetService("Selection")
 local model = Selection:Get()[1]

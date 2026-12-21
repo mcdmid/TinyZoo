@@ -91,6 +91,7 @@ def zoo_decor():
         f.d.update(by['FountainWater'].d)
         base[-1] = ('Fountain', RX.Piece('FountainAll', f))
     base[2] = ('Flower bed', RX.Piece('Dec_FlowerBed', D.flower_bed_half()))  # the game shows this mesh
+    base[4] = ('Lamp post', RX.Piece('Dec_LampPost', D.lamp_post()))
     for title, fn, _price, _group in D.IDEAS:
         base.append((title, RX.Piece(BD.piece_id(title), fn())))
     packs = []

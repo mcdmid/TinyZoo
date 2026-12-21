@@ -178,7 +178,7 @@
 | CoralReef | ClimbHalf | Climb | 1 x 1 x 1 | 444 |
 | CoralReef | Den | Den | 1 x 1 x 1 | 1188 |
 | CoralReef | Platform | Platform | 2 x 2 x 3 | 2906 |
-| CoralReef | CoralTower | Prop | 1 x 1 x 2 | 76 |
+| CoralReef | CoralTower | Prop | 1 x 1 x 2 | 1490 |
 | CoralReef | Coral | Prop | 1 x 1 x 1 | 362 |
 | CoralReef | Shells | Decor | 1 x 1 x 1 | 316 |
 | CoralReef | Seaweed | Decor | 1 x 1 x 1 | 88 |
@@ -223,7 +223,7 @@
 | DinoValley | Fern | Prop | 1 x 1 x 1 | 380 |
 | DinoValley | Bone | Decor | 1 x 1 x 1 | 66 |
 | DinoValley | Palm | Prop | 1 x 1 x 3 | 720 |
-| DinoValley | BonePost | Prop | 1 x 1 x 1 | 28 |
+| DinoValley | BonePost | Prop | 1 x 1 x 2 | 1248 |
 | DinoValley | Rock | Prop | 1 x 1 x 1 | 142 |
 | IceAge | Floor | Floor | 1 x 1 x 1 | 796 |
 | IceAge | Floor2 | Floor | 1 x 1 x 1 | 824 |
@@ -235,7 +235,7 @@
 | IceAge | ClimbHalf | Climb | 1 x 1 x 1 | 340 |
 | IceAge | Den | Den | 1 x 1 x 1 | 1196 |
 | IceAge | Platform | Platform | 2 x 2 x 3 | 2504 |
-| IceAge | TuskArch | Prop | 2 x 1 x 2 | 256 |
+| IceAge | TuskArch | Prop | 2 x 1 x 2 | 1620 |
 | IceAge | Pine | Prop | 2 x 2 x 2 | 3090 |
 | IceAge | Rocks | Decor | 1 x 1 x 1 | 130 |
 | IceAge | Snowballs | Prop | 1 x 1 x 1 | 638 |
@@ -263,7 +263,7 @@
 | Volcano | ClimbHalf | Climb | 1 x 1 x 1 | 350 |
 | Volcano | Den | Den | 1 x 1 x 1 | 1240 |
 | Volcano | Platform | Platform | 2 x 2 x 3 | 2984 |
-| Volcano | Crystals | Prop | 1 x 1 x 1 | 204 |
+| Volcano | Crystals | Prop | 1 x 1 x 2 | 1246 |
 | Volcano | Rock | Prop | 1 x 1 x 1 | 142 |
 | SkyIslands | Floor | Floor | 1 x 1 x 1 | 766 |
 | SkyIslands | Floor2 | Floor | 1 x 1 x 1 | 768 |
@@ -276,7 +276,7 @@
 | SkyIslands | Den | Den | 1 x 1 x 1 | 934 |
 | SkyIslands | Platform | Platform | 2 x 2 x 3 | 4224 |
 | SkyIslands | Cloud | Prop | 1 x 1 x 1 | 644 |
-| SkyIslands | Crystal | Prop | 1 x 1 x 1 | 76 |
+| SkyIslands | Crystal | Prop | 1 x 1 x 2 | 772 |
 | SkyIslands | Flowers | Decor | 1 x 1 x 1 | 856 |
 | Premium | GlassWall | Fence | 1 x 1 x 1 | 56 |
 | Premium | GlassCorner | Fence | 1 x 1 x 1 | 114 |

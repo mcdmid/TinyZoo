@@ -72,7 +72,9 @@ def main():
                 ps.append((RX.Piece(piece_id(title), fn(), collide='none' if title in OPEN else 'box'), title, 0, name, PACKS[name]))
     # Meshes that stand in for older pieces (not new Build menu entries): the zoo Flower bed
     # (Config.ZooDecor "Planter", Mesh = "Dec_FlowerBed"), half a block tall since 18 Dec.
-    extra = [RX.Piece('Dec_FlowerBed', D.flower_bed_half(), collide='box')]
+    # The zoo Lamp post (Config.ZooDecor "Lamp", Mesh = "Dec_LampPost") was redone 21 Dec.
+    extra = [RX.Piece('Dec_FlowerBed', D.flower_bed_half(), collide='box'),
+             RX.Piece('Dec_LampPost', D.lamp_post(), collide='box')]
     ids = [p.name for p, *_ in ps] + [p.name for p in extra]
     assert len(ids) == len(set(ids)), 'duplicate decor ids'
     palette = RX.Palette()

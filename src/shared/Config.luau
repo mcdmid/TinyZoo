@@ -220,7 +220,7 @@ Config.ZooDecor = {
 		{ Id = "Tree_Round_2", Name = "Little tree", Icon = "🌲", Price = 10, Radius = 2.4 },
 		{ Id = "Planter", Name = "Flower bed", Icon = "🌷", Price = 15, Radius = 2.4, Mesh = "Dec_FlowerBed" }, -- half a block tall (Cam, 18 Dec)
 		{ Id = "Bench", Name = "Bench", Icon = "🪑", Price = 20, Radius = 2.2 },
-		{ Id = "Lamp", Name = "Lamp post", Icon = "💡", Price = 25, Radius = 0.9 },
+		{ Id = "Lamp", Name = "Lamp post", Icon = "💡", Price = 25, Radius = 0.9, Mesh = "Dec_LampPost" }, -- redone 21 Dec
 		{ Id = "Fountain", Name = "Fountain", Icon = "⛲", Price = 150, Radius = 4.4, Extra = { "FountainWater" } },
 	},
 }
