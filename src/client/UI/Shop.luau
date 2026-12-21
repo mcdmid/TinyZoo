@@ -14,6 +14,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 local AnimalCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("AnimalCatalog"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
+local PackItems = require(script.Parent:WaitForChild("PackItems"))
 
 local Shop = {}
 
@@ -87,7 +88,7 @@ function Shop.BuyPack(key: string)
 	end
 end
 
-local function open()
+local function open(): ()
 	local player = Players.LocalPlayer
 	local popup = Popup.Open("ShopMenu", 3 * CARD_W + 4 * 18, CARD_H + 126, { Title = "Shop 🛍", TitleColor = Theme.Berry })
 	local panel = popup.Panel
@@ -169,13 +170,37 @@ local function open()
 		end)
 
 	-- Decor packs: pieces show up in Build > Packs, free to place once owned.
+	-- Each pack is one packaged card; "See items" shows what's inside (Cam, 21 Dec).
 	for i, pack in Config.DecorPacks do
-		local pass = (Config.GamePasses :: any)[pack.Key]
-		local have = player:GetAttribute("Pass_" .. pack.Key) == true
-		card(3 + i, pack.Icon, pack.Name .. " pack", pack.Blurb, if i == 1 then Theme.Berry else Theme.Leaf,
-			if have then "Owned ✓" else ("R$ %d"):format(pass.Price), not have, function()
-				buy(pack.Key, pass.Id, true, close)
-			end)
+		local have = PackItems.Owned(pack)
+		local frame = Theme.CardFrame(row)
+		frame.LayoutOrder = 3 + i
+		frame.Size = UDim2.fromOffset(CARD_W, CARD_H)
+		PackItems.Picture(frame, pack, 112, UDim2.new(0.5, -56, 0, 8))
+		local name = Theme.Label(frame, pack.Name .. " pack", UDim2.new(1, -20, 0, 28), UDim2.fromOffset(10, 122))
+		Theme.MaxText(name, 24)
+		local body = Theme.Body(frame, pack.Blurb, 15, UDim2.new(1, -20, 0, 62), UDim2.fromOffset(10, 150))
+		body.TextYAlignment = Enum.TextYAlignment.Top
+		local see = Theme.Button(frame, "See items", Theme.ButtonCream, UDim2.new(1, -28, 0, 50), UDim2.new(0, 14, 1, -116))
+		Theme.MaxText(see, 22)
+		see.Activated:Connect(function()
+			popup:Close()
+			PackItems.Open(pack, {
+				OnBuy = function()
+					Shop.BuyPack(pack.Key)
+				end,
+				OnBack = open,
+			})
+		end)
+		local color = if have then Theme.ButtonCream elseif i == 1 then Theme.Berry else Theme.Leaf
+		local buyButton = Theme.Button(frame, if have then "Owned ✓" else ("R$ %d"):format(PackItems.Price(pack)), color,
+			UDim2.new(1, -28, 0, 52), UDim2.new(0, 14, 1, -60))
+		buyButton.Activated:Connect(function()
+			if not have then
+				close()
+				Shop.BuyPack(pack.Key)
+			end
+		end)
 	end
 end
 

@@ -4,7 +4,7 @@
 --   Enclosures pick one, then place it on your land
 --   Buildings  toilets, snack stalls, carts... (on a half-size grid, fine on paths)
 --   Decor      trees, benches, lamps... placed anywhere on the grass
---   Packs      the Robux decor packs (Config.DecorPacks): locked pieces open the Shop's offer
+--   Packs      the Robux decor packs (Config.DecorPacks), one card each; "See items" shows the pieces
 -- plus a button to decorate the nearest enclosure, and move mode (move or sell things). Picking anything starts
 -- ZooPlacer.
 
@@ -23,11 +23,13 @@ local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local PenCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PenCatalog"))
 local Config = require(Shared:WaitForChild("Config"))
 local Shop = require(script.Parent:WaitForChild("Shop"))
+local PackItems = require(script.Parent:WaitForChild("PackItems"))
 
 local ZooBuildMenu = {}
 
 local WIDTH, HEIGHT = 720, 450
 local CARD_W, CARD_H = 140, 220
+local PACK_W = 328 -- two packs fit side by side
 local PREVIEW_H = 96
 local ASPECT = (CARD_W - 12) / PREVIEW_H
 local TABS = { "Paths", "Enclosures", "Buildings", "Decor", "Packs ✨" }
@@ -115,6 +117,51 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 		return price
 	end
 
+	-- A decor pack is one card with its picture; its pieces are behind the button (Cam, 21 Dec).
+	local function showPack(pack: Config.DecorPack)
+		PackItems.Open(pack, {
+			OnBuy = function()
+				Shop.BuyPack(pack.Key)
+			end,
+			OnPlace = function(id: string)
+				ZooPlacer.Start({ Kind = "Decor", Id = id }, function()
+					showPack(pack)
+				end)
+			end,
+			OnBack = reopen,
+		})
+	end
+	local function packCard(order: number, pack: Config.DecorPack)
+		local owned = PackItems.Owned(pack)
+		local c = Theme.CardFrame(row)
+		c.LayoutOrder = order
+		c.Size = UDim2.fromOffset(PACK_W, CARD_H)
+		PackItems.Picture(c, pack, 138, UDim2.fromOffset(8, 8))
+		local name = Theme.Label(c, pack.Name, UDim2.new(1, -168, 0, 30), UDim2.fromOffset(156, 12))
+		Theme.MaxText(name, 24)
+		local text = Theme.Body(c, pack.Blurb, 15, UDim2.new(1, -168, 0, 100), UDim2.fromOffset(156, 44))
+		text.TextYAlignment = Enum.TextYAlignment.Top
+		local see = Theme.Button(c, if owned then "Place items" else "See items", if owned then Theme.ButtonGreen else Theme.ButtonCream,
+			UDim2.new(0.5, -14, 0, 56), UDim2.new(0, 10, 1, -66))
+		Theme.MaxText(see, 22)
+		see.Activated:Connect(function()
+			popup:Close()
+			showPack(pack)
+		end)
+		if owned then
+			local chip = Theme.Chip(c, "Owned ✓", Theme.Sun, 18)
+			chip.AnchorPoint = Vector2.new(0.5, 0.5)
+			chip.Position = UDim2.new(0.75, 0, 1, -38)
+		else
+			local buy = Theme.Button(c, ("R$ %d"):format(PackItems.Price(pack)), Theme.Berry, UDim2.new(0.5, -14, 0, 56), UDim2.new(0.5, 4, 1, -66))
+			Theme.MaxText(buy, 22)
+			buy.Activated:Connect(function()
+				popup:Close()
+				Shop.BuyPack(pack.Key)
+			end)
+		end
+	end
+
 	local function needLand(): boolean
 		if ownsLand() then
 			return false
@@ -188,25 +235,9 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 				end
 			end
 		elseif current == "Packs ✨" then
-			sub.Text = "Decor packs: buy a pack once, then place its pieces as often as you like, for free."
-			local order = 0
-			for _, pack in Config.DecorPacks do
-				local have = player:GetAttribute("Pass_" .. pack.Key) == true
-				local price = (Config.GamePasses :: any)[pack.Key].Price
-				for _, info in ZooLand.Decor do
-					if info.Pack == pack.Key then
-						order += 1
-						card(order, info.Icon, info.Name, pack.Name .. " pack", if have then "Free" else ("🔒 R$ %d pack"):format(price), true, function()
-							if have then
-								ZooPlacer.Start({ Kind = "Decor", Id = info.Id }, reopen)
-							else
-								Shop.BuyPack(pack.Key)
-							end
-						end, function(well)
-							return ModelView.Decor(well, info, ASPECT)
-						end)
-					end
-				end
+			sub.Text = "Buy a pack once, then place everything in it as often as you like, for free."
+			for i, pack in Config.DecorPacks do
+				packCard(i, pack)
 			end
 		else
 			sub.Text = "Trees, benches and lamps go anywhere in your zoo, on grass or path. Turn them any way you like."
