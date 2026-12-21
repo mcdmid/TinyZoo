@@ -9,6 +9,7 @@ local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local AmenityModels = require(Shared:WaitForChild("AmenityModels"))
 local PathSet = require(Shared:WaitForChild("PathSet"))
 local ZooLand = require(Shared:WaitForChild("ZooLand"))
+local DecorParts = require(Shared:WaitForChild("DecorParts"))
 
 local ModelView = {}
 
@@ -200,18 +201,11 @@ end
 -- A zoo decoration with its extras (like the fountain's water), as ZooBuildService places it.
 -- Decor faces -Z, so the camera sits on that side (the fact board's text, the panda's face).
 function ModelView.Decor(parent: GuiObject, info: ZooLand.DecorInfo, aspect: number): ViewportFrame?
-	local names = { if info.Mesh and ModelView.Template(info.Mesh) then info.Mesh else info.Id }
-	for _, extra in info.Extra or {} do
-		table.insert(names, extra)
-	end
 	local parts: { BasePart } = {}
-	for _, name in names do
-		local template = ModelView.Template(name)
-		if template then
-			local part = template:Clone()
-			part.CFrame = CFrame.new(0, part.Size.Y / 2, 0)
-			table.insert(parts, part)
-		end
+	for _, entry in DecorParts.List(info, ModelView.Template) do
+		local part = entry.Template:Clone()
+		part.CFrame = entry.At
+		table.insert(parts, part)
 	end
 	return show(parent, parts, Vector3.new(-0.55, 0.4, -1), aspect)
 end

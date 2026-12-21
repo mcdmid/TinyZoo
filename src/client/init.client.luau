@@ -16,6 +16,7 @@ require(World:WaitForChild("Preload")).Start()
 require(World:WaitForChild("DayNight")).Start()
 require(World:WaitForChild("Music")).Start()
 require(World:WaitForChild("Horizon")).Start(hub)
+require(World:WaitForChild("Playthings")).Start()
 
 require(UI:WaitForChild("Hud")).Start()
 require(UI:WaitForChild("Prompts")).Start()

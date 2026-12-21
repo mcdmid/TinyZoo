@@ -3,7 +3,15 @@
 -- The zoo decoration set (Assets.Decor): Build menu entries for Config.ZooDecor.
 -- Radius = half the footprint in studs (how close other pieces may go).
 
-export type Item = { Id: string, Name: string, Icon: string, Price: number, Radius: number, Group: string, Solid: boolean, Pack: string?, Collider: Vector3? }
+-- Seats: where people sit (X, Z from the mesh centre, Y up from its bottom, facing FX, FZ;
+-- Move = true rides the moving part). Move: a moving part (its own mesh), Offset = its centre
+-- and Pivot = what it turns about, both from the ground under the main mesh centre.
+-- Slide: the ride down a slide, top first (same frame). Light: where a lamp glows. Look: an eyepiece.
+-- Span: strung between two posts the player picks (Strung.luau); the whole mesh is its menu picture.
+export type Span = { Post: string, Pieces: { string }, Width: number, Height: number, Sag: number }
+export type Seat = { X: number, Z: number, Y: number, FX: number, FZ: number, Move: boolean? }
+export type Move = { Mesh: string, Offset: Vector3, Pivot: Vector3, Axis: string, Kind: string }
+export type Item = { Id: string, Name: string, Icon: string, Price: number, Radius: number, Group: string, Solid: boolean, Pack: string?, Collider: Vector3?, Seats: { Seat }?, Move: Move?, Slide: { Vector3 }?, Light: Vector3?, Look: Vector3?, Span: Span? }
 
 return {
 	{ Id = "Dec_BlossomTree", Name = "Blossom tree", Icon = "🌸", Price = 40, Radius = 4.69, Group = "Nature", Solid = true },
@@ -23,13 +31,13 @@ return {
 	{ Id = "Dec_AnimalFactBoard", Name = "Animal fact board", Icon = "📋", Price = 45, Radius = 5.47, Group = "Signs & fun", Solid = true },
 	{ Id = "Dec_PandaPhotoBoard", Name = "Panda photo board", Icon = "🐼", Price = 90, Radius = 6.09, Group = "Signs & fun", Solid = true },
 	{ Id = "Dec_BalloonCart", Name = "Balloon cart", Icon = "🎈", Price = 150, Radius = 3.44, Group = "Signs & fun", Solid = true },
-	{ Id = "Dec_CoinViewer", Name = "Coin viewer", Icon = "🔭", Price = 70, Radius = 2.34, Group = "Signs & fun", Solid = true },
+	{ Id = "Dec_CoinViewer", Name = "Coin viewer", Icon = "🔭", Price = 70, Radius = 2.34, Group = "Signs & fun", Solid = true, Look = Vector3.new(-0, 6.875, 2.344) },
 	{ Id = "Dec_BirdBath", Name = "Bird bath", Icon = "🐦", Price = 45, Radius = 2.81, Group = "Water & lights", Solid = true },
 	{ Id = "Dec_LilyPond", Name = "Lily pond", Icon = "🪷", Price = 100, Radius = 5.94, Group = "Water & lights", Solid = false },
 	{ Id = "Dec_WishingWell", Name = "Wishing well", Icon = "⛲", Price = 200, Radius = 4.69, Group = "Water & lights", Solid = true },
-	{ Id = "Dec_StringLights", Name = "String lights", Icon = "💡", Price = 60, Radius = 7.34, Group = "Water & lights", Solid = false },
+	{ Id = "Dec_StringLights", Name = "String lights", Icon = "💡", Price = 60, Radius = 7.34, Group = "Water & lights", Solid = false, Span = { Post = "Dec_StringLights_Post", Pieces = { "Dec_StringLights_1", "Dec_StringLights_2", "Dec_StringLights_3", "Dec_StringLights_4" }, Width = 1.5625, Height = 9.531, Sag = 1.875 } },
 	{ Id = "Dec_PaperLanterns", Name = "Paper lanterns", Icon = "🏮", Price = 55, Radius = 4.22, Group = "Water & lights", Solid = false },
-	{ Id = "Dec_Bunting", Name = "Bunting", Icon = "🎏", Price = 35, Radius = 7.5, Group = "Water & lights", Solid = false },
+	{ Id = "Dec_Bunting", Name = "Bunting", Icon = "🎏", Price = 35, Radius = 7.5, Group = "Water & lights", Solid = false, Span = { Post = "Dec_Bunting_Post", Pieces = { "Dec_Bunting_1", "Dec_Bunting_2", "Dec_Bunting_3", "Dec_Bunting_4", "Dec_Bunting_5" }, Width = 2.1875, Height = 8.906, Sag = 1.562 } },
 	{ Id = "Dec_FlowerArch", Name = "Flower arch", Icon = "💐", Price = 140, Radius = 5.47, Group = "Garden", Solid = false },
 	{ Id = "Dec_PicketFence", Name = "Picket fence", Icon = "🏡", Price = 10, Radius = 6.25, Group = "Garden", Solid = true },
 	{ Id = "Dec_PinwheelBed", Name = "Pinwheel bed", Icon = "🎡", Price = 30, Radius = 4.69, Group = "Garden", Solid = true },
@@ -52,4 +60,25 @@ return {
 	{ Id = "Dec_Beehive", Name = "Beehive", Icon = "🐝", Price = 0, Radius = 4.38, Group = "Spring Blossom", Solid = true, Pack = "SpringBlossom" },
 	{ Id = "Dec_BlossomLantern", Name = "Blossom lantern", Icon = "🏮", Price = 0, Radius = 3.28, Group = "Spring Blossom", Solid = true, Pack = "SpringBlossom" },
 	{ Id = "Dec_BlossomBunny", Name = "Blossom bunny", Icon = "🐰", Price = 0, Radius = 3.12, Group = "Spring Blossom", Solid = true, Pack = "SpringBlossom" },
+	{ Id = "Dec_PineTree", Name = "Pine tree", Icon = "🌲", Price = 40, Radius = 3.75, Group = "Nature", Solid = true },
+	{ Id = "Dec_WeepingWillow", Name = "Weeping willow", Icon = "🌳", Price = 70, Radius = 3.91, Group = "Nature", Solid = true, Collider = Vector3.new(2, 10, 2) },
+	{ Id = "Dec_BoxHedge", Name = "Box hedge", Icon = "🟩", Price = 10, Radius = 2.5, Group = "Nature", Solid = true },
+	{ Id = "Dec_CactusPots", Name = "Cactus pots", Icon = "🌵", Price = 30, Radius = 4.38, Group = "Nature", Solid = true },
+	{ Id = "Dec_FernStump", Name = "Fern stump", Icon = "🪵", Price = 25, Radius = 3.75, Group = "Nature", Solid = true, Collider = Vector3.new(3.2, 2.8, 3.2), Seats = { { X = 0.16, Z = 0.00, Y = 2.81, FX = 0, FZ = -1 } } },
+	{ Id = "Dec_TikiTorches", Name = "Tiki torches", Icon = "🔥", Price = 45, Radius = 4.06, Group = "Water & lights", Solid = true, Light = Vector3.new(-0, 9.375, 0) },
+	{ Id = "Dec_StoneLantern", Name = "Stone lantern", Icon = "🏮", Price = 60, Radius = 2.5, Group = "Water & lights", Solid = true, Light = Vector3.new(-0, 5.312, 0) },
+	{ Id = "Dec_RockWaterfall", Name = "Rock waterfall", Icon = "💦", Price = 180, Radius = 4.69, Group = "Water & lights", Solid = true },
+	{ Id = "Dec_MushroomLamp", Name = "Mushroom lamp", Icon = "🍄", Price = 50, Radius = 2.81, Group = "Water & lights", Solid = true, Light = Vector3.new(-0, 3.75, 0) },
+	{ Id = "Dec_SwingSeat", Name = "Swing seat", Icon = "🪑", Price = 120, Radius = 6.88, Group = "Seats", Solid = false, Seats = { { X = 1.09, Z = -1.09, Y = 4.69, FX = 0, FZ = -1, Move = true }, { X = -1.72, Z = -1.09, Y = 4.69, FX = 0, FZ = -1, Move = true } }, Move = { Mesh = "Dec_SwingSeat_Move", Offset = Vector3.new(-0.156, 7.344, -0.156), Pivot = Vector3.new(-0, 11.25, -0.312), Axis = "X", Kind = "Swing" } },
+	{ Id = "Dec_Deckchairs", Name = "Deckchairs", Icon = "🏖", Price = 40, Radius = 5.0, Group = "Seats", Solid = true, Collider = Vector3.new(9.6, 1.8, 3.6), Seats = { { X = 2.97, Z = -0.78, Y = 1.88, FX = 0, FZ = -1 }, { X = -3.28, Z = -0.78, Y = 1.88, FX = 0, FZ = -1 } } },
+	{ Id = "Dec_GiantNest", Name = "Giant nest", Icon = "🪺", Price = 90, Radius = 5.62, Group = "Seats", Solid = false, Seats = { { X = 1.72, Z = -1.56, Y = 1.56, FX = 0, FZ = -1 }, { X = -1.41, Z = -1.56, Y = 1.56, FX = 0, FZ = -1 } } },
+	{ Id = "Dec_Slide", Name = "Slide", Icon = "🛝", Price = 150, Radius = 7.5, Group = "Play", Solid = true, Slide = { Vector3.new(5.156, 0.938, -1.406), Vector3.new(5.156, 8.438, 0.156), Vector3.new(3.281, 8.125, 0.156), Vector3.new(-6.094, 0.938, 0.156), Vector3.new(-7.656, 0.625, 0.156), Vector3.new(-9.844, 0, 0.156) } },
+	{ Id = "Dec_SeeSaw", Name = "See-saw", Icon = "⚖", Price = 80, Radius = 5.0, Group = "Play", Solid = true, Seats = { { X = 5.00, Z = 0.00, Y = 3.75, FX = -1, FZ = 0, Move = true }, { X = -5.31, Z = 0.00, Y = 3.75, FX = 1, FZ = 0, Move = true } }, Move = { Mesh = "Dec_SeeSaw_Move", Offset = Vector3.new(-0, 3.906, 0), Pivot = Vector3.new(0.156, 2.812, -0.156), Axis = "Z", Kind = "Seesaw" } },
+	{ Id = "Dec_BunnyRider", Name = "Bunny rider", Icon = "🐰", Price = 60, Radius = 2.4, Group = "Play", Solid = false, Seats = { { X = -0.16, Z = 0.78, Y = 5.94, FX = 0, FZ = -1, Move = true } }, Move = { Mesh = "Dec_BunnyRider_Move", Offset = Vector3.new(-0.156, 4.531, -0.312), Pivot = Vector3.new(-0, 0.312, 0), Axis = "X", Kind = "Rock" } },
+	{ Id = "Dec_Sandpit", Name = "Sandpit", Icon = "🪣", Price = 70, Radius = 5.31, Group = "Play", Solid = false, Seats = { { X = 1.41, Z = -1.09, Y = 0.94, FX = 0, FZ = -1 }, { X = -1.09, Z = -1.09, Y = 0.94, FX = 0, FZ = -1 } } },
+	{ Id = "Dec_TyreSwing", Name = "Tyre swing", Icon = "🛞", Price = 90, Radius = 4.38, Group = "Play", Solid = false, Seats = { { X = -0.16, Z = 0.16, Y = 3.75, FX = 0, FZ = -1, Move = true } }, Move = { Mesh = "Dec_TyreSwing_Move", Offset = Vector3.new(-0, 7.188, 0.156), Pivot = Vector3.new(-0, 12.188, 0), Axis = "X", Kind = "Swing" } },
+	{ Id = "Dec_Telescope", Name = "Telescope", Icon = "🔭", Price = 90, Radius = 4.38, Group = "Play", Solid = true, Collider = Vector3.new(2.6, 4, 2.6), Look = Vector3.new(-0, 5, 4.062) },
+	{ Id = "Dec_FlowerWheelbarrow", Name = "Flower wheelbarrow", Icon = "🌼", Price = 45, Radius = 6.25, Group = "Garden", Solid = true },
+	{ Id = "Dec_Scarecrow", Name = "Scarecrow", Icon = "🌾", Price = 35, Radius = 3.91, Group = "Garden", Solid = true },
+	{ Id = "Dec_VeggiePatch", Name = "Veggie patch", Icon = "🥕", Price = 40, Radius = 5.31, Group = "Garden", Solid = true },
 } :: { Item }

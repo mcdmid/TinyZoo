@@ -55,7 +55,7 @@ export type Data = {
 	Paths: { string }, -- path tiles the player laid on bought land, "cx,cz" (ZooLand)
 	PathTurn: { [string]: number }, -- quarter turns of path tiles the player turned ("cx,cz" -> 0-3)
 	PathStyle: { [string]: string }, -- style of each path tile ("cx,cz" -> style id); missing = Config.Land.DefaultPathStyle
-	ZooDecor: { { P: string, X: number, Z: number, R: number } }, -- trees, benches... placed freely (ZooLand)
+	ZooDecor: { { P: string, X: number, Z: number, R: number, X2: number?, Z2: number? } }, -- trees, benches... placed freely (ZooLand)
 	LandV: number, -- save layout version (2 = free-build land)
 	BoostDay: string, -- old (daily boost ticket), unused
 	Boost: { Plot: number, Until: number }?, -- old, unused

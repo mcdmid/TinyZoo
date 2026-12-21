@@ -189,6 +189,7 @@ Config.Land = {
 		{ Id = "Boardwalk", Name = "Boardwalk", Icon = "🪵", Price = 6, Blurb = "Chunky wooden planks" },
 		{ Id = "Stone", Name = "Stone slabs", Icon = "⬜", Price = 8, Blurb = "Pale flagstones with a little moss" },
 		{ Id = "Terracotta", Name = "Terracotta tiles", Icon = "🟧", Price = 10, Blurb = "Sunny clay tiles with blue stars" },
+		{ Id = "Paving", Name = "Paving slabs", Icon = "🔲", Price = 7, Blurb = "One big square concrete slab per tile" }, -- Cam, 21 Dec
 	},
 	DefaultPathStyle = "Brick", -- paths saved before styles existed
 	MaxPaths = 1500,
@@ -215,6 +216,9 @@ Config.ZooDecor = {
 	MaxPlaced = 200,
 	RefundShare = 1,
 	TurnStep = 45, -- degrees per press of Turn
+	-- Bunting and string lights: how far apart their two posts can be, in squares (Cam, 21 Dec).
+	SpanMin = 2,
+	SpanMax = 7,
 	Items = {
 		{ Id = "Tree_Round_1", Name = "Round tree", Icon = "🌳", Price = 0, Radius = 2.6 },
 		{ Id = "Tree_Round_2", Name = "Little tree", Icon = "🌲", Price = 10, Radius = 2.4 },
@@ -251,6 +255,13 @@ Config.Amenities = {
 		{ Id = "SnackStall", Name = "Snack stall", Icon = "🥨", Need = "Food", W = 2, D = 2, Price = 250, Serves = 12, Blurb = "Feeds 12 visitors and sells snacks" },
 		{ Id = "IceCream", Name = "Ice cream cart", Icon = "🍦", Need = "Food", W = 1, D = 1, Price = 120, Serves = 5, Blurb = "Feeds 5 visitors and sells ice creams" },
 		{ Id = "Lemonade", Name = "Lemonade cart", Icon = "🥤", Need = "Drink", W = 1, D = 1, Price = 140, Serves = 8, Blurb = "Cold drinks for 8 visitors" },
+		-- More variety (Cam, 21 Dec): a big building, a van or kiosk and a cart for each need.
+		{ Id = "BurgerShack", Name = "Burger shack", Icon = "🍔", Need = "Food", W = 2, D = 2, Price = 300, Serves = 14, Blurb = "Feeds 14 visitors with giant burgers" },
+		{ Id = "PizzaVan", Name = "Pizza van", Icon = "🍕", Need = "Food", W = 2, D = 1, Price = 220, Serves = 10, Blurb = "Feeds 10 visitors from its hatch" },
+		{ Id = "PopcornCart", Name = "Popcorn cart", Icon = "🍿", Need = "Food", W = 1, D = 1, Price = 110, Serves = 5, Blurb = "Fresh popcorn for 5 visitors" },
+		{ Id = "SmoothieHut", Name = "Smoothie hut", Icon = "🍓", Need = "Drink", W = 2, D = 2, Price = 280, Serves = 14, Blurb = "Fruit smoothies for 14 visitors" },
+		{ Id = "CocoaKiosk", Name = "Hot cocoa kiosk", Icon = "☕", Need = "Drink", W = 2, D = 1, Price = 200, Serves = 10, Blurb = "Warm cocoa for 10 visitors" },
+		{ Id = "BubbleTea", Name = "Bubble tea stand", Icon = "🧋", Need = "Drink", W = 1, D = 1, Price = 150, Serves = 6, Blurb = "Bubble tea for 6 visitors" },
 		-- Not for visitors: where animals rest when you take an enclosure down (Config.Storage).
 		{ Id = "AnimalHouse", Name = "Animal House", Icon = "🏠", Need = "", W = 2, D = 2, Price = 400, Serves = 0, Max = 1, Blurb = "Keeps up to 10 animals from enclosures you take down" },
 		{ Id = "CleanerShed", Name = "Cleaner's shed", Icon = "🧹", Need = "Clean", W = 1, D = 1, Price = 150, Serves = 15, Blurb = "A cleaner keeps the paths tidy for 15 visitors" },

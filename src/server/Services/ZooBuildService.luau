@@ -6,11 +6,12 @@
 --   ("Paths", { {cx, cz}, ... }, style) -> ok, error, laid      lay path tiles (a drag lays several)
 --   ("RemovePaths", { {cx, cz}, ... })  -> ok, error, removed   take them up (coins back)
 --   ("Enclosure", penId, cx, cz, turn)  -> ok, error | plot     a new enclosure (PlotService)
---   ("Decor", id, x, z, yaw)            -> ok, error            place a decoration
+--   ("Decor", id, x, z, yaw, x2, z2)    -> ok, error            place a decoration (x2, z2: the
+--                                                               second post of bunting and lights)
 --   ("RemoveDecor", index)              -> ok, error            pick one up (coins back)
---   ("MoveDecor", index, x, z, yaw)     -> ok, error            move one (free)
+--   ("MoveDecor", index, x, z, yaw, x2, z2) -> ok, error        move one (free)
 --   ("MoveEnclosure", plot, cx, cz, turn) -> ok, error          move a placed enclosure, animals and all
--- Decor models live in Workspace.ZooDecor with I/P/X/Z/R attributes for the client.
+-- Decor models live in Workspace.ZooDecor with I/P/X/Z/R (and X2/Z2) attributes for the client.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -24,6 +25,8 @@ local LandService = require(script.Parent:WaitForChild("LandService"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
 local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
 local Benches = require(script.Parent:WaitForChild("Benches"))
+local DecorParts = require(Shared:WaitForChild("DecorParts"))
+local Strung = require(Shared:WaitForChild("Strung"))
 
 local ZooBuildService = {}
 
@@ -35,41 +38,78 @@ local folder: Folder
 
 -- Decor ---------------------------------------------------------------------------------------
 
+-- An attachment on a decoration, at a point measured from the ground under it.
+local function spot(part: BasePart, ground: CFrame, at: Vector3): Attachment
+	local attachment = Instance.new("Attachment")
+	attachment.Position = part.CFrame:PointToObjectSpace(ground:PointToWorldSpace(at))
+	attachment.Parent = part
+	return attachment
+end
+
 local function decorModel(item: ZooLand.DecorItem, index: number): Model?
 	local info = ZooLand.DecorById[item.P]
 	if not info then
 		return nil
 	end
+	if info.Span and item.X2 and item.Z2 then
+		local strung = Strung.Build(info.Span, Vector3.new(item.X, GROUND, item.Z), Vector3.new(item.X2, GROUND, item.Z2), AssetLibrary.Get)
+		strung.Name = item.P
+		strung:SetAttribute("ZooDecor", true)
+		strung:SetAttribute("I", index)
+		strung:SetAttribute("P", item.P)
+		strung:SetAttribute("X", item.X)
+		strung:SetAttribute("Z", item.Z)
+		strung:SetAttribute("R", item.R)
+		strung:SetAttribute("X2", item.X2)
+		strung:SetAttribute("Z2", item.Z2)
+		return strung
+	end
 	local model = Instance.new("Model")
 	model.Name = item.P
 	local turn = CFrame.Angles(0, math.rad(item.R), 0)
-	local main = if info.Mesh and AssetLibrary.Find(info.Mesh) then info.Mesh else item.P
-	local names = { main }
-	for _, extra in info.Extra or {} do
-		table.insert(names, extra)
-	end
-	for _, name in names do
-		local source = AssetLibrary.Get(name)
-		if source then
-			local part = source:Clone()
-			part.Anchored = true
-			local solid = item.P ~= "Lamp" and not string.find(item.P, "Tree") and info.Solid ~= false and name == main
-			-- A piece with a Collider blocks players only with that smaller box (a mesh's own
-			-- collision is its whole bounding box, parasol and all).
-			part.CanCollide = solid and info.Collider == nil
-			part.CFrame = CFrame.new(item.X, GROUND + part.Size.Y / 2, item.Z) * turn
-			part.Parent = model
-			if name == main then
-				Benches.Add(model, item.P, part)
-				if solid and info.Collider then
-					local box = Instance.new("Part")
-					box.Name = "Collider"
-					box.Size = info.Collider
-					box.CFrame = CFrame.new(item.X, GROUND + info.Collider.Y / 2, item.Z) * turn
-					box.Anchored, box.CanCollide, box.CanTouch, box.CastShadow = true, true, false, false
-					box.Transparency = 1
-					box.Parent = model
-				end
+	local ground = CFrame.new(item.X, GROUND, item.Z) * turn
+	for _, entry in DecorParts.List(info, AssetLibrary.Get) do
+		local part = entry.Template:Clone()
+		part.Anchored = true
+		local main = entry.Kind == "Main"
+		local solid = main and item.P ~= "Lamp" and not string.find(item.P, "Tree") and info.Solid ~= false
+		-- A piece with a Collider blocks players only with that smaller box (a mesh's own
+		-- collision is its whole bounding box, parasol and all).
+		part.CanCollide = solid and info.Collider == nil
+		part.CanQuery = true -- walk-through pieces too, or move mode can't pick them up
+		part.CFrame = ground * entry.At
+		if entry.Kind == "Move" then
+			part:SetAttribute("Moves", true) -- each client swings it while it's ridden (Playthings)
+		end
+		part.Parent = model
+		if main then
+			Benches.Add(model, item.P, part)
+			if solid and info.Collider then
+				local box = Instance.new("Part")
+				box.Name = "Collider"
+				box.Size = info.Collider
+				box.CFrame = CFrame.new(item.X, GROUND + info.Collider.Y / 2, item.Z) * turn
+				box.Anchored, box.CanCollide, box.CanTouch, box.CastShadow = true, true, false, false
+				box.Transparency = 1
+				box.Parent = model
+			end
+			if info.Light then
+				local glow = Instance.new("PointLight")
+				glow.Color = Color3.fromRGB(255, 205, 130)
+				glow.Range = 14
+				glow.Brightness = 1.2
+				glow.Shadows = false
+				glow.Parent = spot(part, ground, info.Light)
+			end
+			if info.Look then
+				local prompt = Instance.new("ProximityPrompt")
+				prompt.Name = "Look" -- the player's own camera zooms in (client Playthings)
+				prompt.ActionText = "Look"
+				prompt.ObjectText = ""
+				prompt.HoldDuration = 0
+				prompt.MaxActivationDistance = 8
+				prompt.RequiresLineOfSight = false
+				prompt.Parent = spot(part, ground, info.Look)
 			end
 		end
 	end
@@ -77,7 +117,13 @@ local function decorModel(item: ZooLand.DecorItem, index: number): Model?
 		model:Destroy()
 		return nil
 	end
-	model.WorldPivot = CFrame.new(item.X, GROUND, item.Z) * turn
+	model.WorldPivot = ground
+	if info.Move then
+		model:SetAttribute("MoveKind", info.Move.Kind)
+		model:SetAttribute("MoveAxis", info.Move.Axis)
+		model:SetAttribute("MovePivot", ground * CFrame.new(info.Move.Pivot))
+		model:AddTag("Plaything")
+	end
 	model:SetAttribute("ZooDecor", true)
 	model:SetAttribute("I", index)
 	model:SetAttribute("P", item.P)
@@ -149,7 +195,37 @@ local function landChanged()
 	LandService.Refresh()
 end
 
-local function onRemote(player: Player, action: unknown, a: unknown, b: unknown, c: unknown, d: unknown): (boolean, any, any)
+-- Where a decoration is being put: checked against the rules, and tidied up. Bunting and string
+-- lights have a second post (x2, z2) and no turn.
+local function decorSpot(data: any, info: ZooLand.DecorInfo, b: unknown, c: unknown, d: unknown, e: unknown, f: unknown, skip: number?): (ZooLand.DecorItem?, string?)
+	local x, z, r = num(b, 2000), num(c, 2000), num(d, 360)
+	if not x or not z or not r then
+		return nil, "Something went wrong."
+	end
+	local land = ZooLand.FromData(data)
+	if info.Span then
+		local x2, z2 = num(e, 2000), num(f, 2000)
+		if not x2 or not z2 then
+			return nil, "Pick a spot for each post."
+		end
+		x, z = ZooLand.SnapPost(x, z)
+		x2, z2 = ZooLand.SnapPost(x2, z2)
+		local ok, err = ZooLand.CheckSpan(land, info, x, z, x2, z2, skip)
+		if not ok then
+			return nil, err
+		end
+		return { P = info.Id, X = x, Z = z, R = 0, X2 = x2, Z2 = z2 }, nil
+	end
+	x = math.floor(x * 20 + 0.5) / 20
+	z = math.floor(z * 20 + 0.5) / 20
+	local ok, err = ZooLand.CheckDecor(land, info, x, z, skip)
+	if not ok then
+		return nil, err
+	end
+	return { P = info.Id, X = x, Z = z, R = math.floor(r + 0.5) % 360 }, nil
+end
+
+local function onRemote(player: Player, action: unknown, a: unknown, b: unknown, c: unknown, d: unknown, e: unknown, f: unknown): (boolean, any, any)
 	if player ~= PlotService.GetOwner() then
 		return false, "Only the zoo's owner can build here."
 	end
@@ -244,25 +320,21 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 		return false, result
 	elseif action == "Decor" then
 		local info = if type(a) == "string" then ZooLand.DecorById[a] else nil
-		local x, z, r = num(b, 2000), num(c, 2000), num(d, 360)
-		if not info or not x or not z or not r then
+		if not info then
 			return false, "Something went wrong."
 		end
-		x = math.floor(x * 20 + 0.5) / 20
-		z = math.floor(z * 20 + 0.5) / 20
-		r = math.floor(r + 0.5) % 360
 		-- Robux decor pack pieces: free to place once the pack's game pass is owned.
 		if info.Pack and player:GetAttribute("Pass_" .. info.Pack) ~= true then
 			return false, "Get this decor pack in the Shop first."
 		end
-		local ok, err = ZooLand.CheckDecor(ZooLand.FromData(data), info, x, z)
-		if not ok then
+		local item, err = decorSpot(data, info, b, c, d, e, f)
+		if not item then
 			return false, err
 		end
 		if info.Price > 0 and not PlayerData.SpendCoins(player, info.Price, "ZooDecor_" .. info.Id) then
 			return false, ("You need %d coins for that."):format(info.Price)
 		end
-		table.insert(data.ZooDecor, { P = info.Id, X = x, Z = z, R = r })
+		table.insert(data.ZooDecor, item)
 		data.UsedBuild = true
 		renderDecor(#data.ZooDecor)
 		PlayerData.Refresh(player)
@@ -270,18 +342,15 @@ local function onRemote(player: Player, action: unknown, a: unknown, b: unknown,
 	elseif action == "MoveDecor" then
 		local i = int(a, 10000)
 		local item = if i then data.ZooDecor[i] else nil
-		local x, z, r = num(b, 2000), num(c, 2000), num(d, 360)
 		local info = if item then ZooLand.DecorById[item.P] else nil
-		if not i or not item or not info or not x or not z or not r then
+		if not i or not item or not info then
 			return false, "Something went wrong."
 		end
-		x = math.floor(x * 20 + 0.5) / 20
-		z = math.floor(z * 20 + 0.5) / 20
-		local ok, err = ZooLand.CheckDecor(ZooLand.FromData(data), info, x, z, i)
-		if not ok then
+		local spot, err = decorSpot(data, info, b, c, d, e, f, i)
+		if not spot then
 			return false, err
 		end
-		item.X, item.Z, item.R = x, z, math.floor(r + 0.5) % 360
+		item.X, item.Z, item.R, item.X2, item.Z2 = spot.X, spot.Z, spot.R, spot.X2, spot.Z2
 		renderDecor(i)
 		return true, nil
 	elseif action == "MoveEnclosure" then

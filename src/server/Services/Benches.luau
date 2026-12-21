@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local ZooLand = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ZooLand"))
 
 local Benches = {}
 
@@ -15,7 +16,11 @@ export type SeatSpot = {
 	Pos: Vector3, -- where a visitor sits (on the seat)
 	Face: Vector3, -- the way they face, flat
 	Stand: Vector3, -- on the ground in front of the seat
+	Slide: { Vector3 }?, -- a slide: the ride down, top first (nobody sits, they whoosh)
 }
+
+-- What the prompt says on decor that moves (client Playthings does the moving).
+local ACTION: { [string]: string } = { Swing = "Swing", Seesaw = "Ride", Rock = "Ride" }
 
 local seats: { SeatSpot } = {}
 
@@ -32,9 +37,55 @@ local function refresh(seat: Seat)
 	end
 end
 
+-- A slide: one spot at the ladder that nobody sits on. Its prompt starts the ride (the player's
+-- own client moves them, see Playthings), and visitors take turns on it like a bench.
+local function addSlide(model: Model, path: { Vector3 }, part: BasePart)
+	local ground = part.CFrame * CFrame.new(0, -part.Size.Y / 2, 0)
+	local world: { Vector3 } = {}
+	for i, p in path do
+		world[i] = ground:PointToWorldSpace(p)
+		model:SetAttribute("Slide" .. i, world[i])
+	end
+	local out = world[1] - world[2]
+	out = Vector3.new(out.X, 0, out.Z).Unit
+	local seat = Instance.new("Seat")
+	seat.Name = "SlideSpot"
+	seat.Disabled = true
+	seat.Size = Vector3.new(1, 0.2, 1)
+	seat.Transparency = 1
+	seat.Anchored = true
+	seat.CanCollide = false
+	seat.CanTouch = false
+	seat.CanQuery = false
+	seat.CFrame = CFrame.new(world[1] + out + Vector3.new(0, 1.5, 0))
+	seat.Parent = model
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "Slide"
+	prompt.ActionText = "Slide"
+	prompt.ObjectText = ""
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 8
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = seat
+	table.insert(seats, {
+		Seat = seat :: Seat,
+		Pos = world[2],
+		Face = -out,
+		Stand = Vector3.new(world[1].X, ground.Position.Y, world[1].Z) + out * 2,
+		Slide = world :: { Vector3 }?,
+	})
+end
+
 -- Seats for one decoration (a single part, from ZooBuildService). Nothing for non-benches.
 function Benches.Add(model: Model, id: string, part: BasePart)
-	local spec = (Config.Benches :: any)[id] :: { { X: number, Z: number, Y: number, FX: number, FZ: number } }?
+	local spec = (Config.Benches :: any)[id] :: { ZooLand.DecorSeat }?
+	local info = ZooLand.DecorById[id]
+	if not spec and info then
+		spec = info.Seats -- the newer pieces bring their own seats (DecorSet)
+	end
+	if info and info.Slide then
+		addSlide(model, info.Slide, part)
+	end
 	if not spec and id == "Bench" then
 		-- The plain park bench: two seats along its long side, about halfway up.
 		local long = part.Size.X >= part.Size.Z
@@ -65,9 +116,12 @@ function Benches.Add(model: Model, id: string, part: BasePart)
 		seat.CanCollide = false
 		seat.CanTouch = false -- only the prompt sits you down, never walking into it
 		seat.CFrame = CFrame.lookAt(at - Vector3.new(0, 0.1, 0), at - Vector3.new(0, 0.1, 0) + face)
+		if s.Move then
+			seat:SetAttribute("Moves", true)
+		end
 		seat.Parent = model
 		local prompt = Instance.new("ProximityPrompt")
-		prompt.ActionText = "Sit"
+		prompt.ActionText = if s.Move and info and info.Move then ACTION[info.Move.Kind] or "Sit" else "Sit"
 		prompt.ObjectText = ""
 		prompt.HoldDuration = 0
 		prompt.MaxActivationDistance = 7
@@ -86,11 +140,13 @@ function Benches.Add(model: Model, id: string, part: BasePart)
 		seat:GetAttributeChangedSignal("Taken"):Connect(function()
 			refresh(seat)
 		end)
+		-- See-saw riders face the middle, so they get on from the side.
+		local off = if info and info.Move and info.Move.Kind == "Seesaw" then Vector3.new(-face.Z, 0, face.X) else face
 		table.insert(seats, {
 			Seat = seat,
 			Pos = at,
 			Face = face,
-			Stand = Vector3.new(world.X, bottom, world.Z) + face * (Config.Visitors.SitStandOff or 2),
+			Stand = Vector3.new(world.X, bottom, world.Z) + off * (Config.Visitors.SitStandOff or 2),
 		})
 	end
 end
@@ -125,6 +181,21 @@ end
 function Benches.Release(spot: SeatSpot)
 	if spot.Seat.Parent then
 		spot.Seat:SetAttribute("Taken", nil)
+	end
+end
+
+-- A visitor is on a moving seat: clients carry their part along (nil when they get off).
+function Benches.Sitter(spot: SeatSpot, part: BasePart?)
+	local old = spot.Seat:FindFirstChild("Sitter")
+	if old then
+		old:Destroy()
+	end
+	if part and spot.Seat.Parent and spot.Seat:GetAttribute("Moves") then
+		local value = Instance.new("ObjectValue")
+		value.Name = "Sitter"
+		value.Value = part
+		value:SetAttribute("Rest", part.CFrame)
+		value.Parent = spot.Seat
 	end
 end
 

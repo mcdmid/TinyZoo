@@ -25,6 +25,7 @@ import lib  # noqa: E402
 from lib import Vox, hexc  # noqa: E402
 import env as E  # noqa: E402
 import buildings as BL  # noqa: E402
+import zoo_more as ZM  # noqa: E402
 import roblox_export as RX  # noqa: E402
 
 OUT = os.path.join(ROOT, 'art', 'export', 'buildings')
@@ -36,6 +37,8 @@ N = 16
 FOOT = {'Bld_TicketOffice': (32, 22), 'Bld_Toilets': (32, 32), 'Bld_SnackStall': (32, 32),
         'Bld_AnimalHouse': (32, 32), 'Bld_IceCream': (16, 16), 'Bld_Lemonade': (16, 16),
         'Bld_CleanerShed': (16, 16)}
+# More food and drink (Cam, 21 Dec): blender/kit/zoo_more.py
+FOOT.update({name: (w * 16, d * 16) for name, _fn, (w, d) in ZM.BUILDINGS})
 
 
 def rbx(v):
@@ -63,6 +66,8 @@ def pieces():
     out = []
     for name, fn, collide in BL.BUILDINGS:
         out.append(RX.Piece(name, fn(), collide=collide))
+    for name, fn, _foot in ZM.BUILDINGS:
+        out.append(RX.Piece(name, fn(), collide='box'))
     for name, a, b in BL.CAR_COLOURS:
         out.append(RX.Piece('CarB_' + name, BL.car(hexc(a), hexc(b)), collide='box'))
     return out
@@ -99,7 +104,9 @@ def write_set(ps, old, path):
         '',
         'BuildingSet.Amenities = {',
     ]
-    for kind in ('Toilets', 'SnackStall', 'IceCream', 'Lemonade', 'CleanerShed', 'AnimalHouse'):
+    kinds = ['Toilets', 'SnackStall', 'IceCream', 'Lemonade', 'CleanerShed', 'AnimalHouse']
+    kinds += [name[4:] for name, _fn, _foot in ZM.BUILDINGS]
+    for kind in kinds:
         name = 'Bld_' + kind
         w, d = FOOT[name]
         lines.append('\t%s = { Mesh = "%s", Offset = %s },' % (kind, name, lua_vec(footprint_offset(by[name], w, d))))
@@ -160,6 +167,7 @@ def render_previews():
     """Vertex-coloured renders of each building (design check), plus one group shot."""
     os.makedirs(DESIGN, exist_ok=True)
     items = [(name, fn()) for name, fn, _ in BL.BUILDINGS]
+    items += [(name, fn()) for name, fn, _ in ZM.BUILDINGS]
     items += [('CarB_' + n, BL.car(hexc(a), hexc(b))) for n, a, b in BL.CAR_COLOURS]
     lib.reset()
     lib.setup_scene(res=(2400, 1350), samples=48)

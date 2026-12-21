@@ -11,4 +11,5 @@ return {
 	Stone = { { Mesh = "Path_Stone_1", Y = 4.5312 }, { Mesh = "Path_Stone_2", Y = 4.5312 }, { Mesh = "Path_Stone_3", Y = 4.5312 } },
 	Boardwalk = { { Mesh = "Path_Boardwalk_1", Y = 4.3750 }, { Mesh = "Path_Boardwalk_2", Y = 4.3750 } },
 	Terracotta = { { Mesh = "Path_Terracotta_1", Y = 4.3750 }, { Mesh = "Path_Terracotta_2", Y = 4.3750 } },
+	Paving = { { Mesh = "Path_Paving_1", Y = 4.5312 }, { Mesh = "Path_Paving_2", Y = 4.5312 }, { Mesh = "Path_Paving_3", Y = 4.5312 } },
 } :: { [string]: { Tile } }

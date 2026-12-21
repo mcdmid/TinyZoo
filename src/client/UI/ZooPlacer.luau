@@ -6,6 +6,8 @@
 --   * Enclosures: 5 x 5 tiles on the same grid. Turn chooses which side the sign faces.
 --   * Buildings (toilets, stalls...): on a grid half that size, and fine on top of paths.
 --   * Decor (trees, benches, lamps...): anywhere on the grass, turned in 45 degree steps.
+--     Bunting and string lights take two clicks: the first post, then the second, 2 to 7
+--     squares away (Cam, 21 Dec).
 -- A see-through ghost follows the mouse (or your finger), green when it fits, red when it
 -- doesn't. Phones: tap a spot, then the big Place button (paths go down as you tap).
 -- With no item picked it's move mode: tap an enclosure (on bought land), building or decoration
@@ -25,6 +27,8 @@ local Amenities = require(Shared:WaitForChild("Amenities"))
 local AmenityModels = require(Shared:WaitForChild("AmenityModels"))
 local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
 local ZooLand = require(Shared:WaitForChild("ZooLand"))
+local DecorParts = require(Shared:WaitForChild("DecorParts"))
+local Strung = require(Shared:WaitForChild("Strung"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local Config = require(Shared:WaitForChild("Config"))
@@ -71,6 +75,8 @@ type State = {
 	RotateButton: TextButton,
 	Conns: { RBXScriptConnection },
 	Spot: Spot?,
+	From: Vector3?, -- bunting and string lights: the first post, once it's chosen
+	SpanKey: string?, -- what the ghost of one shows now, so it's only rebuilt when that changes
 	Hover: Model?,
 	TouchPos: Vector2?,
 	Busy: boolean,
@@ -107,7 +113,7 @@ local function readState(): ZooLand.State
 	for _, model in (if decorFolder then decorFolder:GetChildren() else {}) do
 		local i, p, x, z, r = model:GetAttribute("I"), model:GetAttribute("P"), model:GetAttribute("X"), model:GetAttribute("Z"), model:GetAttribute("R")
 		if type(i) == "number" and type(p) == "string" and type(x) == "number" and type(z) == "number" and type(r) == "number" then
-			decor[i] = { P = p, X = x, Z = z, R = r }
+			decor[i] = { P = p, X = x, Z = z, R = r, X2 = model:GetAttribute("X2") :: number?, Z2 = model:GetAttribute("Z2") :: number? }
 		end
 	end
 	return {
@@ -185,21 +191,18 @@ local function enclosureGhost(): Model
 	return model
 end
 
-local function decorGhost(info: ZooLand.DecorInfo): Model?
+local function find(name: string): BasePart?
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local source = assets and assets:FindFirstChild(name, true)
+	return if source and source:IsA("BasePart") then source else nil
+end
+
+local function decorGhost(info: ZooLand.DecorInfo): Model?
 	local model = Instance.new("Model")
-	local main = if info.Mesh and assets and assets:FindFirstChild(info.Mesh, true) then info.Mesh else info.Id
-	local names = { main }
-	for _, extra in info.Extra or {} do
-		table.insert(names, extra)
-	end
-	for _, name in names do
-		local source = assets and assets:FindFirstChild(name, true)
-		if source and source:IsA("BasePart") then
-			local part = source:Clone()
-			part.CFrame = CFrame.new(0, part.Size.Y / 2, 0)
-			part.Parent = model
-		end
+	for _, entry in DecorParts.List(info, find) do
+		local part = entry.Template:Clone()
+		part.CFrame = entry.At
+		part.Parent = model
 	end
 	if not model:FindFirstChildWhichIsA("BasePart") then
 		-- Assets not loaded: a simple marker instead.
@@ -208,6 +211,12 @@ local function decorGhost(info: ZooLand.DecorInfo): Model?
 	model.WorldPivot = CFrame.new()
 	seeThrough(model)
 	return model
+end
+
+-- The two-post kind of decoration this tool places (bunting, string lights), if it is one.
+local function spanOf(tool: Tool?): ZooLand.DecorSpan?
+	local info = if tool and tool.Kind == "Decor" then ZooLand.DecorById[tool.Id :: string] else nil
+	return if info then info.Span else nil
 end
 
 local function makeGhost(tool: Tool): Instance?
@@ -249,7 +258,9 @@ local function setTitle(s: State)
 	local touch = Theme.IsTouch()
 	local tool = s.Tool
 	-- Paths turn too (Cam, 16 Dec): which way the bricks run.
-	s.RotateButton.Visible = tool ~= nil and not (tool.Kind == "Path" and s.Erase)
+	-- Bunting and string lights don't: their two posts say which way they run.
+	local span = spanOf(tool)
+	s.RotateButton.Visible = tool ~= nil and not (tool.Kind == "Path" and s.Erase) and span == nil
 	s.PlaceButton.Visible = touch and tool ~= nil and tool.Kind ~= "Path"
 	s.SellButton.Visible = tool ~= nil and tool.Move ~= nil and tool.Kind ~= "Enclosure"
 	if not tool then
@@ -261,6 +272,24 @@ local function setTitle(s: State)
 	end
 	s.ModeButton.Text = "✋"
 	caption(s.ModeButton, "Move", "X")
+	if span then
+		local info = ZooLand.DecorById[tool.Id :: string]
+		s.Title.Text = if tool.Move then ("Moving: %s"):format(info.Name)
+			else ("%s %s  ·  %s"):format(info.Icon, info.Name, if info.Price > 0 then Economy.Format(info.Price) .. " coins" else "free")
+		local verb = if touch then "Tap a spot, then Place," else "Click"
+		if s.From then
+			s.Hint.Text = ("%s to put up the second post, %d to %d squares away"):format(verb, Config.ZooDecor.SpanMin, Config.ZooDecor.SpanMax)
+			s.ModeButton.Text = "↩"
+			caption(s.ModeButton, "Start again", "X")
+		else
+			s.Hint.Text = ("%s to put up the first post"):format(verb)
+			if tool.Move then
+				s.ModeButton.Text = "↩"
+				caption(s.ModeButton, "Cancel", "X")
+			end
+		end
+		return
+	end
 	if tool.Move then
 		s.ModeButton.Text = "↩"
 		caption(s.ModeButton, "Cancel", "X")
@@ -322,6 +351,8 @@ local function setTool(s: State, tool: Tool?)
 	end
 	s.Tool = tool
 	s.Spot = nil
+	s.From = nil
+	s.SpanKey = nil
 	s.Erase = tool ~= nil and tool.Erase == true
 	if tool then
 		s.Ghost = makeGhost(tool)
@@ -354,8 +385,60 @@ local function paint(s: State, ok: boolean)
 	s.PlaceButton.BackgroundColor3 = if ok then Theme.Leaf else Theme.PanelDeep
 end
 
+-- Bunting and string lights: a post follows the pointer, then the whole string stretches from
+-- the first post to it.
+local function updateSpan(s: State, tool: Tool, span: ZooLand.DecorSpan)
+	local p = pointerGround(s)
+	if not p then
+		if s.Ghost then
+			(s.Ghost :: Instance).Parent = nil
+		end
+		s.Spot = nil
+		return
+	end
+	local info = ZooLand.DecorById[tool.Id :: string]
+	local land = landState(s)
+	local skip = if tool.Move then tool.Move.Index else nil
+	local x, z = ZooLand.SnapPost(p.X, p.Z)
+	local from = s.From
+	local ok, reason
+	if from then
+		ok, reason = ZooLand.CheckSpan(land, info, from.X, from.Z, x, z, skip)
+	else
+		ok, reason = ZooLand.CheckPost(land, x, z, skip)
+	end
+	s.Spot = { X = x, Z = z, Ok = ok, Reason = reason }
+	local key = ("%g,%g"):format(x, z) .. (if from then (",%g,%g"):format(from.X, from.Z) else "")
+	if key ~= s.SpanKey or not s.Ghost then
+		s.SpanKey = key
+		if s.Ghost then
+			(s.Ghost :: Instance):Destroy()
+		end
+		local at = Vector3.new(x, GROUND, z)
+		local ghost: Model
+		if from then
+			-- Pointing far away: only draw it a little past the longest it can be.
+			local reach = (Config.ZooDecor.SpanMax + 2) * CELL
+			local away = at - from
+			ghost = Strung.Build(span, from, if away.Magnitude > reach then from + away.Unit * reach else at, find)
+		else
+			ghost = Strung.Post(span, at, find)
+		end
+		seeThrough(ghost)
+		s.Ghost = ghost
+		s.Highlight.Adornee = ghost
+	end
+	(s.Ghost :: Instance).Parent = Workspace.CurrentCamera
+	paint(s, ok)
+end
+
 local function updateTool(s: State)
 	local tool = s.Tool :: Tool
+	local span = spanOf(tool)
+	if span then
+		updateSpan(s, tool, span)
+		return
+	end
 	local ghost = s.Ghost
 	local p = pointerGround(s)
 	if not ghost or not p then
@@ -598,6 +681,19 @@ local function act(s: State)
 		Popup.Toast(spot.Reason or "That won't fit there.")
 		return
 	end
+	-- Bunting and string lights: the first click only picks where the first post goes.
+	local from = s.From
+	if spanOf(tool) and not from then
+		s.From = Vector3.new(spot.X, GROUND, spot.Z)
+		if Theme.IsTouch() then
+			s.TouchPos = nil -- the next tap picks the second spot
+			s.Spot = nil
+		end
+		setTitle(s)
+		return
+	end
+	local startAt = if from then { X = from.X, Z = from.Z } else spot
+	local x2, z2 = if from then spot.X else nil, if from then spot.Z else nil
 	-- Building over paths takes them up (Cam, 17 Dec): check first.
 	if tool.Kind == "Enclosure" then
 		local under = #ZooLand.PathsUnderEnclosure(landState(s), spot.X, spot.Z)
@@ -619,7 +715,7 @@ local function act(s: State)
 		elseif tool.Kind == "Enclosure" then
 			ok, err = buildRemote:InvokeServer("MoveEnclosure", move.Plot, spot.X, spot.Z, s.Turn)
 		else
-			ok, err = buildRemote:InvokeServer("MoveDecor", move.Index, spot.X, spot.Z, s.Turn)
+			ok, err = buildRemote:InvokeServer("MoveDecor", move.Index, startAt.X, startAt.Z, s.Turn, x2, z2)
 		end
 		s.Busy = false
 		s.Cache = nil
@@ -636,10 +732,14 @@ local function act(s: State)
 	elseif tool.Kind == "Enclosure" then
 		ok, err = buildRemote:InvokeServer("Enclosure", tool.Id, spot.X, spot.Z, s.Turn)
 	else
-		ok, err = buildRemote:InvokeServer("Decor", tool.Id, spot.X, spot.Z, s.Turn)
+		ok, err = buildRemote:InvokeServer("Decor", tool.Id, startAt.X, startAt.Z, s.Turn, x2, z2)
 	end
 	s.Busy = false
 	s.Cache = nil
+	if ok and from and state == s then
+		s.From = nil -- ready for the next one
+		setTitle(s)
+	end
 	if not ok then
 		Popup.Toast(err or "Couldn't place that.")
 	elseif tool.Kind == "Enclosure" then
@@ -760,6 +860,8 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 		RotateButton = rotate,
 		Conns = {},
 		Spot = nil,
+		From = nil,
+		SpanKey = nil,
 		Hover = nil,
 		TouchPos = nil,
 		Busy = false,
@@ -776,7 +878,10 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 
 	local function toggleMode()
 		local current = s.Tool
-		if current and current.Move then
+		if s.From then
+			s.From = nil -- pick the first post again
+			setTitle(s)
+		elseif current and current.Move then
 			setTool(s, nil)
 		elseif current and current.Kind == "Path" then
 			s.Erase = not s.Erase

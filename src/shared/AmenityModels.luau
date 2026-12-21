@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BuildingSet = require(script.Parent:WaitForChild("BuildingSet"))
+local Config = require(script.Parent:WaitForChild("Config"))
 
 local AmenityModels = {}
 
@@ -192,6 +193,27 @@ local function animalHouse(): Model
 	return b.Model
 end
 
+-- Kinds that only have a Blender mesh (Cam, 21 Dec): a simple labelled stall until it's imported.
+local function plainFor(id: string): (() -> Model)?
+	for _, info in Config.Amenities.Kinds do
+		if info.Id == id then
+			return function()
+				local w, d = info.W * 5, info.D * 5
+				local b = start(id, info.W, info.D)
+				box(b, Vector3.new(w - 1, 3.4, d - 1), Vector3.new(0, 1.7, 0), C.Peach)
+				box(b, Vector3.new(w - 0.6, 0.5, d - 0.6), Vector3.new(0, 6, 0), C.Red)
+				for _, side in { -1, 1 } do
+					box(b, Vector3.new(0.3, 2.6, 0.3), Vector3.new(side * (w / 2 - 0.8), 4.6, 0), C.Wood)
+				end
+				local board = box(b, Vector3.new(w - 1.4, 1.2, 0.2), Vector3.new(0, 2, 0.4 - d / 2), C.White, nil, false)
+				sign(board, info.Icon .. " " .. info.Name)
+				return b.Model
+			end
+		end
+	end
+	return nil
+end
+
 local BUILDERS: { [string]: () -> Model } = {
 	AnimalHouse = animalHouse,
 	Lemonade = lemonade,
@@ -217,7 +239,7 @@ end
 -- A new model of this amenity (not parented), or nil for an unknown kind. Uses the cosy
 -- mesh when it's imported, otherwise the block model.
 function AmenityModels.Build(kind: string): Model?
-	local build = BUILDERS[kind]
+	local build = BUILDERS[kind] or plainFor(kind)
 	if not build then
 		return nil
 	end

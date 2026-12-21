@@ -352,13 +352,33 @@ local function sitAWhile(v: Visitor, grid: PathGrid.Grid)
 	walkRoute(v, grid, route)
 	local ground = Vector3.new(spot.Stand.X, v.Pos.Y, spot.Stand.Z)
 	walkTo(v, ground)
-	if Benches.Ok(spot) then
+	if spot.Slide and Benches.Ok(spot) then
+		-- Up the ladder and down the chute.
+		v.Watching = true
+		local h = v.Part.Size.Y / 2
+		for i = 1, #spot.Slide - 1 do
+			local a, b = spot.Slide[i], spot.Slide[i + 1]
+			local way = if i == 1 then spot.Face else b - a
+			local yaw = math.atan2(way.X, way.Z) + Config.ModelFacingYaw
+			local time, t = (b - a).Magnitude / (if i == 1 then 5 else 13), 0
+			while t < time do
+				t += task.wait()
+				v.Part.CFrame = CFrame.new(a:Lerp(b, math.min(1, t / time)) + Vector3.new(0, h, 0)) * CFrame.Angles(0, yaw, 0)
+			end
+		end
+		say(v.Part, "🎉")
+		v.Watching = false
+		local foot = spot.Slide[#spot.Slide]
+		v.Pos = Vector3.new(foot.X, v.Pos.Y, foot.Z)
+		setCFrame(v, 0)
+	elseif Benches.Ok(spot) then
 		-- Hop up and sit, facing out.
 		v.Heading = spot.Face
 		v.Watching = true
 		local h = v.Part.Size.Y / 2
 		local yaw = math.atan2(spot.Face.X, spot.Face.Z) + Config.ModelFacingYaw
 		v.Part.CFrame = CFrame.new(spot.Pos + Vector3.new(0, h - 0.25, 0)) * CFrame.Angles(0, yaw, 0)
+		Benches.Sitter(spot, v.Part)
 		if rng:NextNumber() < 0.3 then
 			say(v.Part, "😌")
 		end
@@ -366,6 +386,7 @@ local function sitAWhile(v: Visitor, grid: PathGrid.Grid)
 		while os.clock() < untilT and Benches.Ok(spot) do
 			task.wait(0.5)
 		end
+		Benches.Sitter(spot, nil)
 		v.Watching = false
 		setCFrame(v, 0)
 	end

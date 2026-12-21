@@ -268,3 +268,7 @@ STYLES = [
     ('Boardwalk', boardwalk, 2),
     ('Terracotta', terracotta, 2),
 ]
+
+# Paving slabs (Cam, 21 Dec): one whole square concrete slab per tile (blender/kit/zoo_more.py).
+from zoo_more import paving as _paving  # noqa: E402
+STYLES.append(('Paving', _paving, 3))

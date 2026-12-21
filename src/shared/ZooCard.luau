@@ -13,6 +13,8 @@ local Config = require(script.Parent:WaitForChild("Config"))
 local MapLayout = require(script.Parent:WaitForChild("MapLayout"))
 local ZooAreas = require(script.Parent:WaitForChild("ZooAreas"))
 local ZooLand = require(script.Parent:WaitForChild("ZooLand"))
+local DecorParts = require(script.Parent:WaitForChild("DecorParts"))
+local Strung = require(script.Parent:WaitForChild("Strung"))
 local PenCatalog = require(script.Parent:WaitForChild("PenCatalog"))
 local AmenityModels = require(script.Parent:WaitForChild("AmenityModels"))
 local Amenities = require(script.Parent:WaitForChild("Amenities"))
@@ -31,7 +33,7 @@ export type Card = {
 	Pl: { PlotCard }, -- enclosures
 	Pa: string, -- player-laid paths (ZooLand.EncodePaths)
 	Am: { { K: string, X: number, Z: number, T: number } }, -- buildings
-	De: { { P: string, X: number, Z: number, R: number } }, -- decor
+	De: { { P: string, X: number, Z: number, R: number, X2: number?, Z2: number? } }, -- decor
 	Tk: boolean, -- has the ticket office
 	Ph: { number }, -- photo camera (position + look), empty = default
 	At: number, -- os.time() written
@@ -62,7 +64,7 @@ function ZooCard.FromData(data: any, userId: number, name: string, centres: { [n
 		if i > MAX_DECOR then
 			break
 		end
-		table.insert(decor, { P = item.P, X = item.X, Z = item.Z, R = item.R })
+		table.insert(decor, { P = item.P, X = item.X, Z = item.Z, R = item.R, X2 = item.X2, Z2 = item.Z2 })
 	end
 	local paths: { [string]: boolean } = {}
 	for _, k in data.Paths do
@@ -96,7 +98,7 @@ function ZooCard.Fingerprint(card: Card): string
 		table.insert(parts, ("%s@%d,%d,%d"):format(a.K, a.X, a.Z, a.T))
 	end
 	for _, d in card.De do
-		table.insert(parts, ("%s@%.1f,%.1f,%d"):format(d.P, d.X, d.Z, d.R))
+		table.insert(parts, ("%s@%.1f,%.1f,%d"):format(d.P, d.X, d.Z, d.R) .. (if d.X2 and d.Z2 then (",%.1f,%.1f"):format(d.X2, d.Z2) else ""))
 	end
 	return table.concat(parts, "|")
 end
@@ -110,6 +112,7 @@ local PATH_COLOURS: { [string]: Color3 } = {
 	Stone = Color3.fromRGB(222, 214, 200),
 	Boardwalk = Color3.fromRGB(201, 143, 88),
 	Terracotta = Color3.fromRGB(233, 133, 90),
+	Paving = Color3.fromRGB(216, 214, 208),
 }
 local GRASS = Color3.fromRGB(132, 200, 100)
 local COBBLE = Color3.fromRGB(226, 150, 96)
@@ -284,16 +287,19 @@ function ZooCard.Build(card: Card): Model
 	end
 	for _, item in card.De do
 		local info = ZooLand.DecorById[item.P]
-		local names = { if info and info.Mesh and find(info.Mesh) then info.Mesh else item.P }
-		if info and info.Extra then
-			for _, extra in info.Extra do
-				table.insert(names, extra)
+		if info and info.Span and item.X2 and item.Z2 then
+			local strung = Strung.Build(info.Span, Vector3.new(item.X, GROUND, item.Z), Vector3.new(item.X2, GROUND, item.Z2), find)
+			for _, part in strung:GetChildren() do
+				if part:IsA("BasePart") then
+					part.CastShadow = false
+					part.CanQuery = false
+				end
 			end
-		end
-		for _, name in names do
-			local template = find(name)
-			if template then
-				put(model, name, CFrame.new(item.X, GROUND + template.Size.Y / 2, item.Z) * CFrame.Angles(0, math.rad(item.R), 0))
+			strung.Parent = model
+		elseif info then
+			local base = CFrame.new(item.X, GROUND, item.Z) * CFrame.Angles(0, math.rad(item.R), 0)
+			for _, entry in DecorParts.List(info, find) do
+				put(model, entry.Name, base * entry.At)
 			end
 		end
 	end

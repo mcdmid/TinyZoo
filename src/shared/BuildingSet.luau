@@ -19,6 +19,12 @@ BuildingSet.Amenities = {
 	Lemonade = { Mesh = "Bld_Lemonade", Offset = Vector3.new(0.000, 3.750, -0.469) },
 	CleanerShed = { Mesh = "Bld_CleanerShed", Offset = Vector3.new(0.000, 3.750, -0.156) },
 	AnimalHouse = { Mesh = "Bld_AnimalHouse", Offset = Vector3.new(0.000, 5.625, -0.000) },
+	BurgerShack = { Mesh = "Bld_BurgerShack", Offset = Vector3.new(0.000, 5.781, -0.000) },
+	PizzaVan = { Mesh = "Bld_PizzaVan", Offset = Vector3.new(0.000, 6.094, -0.000) },
+	PopcornCart = { Mesh = "Bld_PopcornCart", Offset = Vector3.new(0.000, 3.906, -0.156) },
+	SmoothieHut = { Mesh = "Bld_SmoothieHut", Offset = Vector3.new(0.000, 7.500, -0.000) },
+	CocoaKiosk = { Mesh = "Bld_CocoaKiosk", Offset = Vector3.new(0.000, 6.562, -0.312) },
+	BubbleTea = { Mesh = "Bld_BubbleTea", Offset = Vector3.new(0.000, 6.719, -0.156) },
 } :: { [string]: Fit }
 
 BuildingSet.Swaps = {

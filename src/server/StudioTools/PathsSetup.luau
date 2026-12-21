@@ -23,6 +23,9 @@ return function()
 		["Path_Boardwalk_2"] = { Size = Vector3.new(5, 1.25, 5), Collide = false, Precise = false, Transparency = 0.0 },
 		["Path_Terracotta_1"] = { Size = Vector3.new(5, 1.25, 5), Collide = false, Precise = false, Transparency = 0.0 },
 		["Path_Terracotta_2"] = { Size = Vector3.new(5, 1.25, 5), Collide = false, Precise = false, Transparency = 0.0 },
+		["Path_Paving_1"] = { Size = Vector3.new(5, 1.5625, 5), Collide = false, Precise = false, Transparency = 0.0 },
+		["Path_Paving_2"] = { Size = Vector3.new(5, 1.5625, 5), Collide = false, Precise = false, Transparency = 0.0 },
+		["Path_Paving_3"] = { Size = Vector3.new(5, 1.5625, 5), Collide = false, Precise = false, Transparency = 0.0 },
 	}
 	local Selection = game:GetService("Selection")
 	local model = Selection:Get()[1]

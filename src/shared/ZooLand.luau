@@ -23,9 +23,13 @@ ZooLand.PlotCells = PLOT
 ZooLand.Ground = MapLayout.GroundHeight
 
 export type PlotAt = { X: number, Z: number, T: number }
-export type DecorItem = { P: string, X: number, Z: number, R: number }
+-- X2, Z2: the second post of bunting and string lights (X, Z is the first).
+export type DecorItem = { P: string, X: number, Z: number, R: number, X2: number?, Z2: number? }
 -- Mesh: the model to show when it isn't the Id (falls back to the Id's model if that one isn't imported).
-export type DecorInfo = { Id: string, Name: string, Icon: string, Price: number, Radius: number, Extra: { string }?, Group: string?, Solid: boolean?, Pack: string?, Mesh: string?, Collider: Vector3? }
+export type DecorSeat = { X: number, Z: number, Y: number, FX: number, FZ: number, Move: boolean? }
+export type DecorMove = { Mesh: string, Offset: Vector3, Pivot: Vector3, Axis: string, Kind: string }
+export type DecorSpan = { Post: string, Pieces: { string }, Width: number, Height: number, Sag: number }
+export type DecorInfo = { Id: string, Name: string, Icon: string, Price: number, Radius: number, Extra: { string }?, Group: string?, Solid: boolean?, Pack: string?, Mesh: string?, Collider: Vector3?, Seats: { DecorSeat }?, Move: DecorMove?, Slide: { Vector3 }?, Light: Vector3?, Look: Vector3?, Span: DecorSpan? }
 export type PathStyle = { Id: string, Name: string, Icon: string, Price: number, Blurb: string }
 export type State = {
 	Owned: { [string]: boolean },
@@ -274,8 +278,29 @@ local function amenityInCells(state: State, minX: number, minZ: number, maxX: nu
 	return false
 end
 
+-- Every stud or so along a line, both ends included. Stops early (and returns true) if visit does.
+local function alongLine(x: number, z: number, x2: number, z2: number, visit: (number, number) -> boolean): boolean
+	local steps = math.max(1, math.ceil(math.sqrt((x2 - x) ^ 2 + (z2 - z) ^ 2)))
+	for i = 0, steps do
+		local t = i / steps
+		if visit(x + (x2 - x) * t, z + (z2 - z) * t) then
+			return true
+		end
+	end
+	return false
+end
+
 local function decorInRect(state: State, minX: number, minZ: number, maxX: number, maxZ: number): boolean
 	for _, item in state.Decor do
+		if item.X2 and item.Z2 then
+			-- Strung between two posts: nothing may go up through the line.
+			if alongLine(item.X, item.Z, item.X2, item.Z2, function(x, z)
+				return x > minX and x < maxX and z > minZ and z < maxZ
+			end) then
+				return true
+			end
+			continue
+		end
 		local info = ZooLand.DecorById[item.P]
 		local r = if info then info.Radius * 0.6 else 1
 		if item.X > minX - r and item.X < maxX + r and item.Z > minZ - r and item.Z < maxZ + r then
@@ -422,6 +447,90 @@ end
 
 -- Decor (free form) -------------------------------------------------------------------------
 
+local POST_RADIUS = 0.6 -- studs, for keeping other decorations off a post
+
+-- Is a piece this wide, here, too close to another decoration? Only the posts of bunting and
+-- string lights count: the line hangs overhead. isPost: posts may share a spot with other posts,
+-- so strings can carry on from one another.
+local function nearDecor(state: State, x: number, z: number, r: number, skip: number?, isPost: boolean): boolean
+	for i, item in state.Decor do
+		local other = ZooLand.DecorById[item.P]
+		if i ~= skip and other then
+			local strung = item.X2 ~= nil and item.Z2 ~= nil
+			if not (strung and isPost) then
+				local gap = (r + (if strung then POST_RADIUS else other.Radius)) * 0.55
+				if (item.X - x) ^ 2 + (item.Z - z) ^ 2 < gap * gap then
+					return true
+				end
+				if strung and ((item.X2 :: number) - x) ^ 2 + ((item.Z2 :: number) - z) ^ 2 < gap * gap then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+-- Posts stand on a grid of half squares: the corners, sides and middles of the path tiles.
+function ZooLand.SnapPost(x: number, z: number): (number, number)
+	local half = CELL / 2
+	return math.floor(x / half + 0.5) * half, math.floor(z / half + 0.5) * half
+end
+
+-- One post of bunting or string lights.
+function ZooLand.CheckPost(state: State, x: number, z: number, skip: number?): (boolean, string?)
+	if #state.Decor >= Config.ZooDecor.MaxPlaced and skip == nil then
+		return false, "That's as much decor as the zoo can hold."
+	end
+	if not (ZooLand.AreaAt(state.Owned, x, z) or onStarterLand(x, z, 0.3)) then
+		return false, if ZooAreas.InRect(STARTER, x, z) then "Not on an enclosure or a building." else "Decor goes inside your zoo."
+	end
+	if nearPlot(state, x, z, 0.3) then
+		return false, "Too close to an enclosure."
+	end
+	if amenityInCells(state, x - 0.3, z - 0.3, x + 0.3, z + 0.3) then
+		return false, "A building is in the way."
+	end
+	if nearDecor(state, x, z, POST_RADIUS, skip, true) then
+		return false, "Too close to another decoration."
+	end
+	return true, nil
+end
+
+-- Bunting or string lights from one post to the other (Cam, 21 Dec): 2 to 7 squares apart.
+function ZooLand.CheckSpan(state: State, info: DecorInfo, x: number, z: number, x2: number, z2: number, skip: number?): (boolean, string?)
+	local squares = math.sqrt((x2 - x) ^ 2 + (z2 - z) ^ 2) / CELL
+	if squares < Config.ZooDecor.SpanMin - 0.001 then
+		return false, ("Too close: the posts go at least %d squares apart."):format(Config.ZooDecor.SpanMin)
+	elseif squares > Config.ZooDecor.SpanMax + 0.001 then
+		return false, ("Too far: the posts go up to %d squares apart."):format(Config.ZooDecor.SpanMax)
+	end
+	for _, post in { { x, z }, { x2, z2 } } do
+		local ok, err = ZooLand.CheckPost(state, post[1], post[2], skip)
+		if not ok then
+			return false, err
+		end
+	end
+	for i, item in state.Decor do
+		if i ~= skip and item.P == info.Id and ((item.X == x and item.Z == z and item.X2 == x2 and item.Z2 == z2)
+			or (item.X == x2 and item.Z == z2 and item.X2 == x and item.Z2 == z)) then
+			return false, "There's one there already."
+		end
+	end
+	local why: string? = nil
+	alongLine(x, z, x2, z2, function(px, pz)
+		if nearPlot(state, px, pz, 0) then
+			why = "An enclosure is in the way."
+		elseif amenityInCells(state, px, pz, px, pz) then
+			why = "A building is in the way."
+		elseif not (ZooLand.AreaAt(state.Owned, px, pz) or onStarterLand(px, pz, 0)) then
+			why = if ZooAreas.InRect(STARTER, px, pz) then "Something is in the way." else "It has to stay inside your zoo."
+		end
+		return why ~= nil
+	end)
+	return why == nil, why
+end
+
 function ZooLand.CheckDecor(state: State, info: DecorInfo, x: number, z: number, skip: number?): (boolean, string?)
 	if #state.Decor >= Config.ZooDecor.MaxPlaced and skip == nil then
 		return false, "That's as much decor as the zoo can hold."
@@ -437,14 +546,8 @@ function ZooLand.CheckDecor(state: State, info: DecorInfo, x: number, z: number,
 	if amenityInCells(state, x - r * 0.5, z - r * 0.5, x + r * 0.5, z + r * 0.5) then
 		return false, "A building is in the way."
 	end
-	for i, item in state.Decor do
-		local other = ZooLand.DecorById[item.P]
-		if i ~= skip and other then
-			local gap = (r + other.Radius) * 0.55
-			if (item.X - x) ^ 2 + (item.Z - z) ^ 2 < gap * gap then
-				return false, "Too close to another decoration."
-			end
-		end
+	if nearDecor(state, x, z, r, skip, false) then
+		return false, "Too close to another decoration."
 	end
 	return true, nil
 end
