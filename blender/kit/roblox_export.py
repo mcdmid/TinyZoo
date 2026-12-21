@@ -129,9 +129,11 @@ class Piece:
         return tuple((a + b) / 2 for a, b in zip(self.mlo, self.mhi))
 
     def size_studs(self):
-        """Roblox Size (X, Y, Z) of the mesh bounding box."""
+        """Roblox Size (X, Y, Z) of the mesh bounding box, times the piece's optional `scale`
+        (Roblox X, Y, Z), which the setup script applies when it sizes the part."""
         sx, sy, sz = ((b - a) * VOXEL_STUDS for a, b in zip(self.mlo, self.mhi))
-        return (sx, sz, sy)
+        k = getattr(self, 'scale', (1, 1, 1))
+        return (sx * k[0], sz * k[1], sy * k[2])
 
     def skip(self, p, axis, sign):
         if self.top_only:

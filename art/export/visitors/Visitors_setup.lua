@@ -15,6 +15,16 @@ local SPECS = {
 	["Visitor_09"] = { Size = Vector3.new(5.3125, 5.3125, 3.75), Collide = false, Precise = false, Transparency = 0.0 },
 	["Visitor_10"] = { Size = Vector3.new(4.375, 5.625, 3.4375), Collide = false, Precise = false, Transparency = 0.0 },
 	["Visitor_11"] = { Size = Vector3.new(5, 5.9375, 4.375), Collide = false, Precise = false, Transparency = 0.0 },
+	["Vip_01"] = { Size = Vector3.new(5.9375, 6.25, 3.4375), Collide = false, Precise = false, Transparency = 0.0 },
+	["Vip_02"] = { Size = Vector3.new(5.3125, 5.625, 4.0625), Collide = false, Precise = false, Transparency = 0.0 },
+	["Vip_03"] = { Size = Vector3.new(5.625, 6.25, 4.0625), Collide = false, Precise = false, Transparency = 0.0 },
+	["Vip_04"] = { Size = Vector3.new(5.9375, 5, 4.375), Collide = false, Precise = false, Transparency = 0.0 },
+	["Vip_05"] = { Size = Vector3.new(5.625, 5.625, 3.75), Collide = false, Precise = false, Transparency = 0.0 },
+	["Vip_06"] = { Size = Vector3.new(5.625, 7.5, 3.75), Collide = false, Precise = false, Transparency = 0.0 },
+	["Vip_07"] = { Size = Vector3.new(4.375, 7.1875, 5), Collide = false, Precise = false, Transparency = 0.0 },
+	["Vip_08"] = { Size = Vector3.new(5.625, 6.25, 4.375), Collide = false, Precise = false, Transparency = 0.0 },
+	["Vip_09"] = { Size = Vector3.new(5.625, 5.3125, 3.4375), Collide = false, Precise = false, Transparency = 0.0 },
+	["Vip_10"] = { Size = Vector3.new(5.625, 8.125, 4.375), Collide = false, Precise = false, Transparency = 0.0 },
 }
 local Selection = game:GetService("Selection")
 local model = Selection:Get()[1]
