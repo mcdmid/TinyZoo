@@ -162,6 +162,11 @@ def main():
             import buildings as BL
             old, new = (BL.cleaner_shed, BL.cleaner_shed_v2) if shot == 'shed' else (BL.animal_house, BL.animal_house_v2)
             row([('Now', old()), ('Redesign', new())], path, res=(1800, 1300), gap=0.8)
+        elif shot in ('fix1', 'fix2'):
+            import buildings as BL
+            by = {n: f for n, f, *_ in BL.BUILDINGS}
+            its = (('Snack stall', 'SnackStall'), ("Cleaner's shed", 'CleanerShed')) if shot == 'fix1' else (('Ice cream cart', 'IceCream'), ('Lemonade stand', 'Lemonade'))
+            row([(t, by['Bld_' + k]()) for t, k in its], path, res=(1800, 1500), gap=0.8)
         elif shot == 'existing':
             import buildings as BL
             by = {n: f for n, f, *_ in BL.BUILDINGS}

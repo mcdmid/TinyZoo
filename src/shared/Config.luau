@@ -255,7 +255,7 @@ Config.Amenities = {
 		{ Id = "Toilets", Name = "Toilets", Icon = "🚻", Need = "Toilet", W = 2, D = 2, Price = 150, Serves = 12, Blurb = "Looks after 12 visitors" },
 		{ Id = "SnackStall", Name = "Snack stall", Icon = "🥨", Need = "Food", W = 2, D = 2, Price = 250, Serves = 12, Blurb = "Feeds 12 visitors and sells snacks" },
 		{ Id = "IceCream", Name = "Ice cream cart", Icon = "🍦", Need = "Food", W = 1, D = 1, Price = 120, Serves = 5, Blurb = "Feeds 5 visitors and sells ice creams" },
-		{ Id = "Lemonade", Name = "Lemonade cart", Icon = "🥤", Need = "Drink", W = 1, D = 1, Price = 140, Serves = 8, Blurb = "Cold drinks for 8 visitors" },
+		{ Id = "Lemonade", Name = "Lemonade stand", Icon = "🥤", Need = "Drink", W = 1, D = 1, Price = 140, Serves = 8, Blurb = "Cold drinks for 8 visitors" },
 		-- More variety (Cam, 21 Dec): a big building, a van or kiosk and a cart for each need.
 		{ Id = "BurgerShack", Name = "Burger shack", Icon = "🍔", Need = "Food", W = 2, D = 2, Price = 300, Serves = 14, Blurb = "Feeds 14 visitors with giant burgers" },
 		{ Id = "PizzaVan", Name = "Pizza van", Icon = "🍕", Need = "Food", W = 2, D = 1, Price = 220, Serves = 10, Blurb = "Feeds 10 visitors from its hatch" },

@@ -314,7 +314,7 @@ def toilets():
 
 
 def snack_stall():
-    """2 x 2 blocks: a wooden market stall with a scalloped awning and a pretzel sign."""
+    """2 x 2 blocks: a wooden market stall with a scalloped awning and a giant hot dog on the roof."""
     v = Vox()
     W = D = 32
     base_slab(v, W, D)
@@ -340,11 +340,26 @@ def snack_stall():
         for x in range(1, W - 1):
             v.d[(x, y, z)] = C['red'] if ((x - 1) // 4) % 2 == 0 else C['cream']
     scallop(v, 1, W - 1, 3, 23, C['red'], C['cream'], 4, 3)
-    # roof sign: a big pretzel on a round board
-    cx = W // 2
-    box(v, cx - 1, 16, 25, cx + 1, 18, 28, C['wood_d'])
-    disc_xz(v, cx, 16, 35, 8, C['cream'], C['wood'])
-    icon(v, ICON_PRETZEL, cx - 5, 15, 31, {'b': C['wood']})
+    # a giant hot dog on the roof (21 Dec: the old pretzel board read as a sad face)
+    for x in (9, 22):
+        box(v, x, 14, 25, x + 1, 18, 27, C['wood_d'])
+    for x in range(5, 27):
+        end = 1 if x in (5, 26) else 0
+        for y in range(10, 22):
+            for z in range(27, 33):
+                d = math.hypot(y + 0.5 - 16, (z + 0.5 - 32) / 0.9)
+                if d < 6 - end and not (abs(y + 0.5 - 16) < 2.4 and z > 29):
+                    v.d[(x, y, z)] = H_BUN if z > 28 else H_BUN_D
+    for x in range(2, 30):
+        rad = 2.0 if x in (2, 29) else 2.8
+        for y in range(12, 20):
+            for z in range(29, 37):
+                if math.hypot(y + 0.5 - 16, z + 0.5 - 33) < rad:
+                    v.d[(x, y, z)] = C['red_d'] if z < 33 else C['red']
+    for x in range(4, 28):  # a wiggle of mustard along the top
+        y = 15 + (0, 1, 1, 0, -1, -1)[x % 6]
+        top = max(z for z in range(29, 38) if (x, y, z) in v.d)
+        v.d[(x, y, top + 1)] = v.d[(x, y + 1, top + 1)] = C['sun']
     flowers(v, 4, 12, 4, 1, seed=1)
     return v
 
@@ -409,6 +424,132 @@ def lemonade_cart():
                 rind = d > 7.2
                 seg = int(math.degrees(math.atan2(y - 9.5, x - 7.5)) // 60) % 2
                 v.d[(x, y, z)] = C['sun_d'] if rind else (C['lemon'] if seg else C['white'])
+    return v
+
+
+H_BUN, H_BUN_D = H('#f0b868'), H('#d99a48')
+
+
+def _canopy(v, a, b, z=19):
+    """A 1 x 1 stall's striped canopy, stepped up to a flat top at z + 3, scallops all round."""
+    def stripe(x, y, z_):
+        return a if ((x + 1) // 3) % 2 == 0 else b
+    rbox(v, -1, 0, z, 17, 17, z + 1, stripe, 1)
+    rbox(v, 0, 1, z + 1, 16, 16, z + 2, stripe, 1)
+    rbox(v, 2, 3, z + 2, 14, 14, z + 3, stripe, 1)
+    for x in range(0, 16):
+        if x % 3 == 0:
+            for y in (0, 16):
+                v.d[(x, y, z - 1)] = stripe(x, y, z)
+    for y in range(1, 16):
+        for x in (-1, 16):
+            v.d[(x, y, z)] = a if (y // 3) % 2 == 0 else b
+            if y % 3 == 1:
+                v.d[(x, y, z - 1)] = v.d[(x, y, z)]
+
+
+def ice_cream_cart_v2():
+    """1 x 1 block (21 Dec, to match the new stalls): a pink cart on big wheels, a glass freezer
+    of ice cream tubs under a mint canopy, and a giant two-scoop cone on the roof."""
+    from zoo_more import ball, wheel_x, X  # zoo_more imports this module
+    v = Vox()
+    white, pink, pink_d = C['white'], C['pink'], C['pink_d']
+    rbox(v, 1, 3, 2, 15, 15, 10, pink, 1)
+    box(v, 1, 3, 2, 15, 15, 3, pink_d)
+    box(v, 3, 2, 4, 13, 3, 9, white)  # front panel with a row of little lollies
+    for x, c in ((4, X['berry']), (7, C['mint_d']), (10, X['mango'])):
+        box(v, x, 1, 6, x + 2, 2, 8, c)
+        v.d[(x, 1, 5)] = C['wood_l']
+    for x in (0, 15):
+        wheel_x(v, x, 9, 3, 3, hub=C['sun'])
+    # counter, then a glass-fronted freezer with six tubs
+    rbox(v, 0, 1, 10, 16, 16, 11, white, 1)
+    box(v, 2, 5, 11, 14, 13, 12, C['sky'])
+    flav = [X['berry'], C['cream'], C['choc'], C['mint'], X['mango'], X['lilac']]
+    for i, c in enumerate(flav):
+        x0, y0 = 2 + (i % 3) * 4, 5 + (i // 3) * 4
+        box(v, x0, y0, 12, x0 + 4, y0 + 4, 13, C['grey'])
+        box(v, x0 + 1, y0 + 1, 12, x0 + 3, y0 + 3, 14, c)
+    for x in range(2, 14):
+        for z in (12, 13):
+            v.d[(x, 4, z)] = C['glass']
+        v.d[(x, 4, 14)] = white
+    for x in (1, 14):
+        for y in (3, 14):
+            box(v, x, y, 11, x + 1, y + 1, 19, white)
+    _canopy(v, C['mint'], white)
+    # the cone: waffle, narrow at the bottom, then two scoops with drips and a cherry
+    for z in range(22, 32):
+        rad = 1.4 + (z - 22) * 0.36
+        for x in range(2, 14):
+            for y in range(3, 15):
+                if math.hypot(x + 0.5 - 8, y + 0.5 - 9) < rad:
+                    v.d[(x, y, z)] = H_BUN_D if (x + z) % 3 == 0 or (x - z) % 3 == 0 else H_BUN
+    ball(v, 8, 9, 34, 5.3, pink, 0.85)
+    for x, y in ((4, 6), (8, 3), (12, 7), (11, 12), (5, 12)):
+        box(v, x, y, 30, x + 1, y + 1, 32, pink)
+    ball(v, 8, 9, 40, 4.4, C['cream'], 0.9)
+    for (x, y, z), c in list(v.d.items()):  # sprinkles on the top scoop
+        if c == C['cream'] and z > 39 and (x * 5 + y * 3 + z * 7) % 11 == 0:
+            v.d[(x, y, z)] = (X['berry'], C['sky_d'], C['sun'])[(x + y) % 3]
+    ball(v, 8, 9, 45, 1.6, C['red'])
+    return v
+
+
+def lemonade_cart_v2():
+    """1 x 1 block (21 Dec, to match the new stalls): a wooden lemonade stand with crates of
+    lemons, a big glass dispenser and a giant slice of lemon on the roof."""
+    from zoo_more import X  # zoo_more imports this module
+    v = Vox()
+    white, sun, sun_d, wood, wood_d = C['white'], C['sun'], C['sun_d'], C['wood_l'], C['wood_d']
+    rbox(v, 0, 1, 0, 16, 16, 1, C['stone'], 1)
+    rbox(v, 1, 3, 1, 15, 15, 9, lambda x, y, z: sun if (x // 2) % 2 else white, 1)
+    v.erase(3, 7, 2, 13, 13, 9)
+    box(v, 3, 7, 1, 13, 13, 2, wood)
+    # a crate of lemons on each side of the front
+    for x in (1, 10):
+        box(v, x, 0, 1, x + 5, 3, 4, C['wood'])
+        box(v, x, 0, 2, x + 5, 1, 3, wood_d)
+        for k in range(5):
+            for y in range(3):
+                if (k + y) % 2 == 0 or y == 1:
+                    v.d[(x + k, y, 4)] = sun if (k + y) % 3 else X['mango']
+        v.d[(x + 2, 1, 5)] = sun
+        v.d[(x + 3, 1, 5)] = C['leaf']
+    rbox(v, 0, 1, 9, 16, 16, 10, wood, 1)
+    v.erase(3, 7, 9, 13, 13, 10)
+    # on the counter: the dispenser, with slices floating in it, and three glasses
+    box(v, 2, 3, 10, 7, 7, 11, C['grey'])
+    box(v, 2, 3, 11, 7, 7, 16, C['lemon'])
+    for x, z in ((3, 12), (5, 14)):
+        v.d[(x, 3, z)] = sun_d
+    box(v, 2, 3, 16, 7, 7, 17, C['glass'])
+    box(v, 3, 4, 17, 6, 6, 18, C['leaf'])
+    v.d[(4, 2, 11)] = C['grey_d']
+    for x in (9, 11, 13):
+        box(v, x, 4, 10, x + 1, 5, 12, C['lemon'])
+        v.d[(x, 4, 12)] = white
+        v.d[(x, 4, 13)] = C['rose']
+    for x in (1, 14):
+        for y in (2, 14):
+            box(v, x, y, 10, x + 1, y + 1, 19, wood_d)
+    _canopy(v, sun, white)
+    # the slice: rind, white pith, juicy segments, on a short stand with a leaf
+    box(v, 7, 7, 22, 9, 11, 24, wood_d)
+    for x in range(-1, 17):
+        for z in range(22, 42):
+            dx, dz = x + 0.5 - 8, z + 0.5 - 32
+            d = math.hypot(dx, dz)
+            if d > 8.4:
+                continue
+            a = (math.degrees(math.atan2(dz, dx)) + 360) % 60
+            gap = min(a, 60 - a) * math.pi / 180 * d < 0.55  # white lines between six segments
+            c = sun if d > 7.3 else white if d > 6.2 or d < 1 or gap else C['lemon'] if (x + z) % 5 else sun
+            for y in range(7, 11):
+                v.d[(x, y, z)] = c if y in (7, 10) else sun if d > 7.3 else white
+    leaf = ((9, 40), (10, 41), (11, 42), (12, 42), (13, 42), (10, 40), (11, 41), (12, 41), (11, 43), (12, 43))
+    for k, (x, z) in enumerate(leaf):
+        box(v, x, 8, z, x + 1, 10, z + 1, C['leaf'] if k % 3 else C['leaf_d'])
     return v
 
 
@@ -481,10 +622,10 @@ def cleaner_shed_v2():
         for y in range(11, 13):
             for z in range(17, top + 3):
                 v.d[(x + 3, y, z)] = C['stone_d'] if z % 2 else C['stone']
-    for z in range(11, 15):  # hanging broom sign on the corner post
-        v.d[(1, 3, z)] = C['dark']
-    box(v, 0, 2, 7, 3, 3, 11, C['cream'])
-    v.d[(2, 1, 10)] = C['wood']; v.d[(1, 1, 9)] = C['wood']; v.d[(1, 1, 8)] = C['straw']; v.d[(0, 1, 8)] = C['straw']; v.d[(0, 1, 7)] = C['straw']; v.d[(1, 1, 7)] = C['straw']
+    # a broom leaning by the door (Cam's review, 21 Dec: the hanging sign crowded it)
+    box(v, 0, 2, 1, 3, 3, 4, C['straw'])
+    box(v, 0, 2, 4, 3, 3, 5, C['sun_d'])
+    box(v, 1, 3, 5, 2, 4, 12, C['wood_d'])
     box(v, 12, 0, 1, 15, 2, 4, C['sky_d'])
     box(v, 12, 0, 4, 15, 2, 5, C['grey'])
     return v
@@ -715,8 +856,8 @@ BUILDINGS = [
     ('Bld_TicketOffice', ticket_office, 'box'),
     ('Bld_Toilets', toilets, 'box'),
     ('Bld_SnackStall', snack_stall, 'box'),
-    ('Bld_IceCream', ice_cream_cart, 'box'),
-    ('Bld_Lemonade', lemonade_cart, 'box'),
+    ('Bld_IceCream', ice_cream_cart_v2, 'box'),
+    ('Bld_Lemonade', lemonade_cart_v2, 'box'),
     ('Bld_CleanerShed', cleaner_shed_v2, 'box'),
     ('Bld_AnimalHouse', animal_house_v2, 'box'),
     ('Bld_Airplane', airplane, 'box'),

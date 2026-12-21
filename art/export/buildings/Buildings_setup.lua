@@ -6,9 +6,9 @@
 local SPECS = {
 	["Bld_TicketOffice"] = { Size = Vector3.new(11.25, 16.5625, 9.0625), Collide = true, Precise = false, Transparency = 0.0 },
 	["Bld_Toilets"] = { Size = Vector3.new(10.625, 13.125, 10.3125), Collide = true, Precise = false, Transparency = 0.0 },
-	["Bld_SnackStall"] = { Size = Vector3.new(10, 13.75, 10), Collide = true, Precise = false, Transparency = 0.0 },
-	["Bld_IceCream"] = { Size = Vector3.new(5, 7.1875, 4.6875), Collide = true, Precise = false, Transparency = 0.0 },
-	["Bld_Lemonade"] = { Size = Vector3.new(5, 6.875, 4.6875), Collide = true, Precise = false, Transparency = 0.0 },
+	["Bld_SnackStall"] = { Size = Vector3.new(10, 11.5625, 10), Collide = true, Precise = false, Transparency = 0.0 },
+	["Bld_IceCream"] = { Size = Vector3.new(5.625, 14.375, 5.3125), Collide = true, Precise = false, Transparency = 0.0 },
+	["Bld_Lemonade"] = { Size = Vector3.new(5.625, 13.75, 5.3125), Collide = true, Precise = false, Transparency = 0.0 },
 	["Bld_CleanerShed"] = { Size = Vector3.new(5, 7.5, 5), Collide = true, Precise = false, Transparency = 0.0 },
 	["Bld_AnimalHouse"] = { Size = Vector3.new(10, 12.5, 10), Collide = true, Precise = false, Transparency = 0.0 },
 	["Bld_Airplane"] = { Size = Vector3.new(22.8125, 10.9375, 17.1875), Collide = true, Precise = false, Transparency = 0.0 },
