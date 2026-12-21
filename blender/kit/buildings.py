@@ -10,7 +10,7 @@ scalloped edge, round signs with a simple icon, flower boxes, everything a littl
 rounded so it reads as a toy.
 """
 import math
-from lib import Vox, hexc as H
+from lib import Vox, hexc as H, noise
 
 C = {k: H(v) for k, v in dict(
     cream='#fff4e0', cream_d='#f0e0c4', white='#ffffff',
@@ -509,6 +509,82 @@ def animal_house_v2():
     return v
 
 
+def paw(v, cx, y, cz, col, s=1):
+    for x in range(cx - 3 * s, cx + 4 * s):
+        for z in range(cz - 3 * s, cz + 4 * s):
+            if ((x - cx) / (2.6 * s)) ** 2 + ((z - cz + 0.5) / (2.1 * s)) ** 2 <= 1:
+                v.d[(x, y, z)] = col
+    for (dx, dz) in ((-3, 3), (-1, 4), (1, 4), (3, 3)):
+        for ex in range(0, s + 1):
+            for ez in range(0, s + 1):
+                v.d[(cx + dx * s + ex - (s // 2), y, cz + dz * s + ez)] = col
+
+
+def animal_house_v3():
+    """2 x 2 blocks, the Leafy lodge Cam picked (21 Dec): a round jungle-lodge hut: plank walls on stilts-style log posts, a big leafy
+    thatched cone roof with a paw-print flag, a hanging paw sign, a ramp to the door."""
+    v = Vox()
+    c = 16
+    for x in range(0, 32):
+        for y in range(0, 32):
+            d = math.hypot(x + .5 - c, y + .5 - c - 1)
+            if d <= 15.5:
+                v.d[(x, y, 0)] = C['sage'] if (x + y) % 3 else C['sage_d']
+    for x in range(0, 32):
+        for y in range(0, 32):
+            d = math.hypot(x + .5 - c, y + .5 - c - 1)
+            if 10.2 < d <= 11.5:
+                for z in range(1, 18):
+                    v.d[(x, y, z)] = C['wood'] if int(math.degrees(math.atan2(y - c, x - c)) // 12) % 2 else C['wood_l']
+    for a in range(0, 360, 45):  # log posts round the hut
+        x = int(c + 11.6 * math.cos(math.radians(a))); y = int(c + 1 + 11.6 * math.sin(math.radians(a)))
+        for z in range(1, 19):
+            v.d[(x, y, z)] = C['wood_d']; v.d[(x + 1, y, z)] = C['wood_d']
+    # leafy cone roof, layered fringe
+    for z in range(17, 37):
+        r = 15.5 * (1 - (z - 17) / 21)
+        for x in range(0, 32):
+            for y in range(0, 32):
+                d = math.hypot(x + .5 - c, y + .5 - c - 1)
+                if d <= r and d > r - 2.2:
+                    n = noise(x, y, z, 2, 3)
+                    layer = (z - 17) % 5
+                    v.d[(x, y, z)] = C['leaf_l'] if layer == 0 else (C['leaf'] if n > 0.45 else C['leaf_d'])
+    for a in range(0, 360, 10):  # ragged fringe
+        if a % 20 == 0:
+            x = int(c + 15.3 * math.cos(math.radians(a))); y = int(c + 1 + 15.3 * math.sin(math.radians(a)))
+            v.d[(x, y, 16)] = C['leaf_d']
+    for z in range(36, 44):
+        v.d[(c, c + 1, z)] = C['wood_d']
+    for x in range(c + 1, c + 6):
+        for z in range(40, 44):
+            v.d[(x, c + 1, z)] = C['coral'] if (x + z) % 5 else C['white']
+    # door, windows
+    y0 = 5
+    for x in range(12, 20):
+        for z in range(1, 14):
+            if z < 10 or math.hypot(x + .5 - 16, z - 10) <= 4.2:
+                v.d[(x, y0, z)] = C['wood_d'] if (x in (12, 19) or (z >= 10 and math.hypot(x + .5 - 16, z - 10) > 3.3)) else C['coral']
+    v.d[(17, y0 - 1, 7)] = C['sun']
+    for (wx, wy) in ((7, 8), (24, 8)):
+        for x in range(wx - 2, wx + 2):
+            for z in range(8, 13):
+                v.d[(x, wy - 1, z)] = C['glass'] if 8 < z < 12 and wx - 2 < x < wx + 1 else C['wood_d']
+    # paw-print signpost by the ramp
+    for z in range(1, 14):
+        v.d[(5, 2, z)] = C['wood_d']
+    box(v, 1, 1, 8, 10, 2, 15, C['cream'])
+    paw(v, 5, 0, 10, C['wood'], 1)
+    for x in range(12, 20):  # little ramp
+        for y in range(0, 5):
+            v.d[(x, y, 1)] = C['wood_l'] if y % 2 else C['wood']
+    rbox(v, 23, 0, 1, 29, 4, 5, C['straw'], 1)
+    box(v, 23, 0, 3, 29, 4, 4, C['sun_d'])
+    for k in [k for k in v.d if k[1] > 31]:  # keep the fringe inside the 2 x 2 footprint
+        del v.d[k]
+    return v
+
+
 def car(body, body_d, roof=None):
     """bubbly toy car, 16 wide x 30 long, facing +y (front at high y)"""
     v = Vox()
@@ -718,6 +794,6 @@ BUILDINGS = [
     ('Bld_IceCream', ice_cream_cart, 'box'),
     ('Bld_Lemonade', lemonade_cart, 'box'),
     ('Bld_CleanerShed', cleaner_shed_v2, 'box'),
-    ('Bld_AnimalHouse', animal_house_v2, 'box'),
+    ('Bld_AnimalHouse', animal_house_v3, 'box'),
     ('Bld_Airplane', airplane, 'box'),
 ]

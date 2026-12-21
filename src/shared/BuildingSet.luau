@@ -18,7 +18,7 @@ BuildingSet.Amenities = {
 	IceCream = { Mesh = "Bld_IceCream", Offset = Vector3.new(0.000, 3.906, -0.469) },
 	Lemonade = { Mesh = "Bld_Lemonade", Offset = Vector3.new(0.000, 3.750, -0.469) },
 	CleanerShed = { Mesh = "Bld_CleanerShed", Offset = Vector3.new(0.000, 3.750, -0.000) },
-	AnimalHouse = { Mesh = "Bld_AnimalHouse", Offset = Vector3.new(0.000, 6.250, -0.000) },
+	AnimalHouse = { Mesh = "Bld_AnimalHouse", Offset = Vector3.new(0.000, 6.875, -0.000) },
 } :: { [string]: Fit }
 
 BuildingSet.Swaps = {
