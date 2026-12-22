@@ -221,12 +221,27 @@ function Shop.Start()
 		end
 	end)
 
-	-- Little thank-yous when something arrives.
+	-- Little thank-yous when something arrives. The save loading on join sets these too, so
+	-- they only count a few seconds after it has loaded (Cam, 22 Dec: once, not every launch).
+	local ready = false
+	local function whenLoaded()
+		task.delay(4, function()
+			ready = true
+		end)
+	end
+	if player:GetAttribute("Coins") ~= nil then
+		whenLoaded()
+	else
+		local conn: RBXScriptConnection
+		conn = player:GetAttributeChangedSignal("Coins"):Connect(function()
+			conn:Disconnect()
+			whenLoaded()
+		end)
+	end
 	local lastPack = player:GetAttribute("StarterPack")
 	player:GetAttributeChangedSignal("StarterPack"):Connect(function()
 		local now = player:GetAttribute("StarterPack")
-		-- (From nothing to a number is the save loading, not a purchase.)
-		if type(now) == "number" and type(lastPack) == "number" and now > lastPack then
+		if ready and type(now) == "number" and now > (if type(lastPack) == "number" then lastPack else 0) then
 			Popup.Toast(if player:GetAttribute("TutorialDone") == true
 				then "🎁 Your starter pack is here! Tap Build, then Enclosures, to place it."
 				else "🎁 Your starter pack is here! It'll be in the Build menu once Nikki's shown you round.")
@@ -236,7 +251,7 @@ function Shop.Start()
 	local lastVip = player:GetAttribute("VipUntil")
 	player:GetAttributeChangedSignal("VipUntil"):Connect(function()
 		local now = player:GetAttribute("VipUntil")
-		if type(now) == "number" and type(lastVip) == "number" and now > lastVip then
+		if ready and type(now) == "number" and now > (if type(lastVip) == "number" then lastVip else 0) then
 			Popup.Toast("⭐ A VIP is on the way! Double coins while they're here.")
 		end
 		lastVip = now

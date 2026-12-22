@@ -49,6 +49,11 @@ local function grantVip(player: Player): boolean
 	return true
 end
 
+-- Studio only (Dev panel): exactly what a VIP purchase grants once it's paid for.
+function ShopService.GrantVip(player: Player): boolean
+	return grantVip(player)
+end
+
 local function processReceipt(info: { PlayerId: number, ProductId: number, PurchaseId: string }): Enum.ProductPurchaseDecision
 	local player = Players:GetPlayerByUserId(info.PlayerId)
 	local data = if player then PlayerData.Get(player) else nil

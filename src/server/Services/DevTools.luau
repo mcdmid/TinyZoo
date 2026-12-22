@@ -37,6 +37,21 @@ function DevTools.Start()
 				data.GiftDay = 0
 				PlayerData.Refresh(player)
 			end
+		elseif action == "SummonVip" then
+			-- What a VIP purchase does once paid: a random VIP and x2 coins for Config.Vip.Minutes.
+			local ShopService = require(script.Parent:WaitForChild("ShopService")) :: any
+			ShopService.GrantVip(player)
+		elseif action == "EndVip" then
+			-- Sends the VIP home (and ends their x2), so the next summon can bring someone else.
+			local data = PlayerData.Get(player)
+			if data then
+				local now = os.time()
+				if (data.VipUntil or 0) > now then
+					data.ZooBoostUntil = math.min(data.ZooBoostUntil or 0, now)
+				end
+				data.VipUntil = math.min(data.VipUntil or 0, now)
+				PlayerData.Refresh(player)
+			end
 		elseif action == "TestAway" then
 			-- As if they'd just come back after a long time away (Nikki's greeting and the coins).
 			local OfflineEarnings = require(script.Parent:WaitForChild("OfflineEarnings")) :: any
