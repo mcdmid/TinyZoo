@@ -281,6 +281,45 @@ function GachaMenu.Open(plot: number, penId: string?)
 	local BUTTON_Y = UDim.new(1, -86)
 	local spin = Theme.Button(panel, "", Theme.ButtonGreen, UDim2.fromOffset(330, 66), UDim2.new(UDim.new(0, 30), BUTTON_Y))
 	Theme.CoinText(spin, spinText)
+
+	-- Your coins, on a pill across the panel's bottom edge (Cam, 22 Dec): the pop-up covers
+	-- the HUD, and on a phone you need to see what you've got left while rolling.
+	local wallet = Instance.new("Frame")
+	wallet.Name = "Wallet"
+	wallet.AnchorPoint = Vector2.new(0.5, 0.5)
+	wallet.Position = UDim2.new(0.5, 0, 1, 2)
+	wallet.Size = UDim2.fromOffset(0, 34)
+	wallet.AutomaticSize = Enum.AutomaticSize.X
+	wallet.BackgroundColor3 = Theme.Panel
+	wallet.ZIndex = 6
+	wallet.Parent = panel
+	Theme.Round(wallet, 999)
+	Theme.Stroke(wallet, 3)
+	Theme.Pad(wallet, 4, 16, 4, 10)
+	local walletLayout = Instance.new("UIListLayout")
+	walletLayout.FillDirection = Enum.FillDirection.Horizontal
+	walletLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	walletLayout.Padding = UDim.new(0, 8)
+	walletLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	walletLayout.Parent = wallet
+	local walletCoin = Theme.CoinIcon(wallet, 24)
+	walletCoin.ZIndex = 7
+	local walletText = Theme.Label(wallet, "", UDim2.fromOffset(0, 26), UDim2.new())
+	walletText.AutomaticSize = Enum.AutomaticSize.X
+	walletText.TextSize = 22
+	walletText.TextScaled = false
+	walletText.LayoutOrder = 2
+	walletText.ZIndex = 7
+	local function showWallet()
+		local coins = player:GetAttribute("Coins")
+		walletText.Text = Economy.Format(if type(coins) == "number" then coins else 0)
+	end
+	showWallet()
+	local walletConn = player:GetAttributeChangedSignal("Coins"):Connect(showWallet)
+	popup.Gui.Destroying:Connect(function()
+		walletConn:Disconnect()
+	end)
+
 	-- Luck: stars for this zone's level; opens the luck menu.
 	local close = Theme.Button(panel, "", Theme.Sun, UDim2.fromOffset(210, 66), UDim2.new(UDim.new(1, -240), BUTTON_Y))
 	Theme.CoinText(close, "Luck", true)

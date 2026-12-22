@@ -8,6 +8,8 @@
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 local Workspace = game:GetService("Workspace")
 
 local Theme = require(script.Parent:WaitForChild("Theme"))
@@ -297,6 +299,29 @@ function Hud.Start()
 		end
 	end)
 	wishCard.Activated:Connect(toggleWishes)
+	-- A tap or click anywhere outside the card (and its pills) closes it (Cam, 22 Dec).
+	local function over(target: GuiObject, at: Vector2): boolean
+		local p, s = target.AbsolutePosition, target.AbsoluteSize
+		return at.X >= p.X and at.X <= p.X + s.X and at.Y >= p.Y and at.Y <= p.Y + s.Y
+	end
+	UserInputService.InputBegan:Connect(function(input)
+		if not wishCard.Visible then
+			return
+		end
+		local kind = input.UserInputType
+		if kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch then
+			return
+		end
+		-- The card is in a ScreenGui that keeps the top bar inset; input positions don't.
+		local at = Vector2.new(input.Position.X, input.Position.Y) - GuiService:GetGuiInset()
+		local atRaw = Vector2.new(input.Position.X, input.Position.Y)
+		for _, target in { wishCard, happyTap, ratingTap } do
+			if target.Visible and (over(target, at) or over(target, atRaw)) then
+				return
+			end
+		end
+		wishCard.Visible = false
+	end)
 	player:GetAttributeChangedSignal("VisitorWishes"):Connect(function()
 		updateHappy()
 		if wishCard.Visible then
