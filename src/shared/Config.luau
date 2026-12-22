@@ -362,8 +362,8 @@ Config.Boost = {
 -- of its usual coins, for up to MaxHours. The usual coins are measured while they play
 -- (server OfflineEarnings), without any boosts. Nikki tells them the total when they're back.
 Config.OfflineEarnings = {
-	Share = 0.2,
-	MaxHours = 4,
+	Share = 0.05, -- Cam (22 Dec): 20% for 4 hours was far too much
+	MaxHours = 2,
 	MinMinutes = 10, -- shorter trips earn nothing, so she doesn't greet you after every flight
 	-- The usual coins a minute is a running average over about this many minutes of play.
 	AverageMinutes = 5,
