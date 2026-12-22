@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Theme = require(script.Parent:WaitForChild("Theme"))
+local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 
 local Passport = {}
@@ -127,7 +128,8 @@ function Passport.Start()
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.DisplayOrder = -1 -- under the HUD's wishes card when it drops down
 	gui.Parent = player:WaitForChild("PlayerGui")
-	local button = Theme.IconButton(gui, "📔", nil, Theme.Sky, 60, UDim2.fromOffset(22, 212))
+	local button = Theme.IconButton(gui, "📔", nil, Theme.Sky, 60)
+	HudLayout.Dock(gui, button, 1)
 	button.Activated:Connect(function()
 		if not player.PlayerGui:FindFirstChild("PassportMenu") then
 			open()

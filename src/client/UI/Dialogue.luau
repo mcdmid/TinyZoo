@@ -83,7 +83,7 @@ function Dialogue.Start()
 	Theme.MaxText(text, 25, 15)
 
 	-- A round "next" arrow that bobs once the line has finished typing.
-	local nextButton = Theme.Button(box, "▼", Theme.Sun, UDim2.fromOffset(Theme.TouchSize, Theme.TouchSize), UDim2.new(1, -72, 1, -70))
+	local nextButton = Theme.Button(box, "", Theme.Sun, UDim2.fromOffset(Theme.TouchSize, Theme.TouchSize), UDim2.new(1, -72, 1, -70))
 	nextButton.Name = "Next"
 	Theme.Pad(nextButton, 10, 8, 14, 8)
 	local bob = 0
@@ -100,8 +100,11 @@ function Dialogue.Start()
 	local typing = false
 	local token = 0
 
+	local arrow = Theme.DownArrow(nextButton, 26, Theme.Text)
 	local function setArrow()
-		nextButton.Text = if typing then "…" elseif index < #lines then "▼" else "✓"
+		local more = not typing and index < #lines
+		nextButton.Text = if typing then "…" elseif more then "" else "✓"
+		arrow.Visible = more
 		nextButton.BackgroundColor3 = if index < #lines or typing then Theme.Sun else Theme.Leaf
 	end
 

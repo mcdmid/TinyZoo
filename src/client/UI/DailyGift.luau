@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
+local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
@@ -142,8 +143,9 @@ function DailyGift.Start()
 	gui.DisplayOrder = -1 -- under the HUD's wishes card when it drops down
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	-- Mobile layout (Cam, 17 Dec): the 4th round button in the row, no labels under them.
-	local button = Theme.IconButton(gui, "", nil, Theme.ButtonCream, 60, UDim2.fromOffset(256, 212))
+	-- The 4th round menu button (HudLayout places them), no labels under them.
+	local button = Theme.IconButton(gui, "", nil, Theme.ButtonCream, 60)
+	HudLayout.Dock(gui, button, 4)
 	button.Name = "Gift"
 	local icon = DailyGift.Present(button, 40)
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -183,7 +185,21 @@ function DailyGift.Start()
 
 	-- What's running now.
 	local chip = Theme.Chip(gui, "", Theme.Sun, 17)
-	chip.Position = UDim2.fromOffset(20, 304)
+	-- On touch it's exactly as wide as the two menu buttons above it (Cam, 22 Dec), so the words
+	-- are shorter there and shrink to fit. Two boosts at once go on two lines.
+	local touch = Theme.IsTouch()
+	Theme.MaxText(chip, 17)
+	local function size(lines: number)
+		chip.AutomaticSize = if touch then Enum.AutomaticSize.None else Enum.AutomaticSize.X
+		chip.TextScaled = touch
+		chip.Size = if touch then UDim2.fromOffset(HudLayout.CornerWidth(), 8 + 22 * lines) else UDim2.fromOffset(0, 31)
+		Theme.Pad(chip, if touch then 3 else 0, if touch then 8 else 12)
+	end
+	HudLayout.Watch(function()
+		touch = Theme.IsTouch()
+		chip.Position = if touch then UDim2.fromOffset(8, HudLayout.CornerSize() + 10) else UDim2.fromOffset(20, 304)
+		size(1)
+	end)
 	chip.Visible = false
 	task.spawn(function()
 		while gui.Parent do
@@ -192,21 +208,24 @@ function DailyGift.Start()
 			local rolls = player:GetAttribute("LuckyRolls")
 			local luckUntil = player:GetAttribute("LuckBoostUntil")
 			local luckLeft = if type(luckUntil) == "number" then luckUntil - os.time() else 0
+			size(1)
 			if luckLeft > 0 and left > 0 then
-				chip.Text = ("🍀 lucky %s  ·  💰 x%d %s"):format(clock(luckLeft), Config.DailyGift.IncomeMultiplier, clock(left))
+				size(2)
+				chip.Text = (if touch then "🍀 lucky %s\n💰 x%d  %s" else "🍀 lucky %s  ·  💰 x%d %s"):format(clock(luckLeft), Config.DailyGift.IncomeMultiplier, clock(left))
 				chip.BackgroundColor3 = Theme.Leaf
 				chip.Visible = true
 			elseif luckLeft > 0 then
-				chip.Text = ("🍀 lucky spins  %s"):format(clock(luckLeft))
+				chip.Text = (if touch then "🍀 lucky %s" else "🍀 lucky spins  %s"):format(clock(luckLeft))
 				chip.BackgroundColor3 = Theme.Leaf
 				chip.Visible = true
 			elseif left > 0 then
-				chip.Text = ("💰 x%d income  %s"):format(Config.DailyGift.IncomeMultiplier, clock(left))
+				chip.Text = (if touch then "💰 x%d  %s" else "💰 x%d income  %s"):format(Config.DailyGift.IncomeMultiplier, clock(left))
 				chip.BackgroundColor3 = Theme.Sun
 				chip.Visible = true
 			elseif type(rolls) == "number" and rolls > 0 then
 				local pen = player:GetAttribute("LuckyPen")
-				chip.Text = ("🍀 %d lucky spin%s · %s"):format(rolls, if rolls == 1 then "" else "s", tostring(pen or "enclosure"))
+				chip.Text = if touch then ("🍀 %d spin%s"):format(rolls, if rolls == 1 then "" else "s")
+					else ("🍀 %d lucky spin%s · %s"):format(rolls, if rolls == 1 then "" else "s", tostring(pen or "enclosure"))
 				chip.BackgroundColor3 = Theme.Leaf
 				chip.Visible = true
 			else

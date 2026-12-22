@@ -11,6 +11,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Economy"))
 local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
+local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
 
@@ -78,8 +79,8 @@ local function open(startZone: number?)
 	count.TextXAlignment = Enum.TextXAlignment.Right
 
 	-- Page header: ◀  Garden 7/10  ▶
-	local prev = Theme.Button(panel, "◀", Theme.ButtonCream, UDim2.fromOffset(60, 52), UDim2.fromOffset(24, 70))
-	local nextB = Theme.Button(panel, "▶", Theme.ButtonCream, UDim2.fromOffset(60, 52), UDim2.new(1, -84, 0, 70))
+	local prev = Theme.Button(panel, "‹", Theme.ButtonCream, UDim2.fromOffset(60, 52), UDim2.fromOffset(24, 70))
+	local nextB = Theme.Button(panel, "›", Theme.ButtonCream, UDim2.fromOffset(60, 52), UDim2.new(1, -84, 0, 70))
 	local title = Theme.Label(panel, "", UDim2.new(1, -200, 0, 52), UDim2.fromOffset(100, 70))
 	Theme.MaxText(title, 30)
 
@@ -217,7 +218,8 @@ function Book.Start()
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.DisplayOrder = -1
 	gui.Parent = player:WaitForChild("PlayerGui")
-	local button = Theme.IconButton(gui, "📖", nil, Theme.Leaf, 60, UDim2.fromOffset(178, 212))
+	local button = Theme.IconButton(gui, "📖", nil, Theme.Leaf, 60)
+	HudLayout.Dock(gui, button, 3)
 
 	-- A little red dot while a page's reward is waiting.
 	local dot = Instance.new("TextLabel")

@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local AnimalCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("AnimalCatalog"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
+local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local PackItems = require(script.Parent:WaitForChild("PackItems"))
 
@@ -212,7 +213,8 @@ function Shop.Start()
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.DisplayOrder = -1
 	gui.Parent = player:WaitForChild("PlayerGui")
-	local button = Theme.IconButton(gui, "🛍", nil, Theme.Berry, 60, UDim2.fromOffset(100, 212))
+	local button = Theme.IconButton(gui, "🛍", nil, Theme.Berry, 60)
+	HudLayout.Dock(gui, button, 2)
 	button.Activated:Connect(function()
 		if not player.PlayerGui:FindFirstChild("ShopMenu") then
 			open()

@@ -28,11 +28,14 @@ local PackItems = require(script.Parent:WaitForChild("PackItems"))
 local ZooBuildMenu = {}
 
 local WIDTH, HEIGHT = 720, 450
+-- Phones: wide and short, so it fills the screen at nearly full size (Cam, 21 Dec).
+local PHONE_WIDTH, PHONE_HEIGHT = 820, 336
+local SIDE = 124 -- phones: the two buttons to the left of the cards
 local CARD_W, CARD_H = 140, 220
 local PACK_W = 328 -- two packs fit side by side
 local PREVIEW_H = 96
 local ASPECT = (CARD_W - 12) / PREVIEW_H
-local TABS = { "Paths", "Enclosures", "Buildings", "Decor", "Packs ✨" }
+local TABS = { "Paths", "Enclosures", "Buildings", "Decor", "Packs" }
 local lastTab = "Buildings"
 
 local function ownsLand(): boolean
@@ -48,7 +51,8 @@ end
 -- decorate: opens the nearest enclosure's decor pieces (nil when there's no enclosure yet).
 function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 	local player = Players.LocalPlayer
-	local popup = Popup.Open("ZooBuildMenu", WIDTH, HEIGHT, { Title = "Build", TitleColor = Theme.Sun })
+	local phone = Theme.IsPhone()
+	local popup = Popup.Open("ZooBuildMenu", if phone then PHONE_WIDTH else WIDTH, if phone then PHONE_HEIGHT else HEIGHT, { Title = "Build", TitleColor = Theme.Sun })
 	local panel = popup.Panel
 	local current = tab or lastTab
 	local function reopen()
@@ -69,13 +73,14 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 
 	local sub = Theme.Body(panel, "", 16, UDim2.new(1, -60, 0, 22), UDim2.fromOffset(30, 78))
 	sub.TextXAlignment = Enum.TextXAlignment.Left
+	sub.Visible = not phone
 
 	-- Cards in a row that scrolls sideways when there are more than fit.
 	local row = Instance.new("ScrollingFrame")
 	row.BackgroundTransparency = 1
 	row.BorderSizePixel = 0
-	row.Position = UDim2.fromOffset(20, 104)
-	row.Size = UDim2.new(1, -40, 0, CARD_H + 22)
+	row.Position = if phone then UDim2.fromOffset(SIDE + 30, 84) else UDim2.fromOffset(20, 104)
+	row.Size = UDim2.new(1, if phone then -SIDE - 46 else -40, 0, CARD_H + 22)
 	row.ScrollingDirection = Enum.ScrollingDirection.X
 	row.AutomaticCanvasSize = Enum.AutomaticSize.X
 	row.CanvasSize = UDim2.new()
@@ -182,7 +187,7 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 			return type(coins) ~= "number" or coins >= price
 		end
 		if current == "Paths" then
-			sub.Text = "Click and drag to lay paths. Lay another style over a path to swap it."
+			sub.Text = (if Theme.IsTouch() then "Drag a finger" else "Click and drag") .. " to lay paths. Lay another style over a path to swap it."
 			if not needLand() then
 				for i, style in ZooLand.PathStyles do
 					local priceText = if style.Price > 0 then ("%s a tile"):format(Economy.Format(style.Price)) else "Free"
@@ -193,7 +198,7 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 					end)
 				end
 				-- Dig paths back up to grass (Cam, 18 Dec), coins back.
-				card(#ZooLand.PathStyles + 1, "🪏", "Dig up", "Turn path tiles back into grass. Coins back", "Coins back", true, function()
+				card(#ZooLand.PathStyles + 1, "⛏", "Dig up", "Turn path tiles back into grass. Coins back", "Coins back", true, function()
 					ZooPlacer.Start({ Kind = "Path", Id = Config.Land.DefaultPathStyle, Erase = true }, reopen)
 				end, function(well)
 					return ModelView.Path(well, "Grass", ASPECT)
@@ -234,7 +239,7 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 					price.Text = "Built"
 				end
 			end
-		elseif current == "Packs ✨" then
+		elseif current == "Packs" then
 			sub.Text = "Buy a pack once, then place everything in it as often as you like, for free."
 			for i, pack in Config.DecorPacks do
 				packCard(i, pack)
@@ -295,7 +300,9 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 	paintTabs()
 	fill()
 
-	local decorButton = Theme.Button(panel, "🌼  Decorate an enclosure", Theme.ButtonGreen, UDim2.fromOffset(330, 64), UDim2.new(0, 30, 1, -88))
+	local decorButton = if phone
+		then Theme.IconButton(panel, "🌼", "Decorate pen", Theme.ButtonGreen, 72, UDim2.fromOffset(42, 194))
+		else Theme.Button(panel, "🌼  Decorate an enclosure", Theme.ButtonGreen, UDim2.fromOffset(330, 64), UDim2.new(0, 30, 1, -88))
 	decorButton.Visible = decorate ~= nil
 	decorButton.Activated:Connect(function()
 		popup:Close()
@@ -303,7 +310,9 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 			decorate()
 		end
 	end)
-	local pickUp = Theme.Button(panel, "✋  Move or sell", Theme.ButtonCream, UDim2.fromOffset(240, 64), UDim2.new(1, -270, 1, -88))
+	local pickUp = if phone
+		then Theme.IconButton(panel, "✋", "Move or sell", Theme.ButtonCream, 72, UDim2.fromOffset(42, 90))
+		else Theme.Button(panel, "✋  Move or sell", Theme.ButtonCream, UDim2.fromOffset(240, 64), UDim2.new(1, -270, 1, -88))
 	pickUp.Activated:Connect(function()
 		popup:Close()
 		ZooPlacer.Start(nil, reopen)

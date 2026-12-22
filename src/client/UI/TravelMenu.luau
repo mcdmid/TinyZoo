@@ -17,6 +17,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
+local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
 
 local TravelMenu = {}
 
@@ -473,13 +474,30 @@ function TravelMenu.Start()
 	Theme.Pad(chip, 0, 14, 0, 14)
 	Theme.Squish(chip)
 	chip.Activated:Connect(TravelMenu.Open)
+	-- On touch it stays between the menu buttons and the right edge (it ran over the rating
+	-- pill on Cam's phone), under the objective when there is one.
+	HudLayout.HideWhileBuilding(gui)
+	chip.TextTruncate = Enum.TextTruncate.AtEnd
+	local most = Instance.new("UISizeConstraint")
+	most.Parent = chip
+	local function dock()
+		local touch = Theme.IsTouch()
+		local width = Workspace.CurrentCamera.ViewportSize.X
+		local objective = player:GetAttribute("Objective")
+		local below = not touch or (type(objective) == "string" and objective ~= "")
+		chip.Position = UDim2.new(0.5, 0, 0, if below then 64 else 8)
+		chip.TextSize = if touch then 16 else 18
+		most.MaxSize = Vector2.new(if touch then math.clamp(width - 2 * (HudLayout.CornerSize() + 70), 180, 620) else math.huge, 36)
+	end
+	HudLayout.Watch(dock)
+	player:GetAttributeChangedSignal("Objective"):Connect(dock)
 
 	local lastAsk = 0
 	task.spawn(function()
 		while gui.Parent do
 			local parts = {}
 			if Workspace:GetAttribute("ServerMode") == "Hub" then
-				table.insert(parts, "🏝️ Zoo Island  ·  tap a billboard to visit  ·  ✈")
+				table.insert(parts, if Theme.IsTouch() then "🏝️ Tap a billboard to visit  ·  ✈" else "🏝️ Zoo Island  ·  tap a billboard to visit  ·  ✈")
 			else
 				local plots = Workspace:FindFirstChild("ZooPlots")
 				local ownerId = if plots then plots:GetAttribute("OwnerId") else nil
@@ -496,10 +514,10 @@ function TravelMenu.Start()
 							end
 						end)
 					end
-					table.insert(parts, ("Visiting %s's zoo%s"):format(tostring(Workspace:GetAttribute("ZooOwnerName") or "a friend"),
+					table.insert(parts, (if Theme.IsTouch() then "%s's zoo%s" else "Visiting %s's zoo%s"):format(tostring(Workspace:GetAttribute("ZooOwnerName") or "a friend"),
 						if tour then " 💤" else ""))
 					if tokenLeft then
-						table.insert(parts, "🥉 token: tap a sign")
+						table.insert(parts, if Theme.IsTouch() then "🥉 tap a sign" else "🥉 token: tap a sign")
 					end
 					table.insert(parts, "✈")
 				end
@@ -518,7 +536,7 @@ function TravelMenu.Start()
 					end
 				end
 				if count > 0 then
-					table.insert(parts, ("✨ %d boosted  %s"):format(count, clock(longest)))
+					table.insert(parts, if Theme.IsTouch() then ("✨ %s"):format(clock(longest)) else ("✨ %d boosted  %s"):format(count, clock(longest)))
 				end
 			end
 			chip.Text = table.concat(parts, "  ·  ")

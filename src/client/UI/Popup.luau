@@ -27,8 +27,12 @@ export type Popup = {
 
 local MARGIN = 14 -- screen edge gap on each side
 local OVERHANG = 26 -- the title tag and close button poke out past the panel edge
+-- Phones are short: use every pixel, so panels shrink less and stay readable.
+local PHONE_MARGIN, PHONE_OVERHANG = 5, 19
 
 local openCount = 0
+-- Set by ZooPlacer and DecorPlacer while they're running.
+Popup.Placing = false
 
 function Popup.Open(name: string, width: number, height: number, options: Options?): Popup
 	local opts: Options = options or {}
@@ -98,7 +102,12 @@ function Popup.Open(name: string, width: number, height: number, options: Option
 	local camera = Workspace.CurrentCamera
 	local function target(): number
 		local view = camera.ViewportSize
-		return math.min(1, (view.X - MARGIN * 2) / (width + 16), (view.Y - MARGIN * 2) / (height + OVERHANG * 2))
+		local phone = Theme.IsPhone()
+		local margin = if phone then PHONE_MARGIN else MARGIN
+		local overhang = if phone then PHONE_OVERHANG else OVERHANG
+		-- Tablets have room to spare: a bit bigger, for fingers.
+		local most = if Theme.IsTouch() and not phone then 1.25 else 1
+		return math.min(most, (view.X - margin * 2) / (width + 16), (view.Y - margin * 2) / (height + overhang * 2))
 	end
 	local fullScale = target()
 	local fitConn = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
@@ -125,7 +134,8 @@ function Popup.Open(name: string, width: number, height: number, options: Option
 		openCount -= 1
 		if openCount <= 0 then
 			openCount = 0
-			ProximityPromptService.Enabled = true
+			-- Not while placing something: build mode keeps the prompts off until it ends.
+			ProximityPromptService.Enabled = not Popup.Placing
 		end
 		TweenService:Create(fit, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = fit.Scale * 0.5 }):Play()
 		TweenService:Create(dim, TweenInfo.new(0.18), { BackgroundTransparency = 1 }):Play()
@@ -152,7 +162,7 @@ function Popup.Toast(text: string)
 		local list = Instance.new("Frame")
 		list.BackgroundTransparency = 1
 		list.AnchorPoint = Vector2.new(0.5, 0)
-		list.Position = UDim2.new(0.5, 0, 0, 70)
+		list.Position = UDim2.new(0.5, 0, 0, 80)
 		list.Size = UDim2.new(1, -40, 0, 0)
 		list.Parent = g
 		local layout = Instance.new("UIListLayout")

@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
+local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
 
 local SettingsButton = {}
 
@@ -104,9 +105,16 @@ function SettingsButton.Start()
 	gui.DisplayOrder = 2
 	gui.Parent = player:WaitForChild("PlayerGui")
 	local button = Theme.IconButton(gui, "⚙", nil, Theme.ButtonCream, 56)
-	-- Top right (Cam, 17 Dec mobile layout), with Build just below.
-	button.AnchorPoint = Vector2.new(1, 0)
-	button.Position = UDim2.new(1, -24, 0, 16)
+	-- Top right (Cam, 17 Dec), with Build just below. On touch it goes up into the top bar,
+	-- with Build under it.
+	HudLayout.HideWhileBuilding(gui)
+	HudLayout.Watch(function()
+		local touch = Theme.IsTouch()
+		gui.ScreenInsets = if touch then Enum.ScreenInsets.TopbarSafeInsets else Enum.ScreenInsets.CoreUISafeInsets
+		button.AnchorPoint = if touch then Vector2.new(1, 0.5) else Vector2.new(1, 0)
+		button.Position = if touch then UDim2.new(1, -8, 0.5, 0) else UDim2.new(1, -24, 0, 16)
+		button.Size = if touch then UDim2.fromOffset(HudLayout.CornerButton, HudLayout.CornerButton) else UDim2.fromOffset(56, 56)
+	end)
 	button.Activated:Connect(function()
 		if not player.PlayerGui:FindFirstChild("SettingsMenu") then
 			open()

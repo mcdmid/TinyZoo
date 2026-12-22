@@ -1,7 +1,9 @@
 --!strict
 -- Cosy, thumb-sized ProximityPrompts. Every prompt in the game is switched to a custom look:
 -- a cream bubble with a round green badge. On a keyboard the badge shows the key (E, F...),
--- on a gamepad the button, and on a phone the whole bubble is a big button you tap.
+-- on a gamepad the button, and on a phone the whole bubble is a big button you tap. On touch
+-- the bubbles stack up at the bottom middle of the screen, between the thumbstick and the jump
+-- button, instead of floating in the zoo: always the same place, never behind another button.
 -- Prompts are taps; if one ever needs holding, a round dot grows to fill the badge.
 
 local Players = game:GetService("Players")
@@ -11,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Theme = require(script.Parent:WaitForChild("Theme"))
+local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
 
 local Prompts = {}
 
@@ -39,6 +42,38 @@ local function badgeText(prompt: ProximityPrompt, inputType: Enum.ProximityPromp
 	return if key ~= "" then key else prompt.KeyboardKeyCode.Name
 end
 
+-- The bottom-middle stack for touch, made the first time it's needed.
+local dock: Frame? = nil
+local dockCount = 0
+local function touchDock(): Frame
+	if dock then
+		return dock
+	end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "PromptDock"
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.DisplayOrder = 1
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	HudLayout.HideWhileBuilding(gui)
+	local frame = Instance.new("Frame")
+	frame.Name = "Stack"
+	frame.BackgroundTransparency = 1
+	frame.AnchorPoint = Vector2.new(0.5, 1)
+	frame.Position = UDim2.new(0.5, 0, 1, -12)
+	frame.Size = UDim2.fromOffset(WIDTH, 0)
+	frame.AutomaticSize = Enum.AutomaticSize.Y
+	frame.Parent = gui
+	local layout = Instance.new("UIListLayout")
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	layout.Padding = UDim.new(0, 2)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = frame
+	dock = frame
+	return frame
+end
+
 local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType)
 	local player = Players.LocalPlayer
 	local adornee = prompt.Parent
@@ -57,15 +92,27 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	local actionText = if guest and type(guestAction) == "string" then guestAction else prompt.ActionText
 	local objectText = if guest and type(guestObject) == "string" then guestObject else prompt.ObjectText
 
-	local board = Instance.new("BillboardGui")
-	board.Name = "Prompt"
-	board.AlwaysOnTop = true
-	board.ResetOnSpawn = false
-	board.Active = true
-	board.Size = UDim2.fromOffset(WIDTH, HEIGHT)
-	board.SizeOffset = Vector2.new(prompt.UIOffset.X / WIDTH, -prompt.UIOffset.Y / HEIGHT)
-	board.Adornee = adornee
-	board.MaxDistance = prompt.MaxActivationDistance * 3
+	local board: Instance
+	if touch then
+		local slot = Instance.new("Frame")
+		slot.Name = "Prompt"
+		slot.BackgroundTransparency = 1
+		slot.Size = UDim2.fromOffset(WIDTH, HEIGHT)
+		dockCount += 1
+		slot.LayoutOrder = dockCount
+		board = slot
+	else
+		local billboard = Instance.new("BillboardGui")
+		billboard.Name = "Prompt"
+		billboard.AlwaysOnTop = true
+		billboard.ResetOnSpawn = false
+		billboard.Active = true
+		billboard.Size = UDim2.fromOffset(WIDTH, HEIGHT)
+		billboard.SizeOffset = Vector2.new(prompt.UIOffset.X / WIDTH, -prompt.UIOffset.Y / HEIGHT)
+		billboard.Adornee = adornee
+		billboard.MaxDistance = prompt.MaxActivationDistance * 3
+		board = billboard
+	end
 
 	local bubble = Instance.new("TextButton")
 	bubble.Name = "Bubble"
@@ -198,7 +245,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	end))
 	table.insert(conns, bubble.MouseLeave:Connect(release))
 
-	board.Parent = player:WaitForChild("PlayerGui")
+	board.Parent = if touch then touchDock() else player:WaitForChild("PlayerGui")
 
 	prompt.PromptHidden:Wait()
 	release()
