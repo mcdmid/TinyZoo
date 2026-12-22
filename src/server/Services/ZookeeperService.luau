@@ -235,7 +235,15 @@ local faceWhilePaused: Vector3? = nil
 local nudgeFor: Player? = nil -- a player she's about to go and see
 local resetting = false
 
-local function pose(hop: number)
+-- walking: one of many steps, so only send it out Config.MoveSendRate times a second (each device
+-- glides her in between: client SmoothMoves).
+local sent = 0
+local function pose(hop: number, walking: boolean?)
+	local now = os.clock()
+	if walking and now - sent < 1 / Config.MoveSendRate - 0.001 then
+		return
+	end
+	sent = now
 	local root = keeper.PrimaryPart :: BasePart
 	local facing = Vector3.new(look.X, pos.Y, look.Z)
 	if (facing - pos).Magnitude < 0.05 then
@@ -395,7 +403,7 @@ local function walk(path: { Vector3 }, canInterrupt: boolean): boolean
 				pos += to.Unit * step
 				look = pos + to.Unit
 				travelled += step
-				pose(math.abs(math.sin(travelled * 1.2)) * 0.35)
+				pose(math.abs(math.sin(travelled * 1.2)) * 0.35, true)
 			end
 		end
 	end

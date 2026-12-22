@@ -39,7 +39,7 @@ local MapLayout = require(Shared:WaitForChild("MapLayout"))
 
 local VisitorService = {}
 
-type Visitor = { Part: BasePart, Pos: Vector3, Heading: Vector3, Moving: boolean, Watching: boolean, Spot: Vector3? }
+type Visitor = { Part: BasePart, Pos: Vector3, Heading: Vector3, Moving: boolean, Watching: boolean, Spot: Vector3?, Sent: number? }
 
 local visitors: { Visitor } = {}
 local rng = Random.new()
@@ -152,7 +152,14 @@ local function pickAreas(data: PlayerData.Data): { [string]: boolean }
 	return set
 end
 
-local function setCFrame(v: Visitor, hop: number)
+-- walking: one of many steps, so only send it out Config.MoveSendRate times a second (each device
+-- glides visitors in between: client SmoothMoves).
+local function setCFrame(v: Visitor, hop: number, walking: boolean?)
+	local now = os.clock()
+	if walking and now - (v.Sent or 0) < 1 / Config.MoveSendRate - 0.001 then
+		return
+	end
+	v.Sent = now
 	local h = v.Part.Size.Y / 2
 	local yaw = math.atan2(v.Heading.X, v.Heading.Z) + Config.ModelFacingYaw
 	v.Part.CFrame = CFrame.new(v.Pos.X, v.Pos.Y + h + hop, v.Pos.Z) * CFrame.Angles(0, yaw, 0)
@@ -198,7 +205,7 @@ local function walkTo(v: Visitor, target: Vector3)
 		local now = os.clock()
 		if now >= pushUntil and queued(v, dir) then
 			v.Moving = false
-			setCFrame(v, 0)
+			setCFrame(v, 0, true)
 			waited += dt
 			if waited > 1.5 + rng:NextNumber() then
 				waited = 0
@@ -209,7 +216,7 @@ local function walkTo(v: Visitor, target: Vector3)
 			v.Moving = true
 			v.Pos += dir * math.min(dist, cfg.WalkSpeed * dt)
 			phase += dt * cfg.WalkSpeed * 2.4
-			setCFrame(v, math.abs(math.sin(phase)) * cfg.HopHeight)
+			setCFrame(v, math.abs(math.sin(phase)) * cfg.HopHeight, true)
 		end
 	end
 	v.Moving = false

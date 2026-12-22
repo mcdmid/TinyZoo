@@ -15,6 +15,8 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local SmoothMoves = require(script.Parent:WaitForChild("SmoothMoves"))
+
 local Playthings = {}
 
 local TAG = "Plaything"
@@ -72,6 +74,7 @@ local function step(thing: Thing, dt: number)
 			local part = if sitter then sitter.Value else nil
 			local sits = if sitter then sitter:GetAttribute("Rest") else nil
 			if part and part:IsA("BasePart") and typeof(sits) == "CFrame" then
+				SmoothMoves.Hold(part)
 				part.CFrame = change * sits
 			end
 		end

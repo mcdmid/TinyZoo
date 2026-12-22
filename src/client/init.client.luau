@@ -22,6 +22,7 @@ require(World:WaitForChild("DayNight")).Start()
 require(World:WaitForChild("Music")).Start()
 require(World:WaitForChild("Horizon")).Start(hub)
 require(World:WaitForChild("Playthings")).Start()
+require(World:WaitForChild("Detail")).Start(hub)
 
 require(UI:WaitForChild("Hud")).Start()
 require(UI:WaitForChild("Prompts")).Start()
@@ -41,6 +42,7 @@ if hub then
 	return
 end
 
+require(World:WaitForChild("SmoothMoves")).Start()
 require(UI:WaitForChild("DevPanel")).Start()
 require(UI:WaitForChild("DailyGift")).Start()
 require(UI:WaitForChild("Shop")).Start()
