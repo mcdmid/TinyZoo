@@ -83,6 +83,9 @@ export type Data = {
 	Receipts: { string }, -- the last few Robux purchase ids granted (so none is granted twice)
 	Found: { string }, -- collection book: every animal id the player has ever got
 	BookRewards: { string }, -- collection book: zones whose completion reward was claimed
+	IncomeRate: number, -- usual coins a minute from visitors, without boosts (OfflineEarnings)
+	IncomeSamples: number, -- minutes of play averaged into IncomeRate so far (stops at the average's length)
+	LastInZoo: number, -- os.time() the keeper was last in their own open zoo (0 = never)
 }
 
 local PlayerData = {}
@@ -134,6 +137,9 @@ local function defaultData(): Data
 		Receipts = {},
 		Found = {},
 		BookRewards = {},
+		IncomeRate = 0,
+		IncomeSamples = 0,
+		LastInZoo = 0,
 	}
 end
 

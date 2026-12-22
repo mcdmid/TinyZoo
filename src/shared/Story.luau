@@ -134,6 +134,14 @@ Story.Talk = {
 	},
 }
 
+-- Back after a while away (server OfflineEarnings): what the zoo made, and for how long.
+-- WelcomeBackFull is added when they were away longer than she can keep it going.
+Story.WelcomeBack = {
+	"Welcome back, %s! We made %s coins while you were away.",
+	"That's from %s of visitors. The coins are already in your pocket!",
+}
+Story.WelcomeBackFull = "I can only run the zoo on my own for %s at a time, so pop back soon!"
+
 -- If the player hasn't tried build mode after a while (Config.Zookeeper.BuildNudgeAfter),
 -- she walks over and says this.
 Story.BuildNudge = {

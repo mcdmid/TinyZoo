@@ -943,6 +943,10 @@ local function askToVisit(player: Player, ask: Ask)
 		task.wait(1)
 	end
 	task.wait(1.5)
+	-- Nor while she's telling them what the zoo made while they were away.
+	while player.Parent and player:GetAttribute("WelcomingBack") do
+		task.wait(0.5)
+	end
 	if not player.Parent then
 		return
 	end
