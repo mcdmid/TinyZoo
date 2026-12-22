@@ -22,6 +22,9 @@ Config.Zones = {
 	},
 }
 
+-- How many times a second the server sends out where walking animals, visitors and Nikki are.
+-- Each device glides them in between (client/World/SmoothMoves.luau).
+Config.MoveSendRate = 20
 Config.MaxAnimalsPerPen = 4
 
 -- The Blender models come into Roblox facing -Z, so walking code turns them this much

@@ -54,6 +54,10 @@ local COLORS = {
 
 local buildHedge: (parent: Instance, rng: Random) -> ()
 local fieldsFolder: Folder
+-- Scenery only for the view: field trees, beach palms and the islands at sea. It waits in
+-- ReplicatedStorage and each device brings it in when it's running smoothly (Cam, 22 Dec;
+-- client/World/Detail.luau). Nothing in here may matter to play or be bumped into.
+local far: { [string]: Folder } = {}
 local areasFolder: Folder
 local areaModels: { [string]: Instance } = {}
 -- The tile on each cell of bought land, so only cells that change are re-laid.
@@ -302,7 +306,7 @@ local function buildCountryside()
 			local t = (i + rng:NextNumber(-0.3, 0.3)) / math.max(1, n)
 			local x, z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
 			local off = rng:NextNumber(-8, 8)
-			K.Palm(folder, Vector3.new(x + (if x0 == x1 then off else 0), top - 0.15, z + (if z0 == z1 then off else 0)), rng:NextNumber(0, 6.28), rng:NextNumber(1.2, 1.7))
+			K.Palm(far.Palms, Vector3.new(x + (if x0 == x1 then off else 0), top - 0.15, z + (if z0 == z1 then off else 0)), rng:NextNumber(0, 6.28), rng:NextNumber(1.2, 1.7))
 		end
 	end
 	along(WORLD.MinX - 10, WORLD.MinZ - mid, WORLD.MaxX + 10, WORLD.MinZ - mid, 46)
@@ -324,7 +328,7 @@ local function buildCountryside()
 				part.CastShadow = false
 				-- The shallow ring at the bottom of the mesh sits just above the sea.
 				part.CFrame = CFrame.new(spot[2], top - 2.2 + part.Size.Y / 2, spot[3]) * CFrame.Angles(0, math.rad(spot[4]), 0)
-				part.Parent = folder
+				part.Parent = far.Islands
 			end
 		end
 	else
@@ -335,12 +339,12 @@ local function buildCountryside()
 			local radius = rng:NextNumber(560, 900)
 			local at = Vector3.new(cx + math.cos(angle) * radius * 1.15, 0, cz + math.sin(angle) * radius)
 			local size = rng:NextNumber(26, 60)
-			K.Disc(folder, at, size + 8, top - 0.8, 1, IslandKit.Colors.Shallow).CastShadow = false
-			K.Disc(folder, at, size, top - 0.2, 1.6, IslandKit.Colors.Sand).CastShadow = false
-			K.Disc(folder, at, size * 0.7, top + 0.4, 1.4, IslandKit.Colors.Grass).CastShadow = false
+			K.Disc(far.Islands, at, size + 8, top - 0.8, 1, IslandKit.Colors.Shallow).CastShadow = false
+			K.Disc(far.Islands, at, size, top - 0.2, 1.6, IslandKit.Colors.Sand).CastShadow = false
+			K.Disc(far.Islands, at, size * 0.7, top + 0.4, 1.4, IslandKit.Colors.Grass).CastShadow = false
 			for _ = 1, math.floor(size / 12) do
 				local a, r = rng:NextNumber(0, 6.28), rng:NextNumber(0, size * 0.6)
-				K.Palm(folder, at + Vector3.new(math.cos(a) * r, top + 0.4, math.sin(a) * r), rng:NextNumber(0, 6.28), 2)
+				K.Palm(far.Islands, at + Vector3.new(math.cos(a) * r, top + 0.4, math.sin(a) * r), rng:NextNumber(0, 6.28), 2)
 			end
 		end
 	end
@@ -350,6 +354,14 @@ end
 local function buildFields()
 	fieldsFolder = Instance.new("Folder")
 	fieldsFolder.Name = "Fields"
+	local farFolder = Instance.new("Folder")
+	farFolder.Name = "FarScenery"
+	for _, name in { "Trees", "Palms", "Islands" } do
+		local group = Instance.new("Folder")
+		group.Name = name
+		group.Parent = farFolder
+		far[name] = group
+	end
 	local w, d = WORLD.MaxX - WORLD.MinX, WORLD.MaxZ - WORLD.MinZ
 	local cx, cz = (WORLD.MinX + WORLD.MaxX) / 2, (WORLD.MinZ + WORLD.MaxZ) / 2
 	-- Meadow grass round the zoo (a hair below ground level), and one big floor to walk on.
@@ -413,7 +425,7 @@ local function buildFields()
 		-- Most trees near the edge of the world.
 		local edge = math.min(x - WORLD.MinX, WORLD.MaxX - x, z - WORLD.MinZ, WORLD.MaxZ - z)
 		if clear(x, z) and (edge < 40 or rng:NextNumber() < 0.25) then
-			tree(fieldsFolder, rng, x, z)
+			tree(far.Trees, rng, x, z)
 			placed += 1
 		end
 	end
@@ -428,6 +440,7 @@ local function buildFields()
 	end
 	buildHedge(fieldsFolder, rng)
 	fieldsFolder.Parent = Workspace
+	farFolder.Parent = ReplicatedStorage
 end
 
 -- Areas -------------------------------------------------------------------------------------

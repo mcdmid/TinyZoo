@@ -364,6 +364,16 @@ local function freeSpot(pen: Pen, me: Animal): (Vector2?, number)
 	return nil, me.Yaw
 end
 
+-- The animals think every frame but are only sent out Config.MoveSendRate times a second; each
+-- device glides them in between (client SmoothMoves). True except in the frames that aren't sent.
+local sending = true
+
+local function put(a: Animal, at: CFrame)
+	if sending then
+		a.Part.CFrame = at
+	end
+end
+
 local function place(pen: Pen, a: Animal, hop: number)
 	if a.Swim and pen.Water then
 		-- Swimming (Cam, 20 Dec): glide at a steady depth with a slow bob and sway, rising
@@ -372,9 +382,9 @@ local function place(pen: Pen, a: Animal, hop: number)
 		local base = if t < 1 then a.JumpFrom + (a.Level - a.JumpFrom) * (t * t * (3 - 2 * t)) else a.Level
 		local now = os.clock() + a.Seed
 		local y = base + a.Swim + math.sin(now * 1.7) * 0.3
-		a.Part.CFrame = CFrame.new(a.Pos.X, pen.Ground + y + a.HalfHeight, a.Pos.Y)
+		put(a, CFrame.new(a.Pos.X, pen.Ground + y + a.HalfHeight, a.Pos.Y)
 			* CFrame.Angles(0, a.Yaw + Config.ModelFacingYaw, 0)
-			* CFrame.Angles(math.sin(now * 1.1) * 0.06, 0, math.sin(now * 1.3) * 0.08)
+			* CFrame.Angles(math.sin(now * 1.1) * 0.06, 0, math.sin(now * 1.3) * 0.08))
 		return
 	end
 	local y = a.Level
@@ -383,8 +393,8 @@ local function place(pen: Pen, a: Animal, hop: number)
 		y = a.JumpFrom + (a.Level - a.JumpFrom) * t + math.sin(math.pi * t) * Config.Animals.JumpArc
 		hop = 0
 	end
-	a.Part.CFrame = CFrame.new(a.Pos.X, pen.Ground + y + a.HalfHeight + hop, a.Pos.Y)
-		* CFrame.Angles(0, a.Yaw + Config.ModelFacingYaw, 0)
+	put(a, CFrame.new(a.Pos.X, pen.Ground + y + a.HalfHeight + hop, a.Pos.Y)
+		* CFrame.Angles(0, a.Yaw + Config.ModelFacingYaw, 0))
 end
 
 -- Moves an animal straight to a spot (no hop), e.g. when it's added or its spot is built over.
@@ -554,8 +564,8 @@ local function stepHide(pen: Pen, a: Animal, dt: number)
 		local p = h.From:Lerp(inside, t)
 		local arc = math.sin(math.pi * h.T) * 1.2
 		-- shrink a little into the dark as it goes in
-		a.Part.CFrame = CFrame.new(p.X, pen.Ground + a.HalfHeight + arc, p.Y)
-			* CFrame.Angles(0, a.Yaw + Config.ModelFacingYaw, 0)
+		put(a, CFrame.new(p.X, pen.Ground + a.HalfHeight + arc, p.Y)
+			* CFrame.Angles(0, a.Yaw + Config.ModelFacingYaw, 0))
 		if h.T >= 1 then
 			if h.Phase == "in" then
 				a.Part.Transparency = 1
@@ -670,12 +680,19 @@ local function stepAnimal(pen: Pen, a: Animal, dt: number)
 	place(pen, a, math.abs(math.sin(a.Phase)) * cfg.HopHeight)
 end
 
+local sinceSent = 0
 local function step(dt: number)
+	sinceSent += dt
+	sending = sinceSent >= 1 / Config.MoveSendRate - 0.001
+	if sending then
+		sinceSent = 0
+	end
 	for _, pen in pens do
 		for _, a in pen.Animals do
 			stepAnimal(pen, a, dt)
 		end
 	end
+	sending = true -- anything moved outside this loop (added, picked up) shows at once
 end
 
 -- Public API -----------------------------------------------------------------

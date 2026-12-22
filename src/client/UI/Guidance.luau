@@ -146,8 +146,14 @@ function Guidance.Start()
 	end)
 
 	-- A gentle shimmer that flows along the trail towards the objective.
+	-- 30 times a second is plenty for it, and half the work on a phone (up to 90 diamonds).
+	local drawn = 0
 	RunService.RenderStepped:Connect(function()
 		local t = os.clock()
+		if t - drawn < 0.03 then
+			return
+		end
+		drawn = t
 		for i, p in points do
 			local wave = (math.sin(t * 4 - i * 0.55) + 1) / 2 -- 0..1
 			local d = dot(i)
