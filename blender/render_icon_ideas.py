@@ -21,6 +21,7 @@ import render_store_art as R  # noqa: E402
 
 FAST = '--fast' in sys.argv
 OUT = sys.argv[1]
+ONLY = [a for a in sys.argv[2:] if not a.startswith('--')]
 
 
 def animal(name, turn=0):
@@ -37,7 +38,7 @@ def animal(name, turn=0):
 
 def scene(items, name, target, dist, elev, azim, lens=50, fence=False):
     lib.reset()
-    lib.setup_scene(res=(1200, 1200) if FAST else (2000, 2000), samples=16 if FAST else 64)
+    lib.setup_scene(res=(900, 900) if FAST else (3000, 3000), samples=12 if FAST else 128)
     s = bpy.context.scene
     s.render.film_transparent = True
     for ob in list(bpy.data.objects):
@@ -61,12 +62,16 @@ def scene(items, name, target, dist, elev, azim, lens=50, fence=False):
 
 
 os.makedirs(OUT, exist_ok=True)
-V = lib.V
-# A: one hero animal, face filling the icon
-scene([('Giant Panda', 0, 0, 0, 0)], 'cut_hero.png', (0.55, 0.5, 0.62), 5.2, 8, -24, lens=60)
-# B: a squad of favourites stacked in a little pyramid, the panda in front
-scene([('Red Panda', -12, 22, 12, 0), ('Lion', 14, 22, 12, 0), ('Giant Panda', 2, 0, 0, 0),
-       ('Puffbun', -20, -6, 0, 0), ('Penguin', 24, -6, 0, 0)],
-      'cut_squad.png', (0.55, 0.3, 0.55), 8.5, 10, -18, lens=55)
-# C: a Legendary reveal: the unicorn on a golden glow (the gacha chase is the game's hook)
-scene([('Unicorn', 0, 0, 0, 0)], 'cut_legend.png', (0.55, 0.5, 0.9), 6.5, 10, -24, lens=60)
+# One big hero animal per icon (Cam, 22 Dec: five icons like the panda and the unicorn, to A/B test).
+# (file, animal, turn, camera elevation, camera azimuth)
+HEROES = [
+    ('cut_panda.png', 'Giant Panda', 0, 8, -24),
+    ('cut_unicorn.png', 'Unicorn', 0, 10, -24),
+    ('cut_redpanda.png', 'Red Panda', 0, 8, -24),
+    ('cut_lion.png', 'Lion', 0, 8, -24),
+    ('cut_koala.png', 'Koala', 0, 8, -24),
+]
+for fname, nm, turn, elev, azim in HEROES:
+    if ONLY and fname not in ONLY and nm not in ONLY:
+        continue
+    scene([(nm, 0, 0, 0, turn)], fname, (0.55, 0.5, 0.62), 6.0, elev, azim, lens=60)

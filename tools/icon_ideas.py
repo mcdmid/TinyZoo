@@ -11,12 +11,12 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from PIL import Image, ImageChops, ImageDraw, ImageFilter  # noqa: E402
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter  # noqa: E402
 import title_sign  # noqa: E402
 
 CUT, OUT = sys.argv[1], sys.argv[2]
 SHOT = sys.argv[3] if len(sys.argv) > 3 else None
-S = 1024
+S = 2048  # composed large, saved at 1024 (master) and 512 (upload size)
 COCOA = (92, 52, 38)
 
 
@@ -45,7 +45,11 @@ def cutout(name, width=None, height=None):
     im = Image.open(os.path.join(CUT, name)).convert('RGBA')
     im = im.crop(im.getchannel('A').point(lambda a: 255 if a > 8 else 0).getbbox())
     k = min((width or 1e9) / im.width, (height or 1e9) / im.height)
-    return im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
+    im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
+    a = im.getchannel('A')
+    rgb = ImageEnhance.Contrast(ImageEnhance.Color(im.convert('RGB')).enhance(1.2)).enhance(1.08)
+    rgb.putalpha(a)
+    return rgb
 
 
 def dilate(a, r):
@@ -57,18 +61,18 @@ def dilate(a, r):
     return small.resize(a.size, Image.BILINEAR).point(lambda p: 255 if p > 100 else 0)
 
 
-def sticker(im, white=14, dark=7):
+def sticker(im, white=14 * S // 1024, dark=7 * S // 1024):
     """White sticker outline with a thin dark rim and a soft drop shadow."""
-    pad = white + dark + 30
+    pad = white + dark + 30 * S // 1024
     base = Image.new('RGBA', (im.width + pad * 2, im.height + pad * 2), (0, 0, 0, 0))
     a = Image.new('L', base.size, 0)
     a.paste(im.getchannel('A').point(lambda p: 255 if p > 40 else 0), (pad, pad))
     w = dilate(a, white)
     dk = dilate(w, dark)
-    sh = dk.filter(ImageFilter.GaussianBlur(10)).point(lambda p: p * 0.45)
+    sh = dk.filter(ImageFilter.GaussianBlur(10 * S // 1024)).point(lambda p: int(p * 0.45))
     shadow = Image.new('RGBA', base.size, COCOA + (0,))
     shadow.putalpha(sh)
-    base.alpha_composite(shadow, (0, 12))
+    base.alpha_composite(shadow, (0, 12 * S // 1024))
     layer = Image.new('RGBA', base.size, COCOA + (0,))
     layer.putalpha(dk)
     base.alpha_composite(layer)
@@ -80,18 +84,17 @@ def sticker(im, white=14, dark=7):
 
 
 def title(width):
-    t = title_sign.build(1600, board=False)
-    t = t.resize((width, int(t.height * width / t.width)), Image.LANCZOS)
+    t = title_sign.build(width, board=False)
     # thick dark outline so it reads on any background at thumbnail size
     a = t.getchannel('A').point(lambda p: 255 if p > 60 else 0)
-    pad = 16
+    pad = 16 * S // 1024
     out = Image.new('RGBA', (t.width + pad * 2, t.height + pad * 2), (0, 0, 0, 0))
     big = Image.new('L', out.size, 0)
     big.paste(a, (pad, pad))
-    big = dilate(big, 7)
+    big = dilate(big, 7 * S // 1024)
     sh = Image.new('RGBA', out.size, COCOA + (0,))
     sh.putalpha(big.filter(ImageFilter.GaussianBlur(3)))
-    out.alpha_composite(sh, (0, 6))
+    out.alpha_composite(sh, (0, 6 * S // 1024))
     out.alpha_composite(sh)
     out.alpha_composite(t, (pad, pad))
     return out
@@ -105,38 +108,31 @@ def sparkles(im, spots):
             a = k * math.pi / 4
             rr = r if k % 2 == 0 else r * 0.3
             pts.append((x + rr * math.cos(a), y + rr * math.sin(a)))
-        d.polygon(pts, fill=(255, 255, 255))
+        d.polygon([(px * S / 1024, py * S / 1024) for px, py in pts], fill=(255, 255, 255))
 
 
 def place(bg, im, cx, cy):
     bg.alpha_composite(im, (int(cx - im.width / 2), int(cy - im.height / 2)))
 
 
-def idea_hero():
-    bg = sunburst((40, 170, 245), (95, 200, 255), (S / 2, S * 0.42))
-    place(bg, sticker(cutout('cut_hero.png', height=S * 0.66)), S / 2, S * 0.40)
+def hero(cut, c1, c2, glow, spots, height=0.66):
+    """One big animal with a sticker outline on a two-tone sunburst, title along the bottom."""
+    bg = sunburst(c1, c2, (S / 2, S * 0.42), glow=glow)
+    place(bg, sticker(cutout(cut, height=S * height)), S / 2, S * 0.41)
     t = title(int(S * 0.9))
-    place(bg, t, S / 2, S - t.height / 2 - 10)
-    sparkles(bg, [(150, 170, 40), (880, 230, 32), (830, 120, 18), (120, 560, 22)])
+    place(bg, t, S / 2, S - t.height / 2 - 10 * S // 1024)
+    sparkles(bg, spots)
     return bg
 
 
-def idea_squad():
-    bg = sunburst((255, 150, 40), (255, 196, 70), (S / 2, S * 0.5), glow=(255, 248, 210))
-    t = title(int(S * 0.92))
-    place(bg, t, S / 2, t.height / 2 + 14)
-    place(bg, sticker(cutout('cut_squad.png', width=S * 0.9, height=S * 0.62)), S / 2, S * 0.64)
-    sparkles(bg, [(110, 380, 30), (930, 400, 26), (870, 980, 20)])
-    return bg
-
-
-def idea_legend():
-    bg = sunburst((120, 70, 200), (255, 196, 70), (S / 2, S * 0.45), rays=16, glow=(255, 240, 190))
-    place(bg, sticker(cutout('cut_legend.png', height=S * 0.68)), S / 2, S * 0.42)
-    t = title(int(S * 0.9))
-    place(bg, t, S / 2, S - t.height / 2 - 10)
-    sparkles(bg, [(140, 160, 44), (890, 200, 36), (840, 520, 22), (150, 560, 26), (520, 60, 20)])
-    return bg
+SPARKS = [(150, 170, 40), (880, 230, 32), (830, 120, 18), (120, 560, 22), (900, 560, 20)]
+ICONS = [
+    ('icon_1_panda', 'Panda', 'cut_panda.png', (40, 170, 245), (95, 200, 255), (255, 255, 255)),
+    ('icon_2_unicorn', 'Unicorn', 'cut_unicorn.png', (120, 70, 200), (255, 196, 70), (255, 240, 190)),
+    ('icon_3_redpanda', 'Red panda', 'cut_redpanda.png', (20, 170, 140), (80, 210, 170), (235, 255, 240)),
+    ('icon_4_lion', 'Lion', 'cut_lion.png', (235, 60, 60), (255, 140, 60), (255, 235, 190)),
+    ('icon_5_koala', 'Koala', 'cut_koala.png', (240, 80, 160), (255, 140, 200), (255, 235, 245)),
+]
 
 
 def rounded(im, size, radius):
@@ -177,17 +173,22 @@ def phone_row(icons, labels, path):
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    ideas = [('icon_a_hero', 'A. Hero panda', idea_hero()), ('icon_b_squad', 'B. Animal squad', idea_squad()),
-             ('icon_c_legend', 'C. Legendary reveal', idea_legend())]
-    for name, _, im in ideas:
-        im.convert('RGB').resize((512, 512), Image.LANCZOS).save(os.path.join(OUT, name + '.png'))
-    sheet = Image.new('RGB', (3 * 520 + 10, 530), (255, 248, 232))
-    for i, (_, _, im) in enumerate(ideas):
-        sheet.paste(rounded(im, 512, 60).convert('RGB'), (10 + i * 520, 9), rounded(im, 512, 60))
-    sheet.save(os.path.join(OUT, 'icon_ideas.png'))
+    done = []
+    for name, label, cut, c1, c2, glow in ICONS:
+        if not os.path.exists(os.path.join(CUT, cut)):
+            continue
+        im = hero(cut, c1, c2, glow, SPARKS).convert('RGB')
+        im.resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, name + '_1024.png'))
+        im.resize((512, 512), Image.LANCZOS).save(os.path.join(OUT, name + '.png'))
+        done.append((name, label, im))
+    sheet = Image.new('RGB', (len(done) * 520 + 10, 530), (255, 248, 232))
+    for i, (_, _, im) in enumerate(done):
+        r = rounded(im, 512, 60)
+        sheet.paste(r.convert('RGB'), (10 + i * 520, 9), r)
+    sheet.save(os.path.join(OUT, 'icons_all.png'))
     if SHOT:
         cur = Image.open(SHOT).convert('RGB')
         k = cur.width / 923
         current = cur.crop((int(47 * k), int(758 * k), int(47 * k) + int(228 * k), int(758 * k) + int(228 * k)))
-        phone_row([current] + [im for _, _, im in ideas], ['Now'] + [l for _, l, _ in ideas],
-                  os.path.join(OUT, 'icon_ideas_phone.png'))
+        phone_row([current] + [im for _, _, im in done], ['Now'] + ['%d. %s' % (i + 1, l) for i, (_, l, _) in enumerate(done)],
+                  os.path.join(OUT, 'icons_phone.png'))
