@@ -59,7 +59,7 @@ local function payOwner(amount: number, from: BasePart, reason: string, scaled: 
 	if scaled then
 		amount = math.max(1, math.floor(amount * mood.Pay + 0.5))
 	end
-	if not from:FindFirstChild("VipTag") then
+	if not from:FindFirstChild("VipGlow") then
 		OfflineEarnings.Record(amount)
 	end
 	amount *= boost or 1
@@ -599,28 +599,24 @@ local function dressVip(part: BasePart, who: string?)
 		crown.Parent = part
 	end
 
-	local tag = Instance.new("BillboardGui")
-	tag.Name = "VipTag"
-	tag.Size = UDim2.fromOffset(if who then 200 else 84, 28)
-	tag.StudsOffsetWorldSpace = Vector3.new(0, part.Size.Y / 2 + 1.5, 0)
-	tag.MaxDistance = 90
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundColor3 = VIP_GOLD
-	label.TextColor3 = Color3.fromRGB(92, 64, 51)
-	label.Font = Enum.Font.FredokaOne
-	label.TextScaled = true
-	label.Text = if who then "⭐ VIP " .. who else "⭐ VIP"
-	label.Parent = tag
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = label
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(255, 252, 244)
-	stroke.Thickness = 2
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = label
-	tag.Parent = part
+	-- A soft golden glow instead of a name tag (Cam, 22 Dec). A Highlight and a small light,
+	-- neither of which needs bloom, so it still shows on a slow phone with the effects off.
+	local halo = Instance.new("Highlight")
+	halo.Name = "VipGlow"
+	halo.Adornee = part
+	halo.DepthMode = Enum.HighlightDepthMode.Occluded
+	halo.FillColor = VIP_GOLD
+	halo.FillTransparency = 0.82
+	halo.OutlineColor = VIP_GOLD
+	halo.OutlineTransparency = 0.35
+	halo.Parent = part
+	local light = Instance.new("PointLight")
+	light.Name = "VipLight"
+	light.Color = VIP_GOLD
+	light.Brightness = 1.2
+	light.Range = 7
+	light.Shadows = false
+	light.Parent = part
 
 	local sparkles = Instance.new("ParticleEmitter")
 	sparkles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
