@@ -1,13 +1,12 @@
 --!strict
--- Placing decor in an enclosure. A see-through ghost of the piece follows the mouse (or
--- your finger) and snaps to the enclosure's 5x5 grid: green when it fits, red when it
--- doesn't. With a mouse, click to buy and place it. With touch the view lifts over the
--- enclosure (BuildCamera): drag the ghost or tap where it should go, then press Place or tap
--- the ghost. Round buttons turn it, switch to pick up mode, go back to the pieces, or finish; keyboard
--- players can also use R, X and Q. The server makes the real check (UpgradeService);
--- this is only the preview. With a mouse, the camera and your character move as normal
--- while building (Cam's call). Block pieces (climb blocks, dens, pools) snap to the 5x5 grid; decorative
--- pieces (little decor and props) slide freely to wherever you point.
+-- Placing decor in an enclosure. A see-through ghost of the piece snaps to the enclosure's 5x5
+-- grid: green when it fits, red when it doesn't. With a mouse it follows the pointer; click to
+-- buy and place it. With touch it stays in front of you (BuildAhead): walk and turn the camera
+-- to aim, then press Place. Round buttons turn it, switch to pick up mode, go back to the
+-- pieces, or finish; keyboard players can also use R, X and Q. The server makes the real check
+-- (UpgradeService); this is only the preview. The camera and your character move as normal
+-- while building (Cam's call). Block pieces (climb blocks, dens, pools) snap to the 5x5 grid;
+-- decorative pieces (little decor and props) slide freely.
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -23,7 +22,7 @@ local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
-local BuildCamera = require(script.Parent:WaitForChild("BuildCamera"))
+local BuildAhead = require(script.Parent:WaitForChild("BuildAhead"))
 local BuildControls = require(script.Parent:WaitForChild("BuildControls"))
 
 local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Upgrades") :: RemoteFunction
@@ -49,9 +48,7 @@ type State = {
 	Conns: { RBXScriptConnection },
 	Spot: { X: number, Z: number, Ok: boolean, Reason: string? }?,
 	Hover: Model?,
-	View: BuildCamera.Session?, -- the touch view, while building with touch
-	Aim: Vector3?, -- touch: where the ghost is, in the enclosure's own space
-	Grab: Vector3, -- touch: from the finger to the ghost, so it doesn't jump when you grab it
+	Ahead: BuildAhead.Session?, -- while building with touch
 	Busy: boolean,
 	OnMenu: () -> (),
 }
@@ -141,17 +138,19 @@ local function setTitle(s: State)
 		local info = s.Info :: DecorKit.Info
 		s.Title.Text = if info.Price == 0 then info.Short .. "  ·  free" else ("%s  ·  %d coins"):format(info.Short, info.Price)
 		s.Hint.Text = if touch
-			then ("Drag it into place, then Place. Up to %d blocks tall"):format(Config.Decor.MaxHeight)
+			then ("Walk and look around to aim. Up to %d blocks tall"):format(Config.Decor.MaxHeight)
 			else ("Click to place  ·  up to %d blocks tall"):format(Config.Decor.MaxHeight)
 		icon(s.ModeButton, "Hand")
 		caption(s.ModeButton, "Pick up", "X")
 	else
 		s.Title.Text = "Pick up mode"
-		s.Hint.Text = ("%s a piece to take it back"):format(Theme.Verb())
+		s.Hint.Text = if touch then "Face a piece or tap it to take it back" else "Click a piece to take it back"
 		icon(s.ModeButton, "Plus")
-		caption(s.ModeButton, "Place", "X")
+		caption(s.ModeButton, if touch then "Add" else "Place", "X")
 	end
-	s.PlaceButton.Visible = touch and s.Info ~= nil
+	s.PlaceButton.Visible = touch
+	icon(s.PlaceButton, if s.Info then "Tick" else "Hand")
+	caption(s.PlaceButton, if s.Info then "Place" else "Pick up")
 end
 
 local function setPiece(s: State, info: DecorKit.Info?)
@@ -168,10 +167,9 @@ local function setPiece(s: State, info: DecorKit.Info?)
 	setTitle(s)
 end
 
--- Where the pointer (or this point on the screen) is aiming inside the plot, in plot-frame
--- studs, or nil.
-local function aim(s: State, at: Vector2?): Vector3?
-	local ray = pointerRay(at)
+-- Where the pointer is aiming inside the plot, in plot-frame studs, or nil.
+local function aim(s: State): Vector3?
+	local ray = pointerRay()
 	local f = frame(s.Plot)
 	-- Aim at the top of a placed piece first (to stack on climb blocks), then the floor.
 	local folder = decorFolder(s.Plot)
@@ -192,13 +190,25 @@ local function aim(s: State, at: Vector2?): Vector3?
 	return (f:PointToObjectSpace(ray.Origin + ray.Direction * t))
 end
 
+-- Touch: the spot in front of the player, in plot-frame studs. It reaches right across the
+-- enclosure, so you can stand outside the fence, and never leaves it.
+local function aimAhead(s: State, ahead: BuildAhead.Session): Vector3?
+	local p = ahead.At(4, 26)
+	if not p then
+		return nil
+	end
+	local inside = frame(s.Plot):PointToObjectSpace(p)
+	local half = ZooPlots.Size / 2
+	return Vector3.new(math.clamp(inside.X, -half, half), 0, math.clamp(inside.Z, -half, half))
+end
+
 local function updatePlace(s: State)
 	local info = s.Info :: DecorKit.Info
 	local ghost = s.Ghost
 	if not ghost then
 		return
 	end
-	local p = if s.View then s.Aim else aim(s)
+	local p = if s.Ahead then aimAhead(s, s.Ahead) else aim(s)
 	local half = ZooPlots.Size / 2
 	if not p or math.abs(p.X) > half + 6 or math.abs(p.Z) > half + 6 then
 		ghost.Parent = nil
@@ -226,6 +236,36 @@ local function updatePlace(s: State)
 	s.PlaceButton.BackgroundColor3 = if ok then Theme.Leaf else Theme.PanelDeep
 end
 
+-- Touch, pick up mode: the piece nearest to the spot in front of the player (the top one of a
+-- stack).
+local function pieceAhead(s: State, ahead: BuildAhead.Session): Model?
+	local p = aimAhead(s, ahead)
+	local folder = decorFolder(s.Plot)
+	local best: Model?, bestAway = nil, 5
+	for _, piece in (if p and folder then folder:GetChildren() else {}) do
+		local name, x, z, l, t = piece:GetAttribute("P"), piece:GetAttribute("X"), piece:GetAttribute("Z"), piece:GetAttribute("L"), piece:GetAttribute("T")
+		local info = if type(name) == "string" then DecorKit.Info(name) else nil
+		if piece:IsA("Model") and info and type(x) == "number" and type(z) == "number" and type(l) == "number" and type(t) == "number" then
+			local w, d = DecorKit.Footprint(info, t)
+			local half = ZooPlots.Size / 2
+			local away = Vector3.new((x + w / 2) * 5 - half, 0, (z + d / 2) * 5 - half) - (p :: Vector3)
+			local score = away.Magnitude - l * 0.1
+			if score < bestAway then
+				best, bestAway = piece, score
+			end
+		end
+	end
+	return best
+end
+
+local function showHover(s: State, hover: Model?)
+	s.Hover = hover
+	s.Highlight.Adornee = hover
+	s.Highlight.FillColor = BAD
+	s.Highlight.OutlineColor = BAD
+	s.PlaceButton.BackgroundColor3 = if hover then Theme.Sun else Theme.PanelDeep
+end
+
 local function updateRemove(s: State, tap: Vector2?)
 	local folder = decorFolder(s.Plot)
 	local hover: Model? = nil
@@ -244,31 +284,7 @@ local function updateRemove(s: State, tap: Vector2?)
 			inst = inst.Parent
 		end
 	end
-	s.Hover = hover
-	s.Highlight.Adornee = hover
-	s.Highlight.FillColor = BAD
-	s.Highlight.OutlineColor = BAD
-end
-
--- Touch: once a piece is down, the next one waits on the nearest free squares beside it.
-local function hopAlong(s: State, x: number, z: number)
-	local info = s.Info
-	if not info then
-		return
-	end
-	local w, d = DecorKit.Footprint(info, s.Turn)
-	local items = placedItems(s.Plot)
-	local best: Vector3?, bestAway = nil, math.huge
-	for i = -5, 5 do
-		for j = -5, 5 do
-			local nx, nz = x + i * w, z + j * d
-			local away = math.abs(i * w) + math.abs(j * d)
-			if away > 0 and away < bestAway and nx >= 0 and nz >= 0 and nx + w <= 5 and nz + d <= 5 and DecorKit.Check(items, info, nx, nz, s.Turn) then
-				best, bestAway = Vector3.new((nx + w / 2) * 5 - ZooPlots.Size / 2, 0, (nz + d / 2) * 5 - ZooPlots.Size / 2), away
-			end
-		end
-	end
-	s.Aim = best or s.Aim
+	showHover(s, hover)
 end
 
 local function act(s: State)
@@ -289,8 +305,6 @@ local function act(s: State)
 		s.Busy = false
 		if not ok then
 			Popup.Toast(err or "Couldn't place that.")
-		elseif s.View and s.Aim then
-			hopAlong(s, spot.X, spot.Z)
 		end
 	elseif s.Hover then
 		local piece = s.Hover :: Model
@@ -315,8 +329,8 @@ function DecorPlacer.Stop()
 	if s.Ghost then
 		s.Ghost:Destroy()
 	end
-	if s.View then
-		s.View.Stop()
+	if s.Ahead then
+		s.Ahead.Stop()
 	end
 	s.Highlight:Destroy()
 	s.Controls.Destroy()
@@ -328,68 +342,20 @@ function DecorPlacer.IsActive(): boolean
 	return state ~= nil
 end
 
-local function startView(s: State)
-	local f = frame(s.Plot)
-	local centre = ZooPlots.Centres[s.Plot]
-	local around = ZooPlots.Size / 2 + 5
-	local half = ZooPlots.Size / 2
-	-- Keeps the ghost over the enclosure however far the finger goes.
-	local function inside(p: Vector3): Vector3
-		return Vector3.new(math.clamp(p.X, -half, half), 0, math.clamp(p.Z, -half, half))
-	end
-	local function onGhost(pos: Vector2): boolean
-		return s.Ghost ~= nil and s.Ghost.Parent ~= nil and BuildCamera.Touches(s.Ghost, pos)
-	end
-	s.Aim = Vector3.zero
-	s.View = BuildCamera.Begin(centre, 42, {
-		MinX = centre.X - around, MaxX = centre.X + around, MinZ = centre.Z - around, MaxZ = centre.Z + around,
-	}, {
-		Pick = function(pos)
-			return if s.Info and onGhost(pos) then "Ghost" else nil
-		end,
-		Tap = function(pos)
-			if s.Busy then
-				return
-			end
-			if not s.Info then
+-- Starts or ends touch building when the player changes between touch and a mouse.
+local function syncTouch(s: State)
+	local touch = Theme.IsTouch()
+	if touch and not s.Ahead then
+		s.Ahead = BuildAhead.Begin(function(pos)
+			if not s.Info and not s.Busy then
 				updateRemove(s, pos)
 				act(s)
-				s.Hover = nil
-				s.Highlight.Adornee = nil
-			elseif onGhost(pos) then
-				act(s) -- tapping the ghost is the same as Place
-			else
-				local p = aim(s, pos)
-				if p then
-					s.Aim = inside(p)
-				end
 			end
-		end,
-		DragStart = function(_, pos)
-			-- On the floor's level, so sliding over other pieces doesn't make it jump.
-			local p = (s.View :: BuildCamera.Session).Ground(pos)
-			s.Grab = if p and s.Aim then s.Aim - f:PointToObjectSpace(p) else Vector3.zero
-		end,
-		DragMove = function(_, pos)
-			local p = (s.View :: BuildCamera.Session).Ground(pos)
-			if p and not s.Busy then
-				s.Aim = inside(f:PointToObjectSpace(p) + s.Grab)
-			end
-		end,
-		DragEnd = function() end,
-		DragCancel = function() end,
-	})
-end
-
--- Starts or ends the touch view when the player changes between touch and a mouse.
-local function syncView(s: State)
-	local touch = Theme.IsTouch()
-	if touch and not s.View then
-		startView(s)
-	elseif not touch and s.View then
-		local view = s.View
-		s.View = nil
-		view.Stop()
+		end)
+	elseif not touch and s.Ahead then
+		local ahead = s.Ahead
+		s.Ahead = nil
+		ahead.Stop()
 	end
 end
 
@@ -421,9 +387,7 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 		Conns = {},
 		Spot = nil,
 		Hover = nil,
-		View = nil,
-		Aim = nil,
-		Grab = Vector3.zero,
+		Ahead = nil,
 		Busy = false,
 		OnMenu = onMenu,
 	}
@@ -457,15 +421,15 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 	table.insert(s.Conns, controls.Done.Activated:Connect(DecorPlacer.Stop))
 
 	table.insert(s.Conns, controls.Place.Activated:Connect(function()
-		if s.Spot then
+		if s.Info or s.Hover then
 			act(s)
 		else
-			Popup.Toast("Tap a spot in the enclosure first.")
+			Popup.Toast("Walk up to a piece first.")
 		end
 	end))
 	local inputConn = Theme.OnInputChanged(function()
 		if state == s then
-			syncView(s)
+			syncTouch(s)
 			setTitle(s)
 		end
 	end)
@@ -478,7 +442,7 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 			return
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			if not s.View then
+			if not s.Ahead then
 				act(s)
 			end
 		elseif input.KeyCode == Enum.KeyCode.R then
@@ -495,13 +459,17 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 		end
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not s.View and (not root or (root.Position - ZooPlots.Centres[plot]).Magnitude > LEAVE_DISTANCE) then
+		if not root or (root.Position - ZooPlots.Centres[plot]).Magnitude > LEAVE_DISTANCE then
 			DecorPlacer.Stop()
 			return
 		end
 		if s.Info then
 			updatePlace(s)
-		elseif not s.View then
+		elseif s.Ahead then
+			if not s.Busy then
+				showHover(s, pieceAhead(s, s.Ahead))
+			end
+		else
 			updateRemove(s)
 		end
 	end))

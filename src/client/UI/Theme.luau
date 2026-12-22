@@ -471,12 +471,17 @@ end
 function Theme.IconButton(parent: Instance, icon: string, caption: string?, color: Color3, diameter: number, position: UDim2?): TextButton
 	local button = Theme.Button(parent, icon, color, UDim2.fromOffset(diameter, diameter), position or UDim2.new())
 	button.Name = caption or icon
+	-- The room round the icon goes with the button's size, so small ones keep a readable icon.
+	local pad = button:FindFirstChildOfClass("UIPadding") :: UIPadding
+	pad.PaddingTop = UDim.new(0.15, 0)
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0.2, 0), UDim.new(0.2, 0)
+	pad.PaddingBottom = UDim.new(0.25, 0)
 	if caption then
 		local label = Instance.new("TextLabel")
 		label.Name = "Caption"
 		label.BackgroundTransparency = 1
 		label.AnchorPoint = Vector2.new(0.5, 0)
-		label.Position = UDim2.new(0.5, 0, 1, 20)
+		label.Position = UDim2.new(0.5, 0, 1 + 0.25 / 0.6, 5) -- just under the button (positions count from inside the padding)
 		label.Size = UDim2.fromOffset(diameter + 40, 20)
 		label.Font = Theme.Font
 		label.TextSize = 17

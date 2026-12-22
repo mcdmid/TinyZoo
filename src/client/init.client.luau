@@ -4,6 +4,11 @@
 
 local Workspace = game:GetService("Workspace")
 
+-- Phones and tablets stay sideways, either way round (Cam, 22 Dec). StarterGui says so too in
+-- the project file; this also covers a place that was published without that setting.
+local playerGui = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
+playerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
+
 local UI = script:WaitForChild("UI")
 local World = script:WaitForChild("World")
 
