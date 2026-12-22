@@ -532,7 +532,7 @@ local function renderPlot(plot: number, pop: boolean)
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.MaxActivationDistance = 12
+	prompt.MaxActivationDistance = 7 -- close to the sign only (Cam, 22 Dec: it showed from the middle of the path)
 	prompt.RequiresLineOfSight = false
 	prompt.HoldDuration = 0
 	prompt.Parent = anchor
