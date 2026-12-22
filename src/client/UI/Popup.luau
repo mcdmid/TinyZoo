@@ -172,23 +172,30 @@ function Popup.Toast(text: string)
 		layout.Parent = list
 		toastGui, toastList = g, list
 	end
+	-- One at a time: a new banner replaces the last, so they never stack up.
+	for _, old in toastList:GetChildren() do
+		if old:IsA("TextLabel") then
+			old:Destroy()
+		end
+	end
+	local phone = Theme.IsPhone()
 	local label = Instance.new("TextLabel")
 	toastCount += 1
 	label.LayoutOrder = toastCount
 	-- Short messages hug their text; long ones wrap at a fixed width.
-	local long = (utf8.len(text) or #text) > 44
+	local long = (utf8.len(text) or #text) > 40
 	label.AutomaticSize = if long then Enum.AutomaticSize.Y else Enum.AutomaticSize.XY
-	label.Size = if long then UDim2.fromOffset(500, 0) else UDim2.new()
+	label.Size = if long then UDim2.fromOffset(if phone then 300 else 380, 0) else UDim2.new()
 	label.BackgroundColor3 = Theme.Panel
 	label.FontFace = Theme.BodyFace
 	label.TextColor3 = Theme.Text
-	label.TextSize = 20
+	label.TextSize = if phone then 14 else 17
 	label.TextWrapped = long
 	label.Text = text
 	label.Parent = toastList
 	Theme.Round(label, 999)
-	Theme.Stroke(label, 3)
-	Theme.Pad(label, 10, 22, 10, 22)
+	Theme.Stroke(label, 2)
+	Theme.Pad(label, 6, 14, 6, 14)
 
 	local pop = Instance.new("UIScale")
 	pop.Scale = 0.6

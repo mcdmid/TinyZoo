@@ -264,7 +264,6 @@ function GachaMenu.Open(plot: number, penId: string?)
 						bump:Destroy()
 					end)
 					tween:Play()
-					Popup.Toast(if on then ("%s animals will be released when this enclosure is full, or any time on Auto."):format(rarity) else ("You'll choose what to do with %s animals."):format(rarity))
 					task.spawn(function()
 						chooseRemote:InvokeServer(plot, "AutoSell", rarity, on)
 					end)
@@ -479,7 +478,6 @@ function GachaMenu.Open(plot: number, penId: string?)
 				state = "Choosing"
 				return
 			end
-			Popup.Toast(("Your %s has moved in!"):format(won.Name))
 			popup:Close()
 		end)
 		close.Activated:Connect(function()
@@ -487,10 +485,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 				return
 			end
 			state = "Busy"
-			local ok, coins = chooseRemote:InvokeServer(plot, "Sell")
-			if ok then
-				Popup.Toast(("Released, +%s coins."):format(Economy.Format(coins or 0)))
-			end
+			chooseRemote:InvokeServer(plot, "Sell")
 			popup:Close()
 		end)
 	end
@@ -789,7 +784,6 @@ function GachaMenu.OpenHouse(plot: number, list: { { Index: number, Animal: Anim
 			busy = true
 			local ok, err = upgrades:InvokeServer("FromHouse", plot, entry.Index)
 			if ok then
-				Popup.Toast(("Your %s is back!"):format(entry.Animal.Name))
 				popup:Close()
 				onMoved()
 			else

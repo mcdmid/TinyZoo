@@ -235,7 +235,6 @@ function TravelMenu.Open()
 	local function fly(action: string, arg: any?)
 		local done, err = call(action, arg)
 		if done then
-			Popup.Toast("All aboard! ✈")
 			popup:Close()
 		elseif err then
 			Popup.Toast(err)
@@ -423,7 +422,6 @@ local function askToVisit(userId: number, friend: string, zooName: string)
 	go.Activated:Connect(function()
 		local done, msg = call("GoUser", userId)
 		if done then
-			Popup.Toast("All aboard! ✈")
 			popup:Close()
 		elseif msg then
 			Popup.Toast(msg)

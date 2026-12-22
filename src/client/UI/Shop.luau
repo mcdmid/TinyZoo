@@ -225,7 +225,8 @@ function Shop.Start()
 	local lastPack = player:GetAttribute("StarterPack")
 	player:GetAttributeChangedSignal("StarterPack"):Connect(function()
 		local now = player:GetAttribute("StarterPack")
-		if type(now) == "number" and now > (if type(lastPack) == "number" then lastPack else 0) then
+		-- (From nothing to a number is the save loading, not a purchase.)
+		if type(now) == "number" and type(lastPack) == "number" and now > lastPack then
 			Popup.Toast(if player:GetAttribute("TutorialDone") == true
 				then "🎁 Your starter pack is here! Tap Build, then Enclosures, to place it."
 				else "🎁 Your starter pack is here! It'll be in the Build menu once Nikki's shown you round.")
@@ -235,16 +236,22 @@ function Shop.Start()
 	local lastVip = player:GetAttribute("VipUntil")
 	player:GetAttributeChangedSignal("VipUntil"):Connect(function()
 		local now = player:GetAttribute("VipUntil")
-		if type(now) == "number" and now > (if type(lastVip) == "number" then lastVip else 0) then
+		if type(now) == "number" and type(lastVip) == "number" and now > lastVip then
 			Popup.Toast("⭐ A VIP is on the way! Double coins while they're here.")
 		end
 		lastVip = now
 	end)
+	-- A pack's pass is checked on every join (nothing, then true): only a change from false
+	-- to true is a purchase, so the thank-you shows once (Cam, 22 Dec).
 	for _, pack in Config.DecorPacks do
-		player:GetAttributeChangedSignal("Pass_" .. pack.Key):Connect(function()
-			if player:GetAttribute("Pass_" .. pack.Key) == true then
+		local key = "Pass_" .. pack.Key
+		local was = player:GetAttribute(key)
+		player:GetAttributeChangedSignal(key):Connect(function()
+			local now = player:GetAttribute(key)
+			if now == true and was == false then
 				Popup.Toast(("%s %s pack is yours! Find it in Build, then Packs."):format(pack.Icon, pack.Name))
 			end
+			was = now
 		end)
 	end
 end

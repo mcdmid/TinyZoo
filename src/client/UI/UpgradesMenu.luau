@@ -246,7 +246,6 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 		local ok, result = remote:InvokeServer("BuyLuck", plot)
 		busy = false
 		if ok then
-			Popup.Toast(("%s luck is now level %d!"):format(pen.ZoneName, result))
 			refreshLuck()
 		else
 			Popup.Toast(result or "Couldn't upgrade luck.")
