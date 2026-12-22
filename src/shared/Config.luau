@@ -87,11 +87,10 @@ Config.Animals = {
 	DenDoorTurn = 0, -- quarter turns from the den model's front to its doorway (fix if it's wrong)
 }
 
--- The ticket office at the zoo entrance. Visitors only come once it's built. The starting
--- coins cover a first enclosure and a first animal with just enough left over for this.
--- If a new player has spent too much, the zookeeper chips in the rest (it's never a dead end).
+-- The ticket office at the zoo entrance. Visitors only come once it's built. It's free:
+-- Nikki pays for it out of Grandma's tin, so the player keeps all their coins.
 Config.TicketOffice = {
-	Cost = 50,
+	Cost = 0,
 }
 
 -- Zoo rating = visitors per minute. Every enclosure adds PerEnclosure, and every animal adds

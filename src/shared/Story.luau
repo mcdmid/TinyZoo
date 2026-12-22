@@ -16,7 +16,7 @@ Story.Intro = {
 -- After the first animal has moved in.
 Story.FirstAnimal = {
 	"Look at them! They're settling in already.",
-	"Now let's open the gates. Buy the ticket office at the entrance and visitors will start to arrive.",
+	"Now let's get some visitors in. Open the ticket office at the entrance and they'll start to arrive.",
 }
 
 -- After the ticket office is built.
@@ -27,7 +27,7 @@ Story.TicketOffice = {
 	"No rush, though. Grow the zoo however you like. Your grandmother would be so proud.",
 }
 
--- If the ticket office costs more than the player has left, she pays the difference.
+-- The ticket office is free: she pays for it out of Grandma's tin.
 Story.ChippedIn = "Nikki chipped in the rest. Thank you, Grandma's tin!"
 
 -- What she says if you talk to her again, by current objective.
@@ -187,7 +187,7 @@ Story.Objectives = {
 	MeetKeeper = "Say hello to Zookeeper Nikki",
 	BuildPen = "Build your first enclosure",
 	GetAnimal = "Get your first animal",
-	TicketOffice = "Buy the ticket office",
+	TicketOffice = "Open the ticket office",
 } :: { [string]: string }
 
 return Story

@@ -176,11 +176,11 @@ local function render(now: State, pop: boolean)
 		anchor.CFrame = CFrame.new(ground + Vector3.new(0, 3, 0))
 		anchor.Parent = model
 
-		sign(anchor, ("Ticket office  ·  %d coins"):format(Config.TicketOffice.Cost))
+		sign(anchor, "Ticket office  ·  Free")
 
 		local prompt = Instance.new("ProximityPrompt")
-		prompt.ObjectText = ("Ticket office (%d coins)"):format(Config.TicketOffice.Cost)
-		prompt.ActionText = "Buy"
+		prompt.ObjectText = "Ticket office (free)"
+		prompt.ActionText = "Open"
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.HoldDuration = 0
 		prompt.MaxActivationDistance = 16
@@ -209,22 +209,10 @@ function TicketOfficeService.Buy(player: Player)
 	if not data or data.TicketOffice or #data.Animals == 0 then
 		return
 	end
-	-- It's the step that starts the money coming in, so never let a new player get stuck:
-	-- if they've spent too much, the zookeeper pays the difference.
-	local cost = Config.TicketOffice.Cost
-	local chippedIn = false
-	if data.Coins < cost then
-		cost = data.Coins
-		chippedIn = true
-	end
-	if not PlayerData.SpendCoins(player, cost, "TicketOffice") then
-		return
-	end
+	-- Free: Nikki pays for it out of Grandma's tin, so the player keeps their coins.
 	data.TicketOffice = true
 	render("Bought", true)
-	if chippedIn then
-		PlotService.Notify(player, Story.ChippedIn)
-	end
+	PlotService.Notify(player, Story.ChippedIn)
 	task.delay(1.4, function()
 		if player.Parent then
 			ZookeeperService.Say(player, "TicketOffice", Story.TicketOffice)
