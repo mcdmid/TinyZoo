@@ -37,6 +37,10 @@ function DevTools.Start()
 				data.GiftDay = 0
 				PlayerData.Refresh(player)
 			end
+		elseif action == "TestAway" then
+			-- As if they'd just come back after a long time away (Nikki's greeting and the coins).
+			local OfflineEarnings = require(script.Parent:WaitForChild("OfflineEarnings")) :: any
+			OfflineEarnings.TestAway(player)
 		elseif action == "TestStamp" then
 			-- A pretend zoo visit, to see the passport fill up (and its presents).
 			local PassportService = require(script.Parent:WaitForChild("PassportService")) :: any

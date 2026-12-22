@@ -25,6 +25,7 @@ local UpgradeService = require(Services:WaitForChild("UpgradeService"))
 local ZooRating = require(Services:WaitForChild("ZooRating"))
 local CoinPop = require(Services:WaitForChild("CoinPop"))
 local EconomyLog = require(Services:WaitForChild("EconomyLog"))
+local OfflineEarnings = require(Services:WaitForChild("OfflineEarnings"))
 local Landmarks = require(Shared:WaitForChild("Landmarks"))
 local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
@@ -48,8 +49,9 @@ local grids: { [string]: PathGrid.Grid } = {} -- path cells, by the areas owned 
 local mood: Amenities.Mood = Amenities.Mood({}, 0)
 local wishList: (data: PlayerData.Data) -> string?
 
--- scaled: multiply by the visitors' happiness (fees, not snacks).
-local function payOwner(amount: number, from: BasePart, reason: string, scaled: boolean?)
+-- scaled: multiply by the visitors' happiness (fees, not snacks). boost: an enclosure's bronze
+-- token boost; like the whole-zoo boost, it doesn't count towards offline earnings.
+local function payOwner(amount: number, from: BasePart, reason: string, scaled: boolean?, boost: number?)
 	local owner = PlotService.GetOwner()
 	if amount <= 0 or not owner then
 		return
@@ -57,6 +59,10 @@ local function payOwner(amount: number, from: BasePart, reason: string, scaled: 
 	if scaled then
 		amount = math.max(1, math.floor(amount * mood.Pay + 0.5))
 	end
+	if not from:FindFirstChild("VipTag") then
+		OfflineEarnings.Record(amount)
+	end
+	amount *= boost or 1
 	local data = PlotService.ZooData()
 	if data then
 		amount *= UpgradeService.ZooBoostFor(data)
@@ -263,10 +269,7 @@ local function watchPlot(v: Visitor, plot: number)
 		fee += Economy.ViewFee(animal.Rarity, zone)
 	end
 	local data = PlotService.ZooData()
-	if data then
-		fee *= UpgradeService.BoostFor(data, plot)
-	end
-	payOwner(fee, v.Part, "ViewFee", true)
+	payOwner(fee, v.Part, "ViewFee", true, if data then UpgradeService.BoostFor(data, plot) else 1)
 end
 
 -- Walks a cell route, smoothed so they cut corners and keep off the grid lines, each

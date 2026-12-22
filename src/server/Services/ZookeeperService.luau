@@ -232,6 +232,7 @@ local pos = Landmarks.KeeperPosition
 local look = Landmarks.KeeperLooksAt
 local pauseUntil = 0 -- she stops while someone talks to her
 local faceWhilePaused: Vector3? = nil
+local WELCOME_HOLD = 25 -- longest (seconds) her welcome back holds up other windows
 local nudgeFor: Player? = nil -- a player she's about to go and see
 local resetting = false
 
@@ -642,7 +643,37 @@ local function onDialogueDone(player: Player, id: unknown)
 	local data = PlayerData.Get(player)
 	if id == "Intro" and data then
 		data.MetKeeper = true
+	elseif id == "WelcomeBack" then
+		player:SetAttribute("WelcomingBack", nil)
 	end
+end
+
+-- Greets a returning keeper with what the zoo made while they were away (OfflineEarnings).
+-- The WelcomingBack attribute holds back other windows until they've read it.
+function ZookeeperService.WelcomeBack(player: Player, lines: { string })
+	player:SetAttribute("WelcomingBack", true)
+	task.delay(WELCOME_HOLD, function()
+		player:SetAttribute("WelcomingBack", nil)
+	end)
+	task.spawn(function()
+		while player.Parent and not player.Character do
+			task.wait(0.2)
+		end
+		-- She waits where she is and turns to them, rather than setting off on her rounds.
+		local character = player.Character
+		local hrp = character and character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
+		if hrp then
+			faceWhilePaused = hrp.Position
+			pauseUntil = os.clock() + Config.Zookeeper.GreetDelay + 8
+		end
+		task.wait(Config.Zookeeper.GreetDelay)
+		while player.Parent and talking[player] ~= nil do
+			task.wait(0.5)
+		end
+		if player.Parent then
+			ZookeeperService.Say(player, "WelcomeBack", lines)
+		end
+	end)
 end
 
 -- Says hello to a new player a moment after they first appear in the car park.

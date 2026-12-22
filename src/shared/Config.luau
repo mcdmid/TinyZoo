@@ -358,6 +358,19 @@ Config.Boost = {
 	MaxMinutes = 60,
 }
 
+-- Offline earnings (Cam, 22 Dec): while the keeper is away from their zoo it keeps making Share
+-- of its usual coins, for up to MaxHours. The usual coins are measured while they play
+-- (server OfflineEarnings), without any boosts. Nikki tells them the total when they're back.
+Config.OfflineEarnings = {
+	Share = 0.2,
+	MaxHours = 4,
+	MinMinutes = 10, -- shorter trips earn nothing, so she doesn't greet you after every flight
+	-- The usual coins a minute is a running average over about this many minutes of play.
+	AverageMinutes = 5,
+	-- A zoo starts each visit empty, so for this long a slow minute doesn't lower the average.
+	WarmUpMinutes = 3,
+}
+
 -- Visiting other zoos by code (VisitService, client VisitMenu).
 Config.Visiting = {
 	CodeLength = 5,
