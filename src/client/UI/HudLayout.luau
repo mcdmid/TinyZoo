@@ -4,6 +4,7 @@
 --   Touch (Cam's phone and iPad test, 21 Dec): the pills are in the top bar, the four menu
 --   buttons are a small square in the top-left corner, and Build sits under Settings in the
 --   top right. That keeps the bottom-left clear for the thumbstick and leaves the middle for the zoo.
+-- Cam, 22 Dec: the round buttons 10% smaller (52, 66 and 46 before), the pills 15% smaller.
 -- Everything here hides while building with touch (the TouchBuilding attribute).
 
 local Players = game:GetService("Players")
@@ -16,11 +17,11 @@ local HudLayout = {}
 local GAP, EDGE = 10, 8
 
 -- Settings and Build, one above the other in the top-right corner on touch.
-HudLayout.CornerButton = 46
+HudLayout.CornerButton = 41
 
 -- Side of the round menu buttons on touch.
 local function menuSize(): number
-	return if Theme.IsPhone() then 52 else 66
+	return if Theme.IsPhone() then 47 else 59
 end
 
 -- How wide that square is.

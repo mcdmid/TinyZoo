@@ -18,6 +18,7 @@ local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
 local Prompts = {}
 
 local WIDTH, HEIGHT = 300, 72
+local TOUCH_SCALE = 0.85 -- the bubbles are 15% smaller on touch (Cam, 22 Dec)
 
 local GAMEPAD_NAMES: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.ButtonA] = "A",
@@ -81,6 +82,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 		return
 	end
 	local touch = inputType == Enum.ProximityPromptInputType.Touch
+	local full = if touch then TOUCH_SCALE else 1
 	-- Some prompts read differently for visitors from other zoos (e.g. bronze tokens).
 	local plots = Workspace:FindFirstChild("ZooPlots")
 	local ownerId = if plots then plots:GetAttribute("OwnerId") else nil
@@ -97,7 +99,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 		local slot = Instance.new("Frame")
 		slot.Name = "Prompt"
 		slot.BackgroundTransparency = 1
-		slot.Size = UDim2.fromOffset(WIDTH, HEIGHT)
+		slot.Size = UDim2.fromOffset(WIDTH, HEIGHT * full)
 		dockCount += 1
 		slot.LayoutOrder = dockCount
 		board = slot
@@ -194,9 +196,9 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 
 	-- Pop in.
 	local scale = Instance.new("UIScale")
-	scale.Scale = 0.5
+	scale.Scale = 0.5 * full
 	scale.Parent = bubble
-	TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = full }):Play()
 
 	-- Holding: fill the badge, and squish the bubble a little.
 	local conns: { RBXScriptConnection } = {}
@@ -207,7 +209,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 			fillTween = TweenService:Create(fill, TweenInfo.new(prompt.HoldDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromScale(1, 1) })
 			;(fillTween :: Tween):Play()
 		end
-		TweenService:Create(scale, TweenInfo.new(0.1), { Scale = 0.94 }):Play()
+		TweenService:Create(scale, TweenInfo.new(0.1), { Scale = 0.94 * full }):Play()
 	end))
 	table.insert(conns, prompt.PromptButtonHoldEnded:Connect(function()
 		if fillTween then
@@ -215,11 +217,11 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 			fillTween = nil
 		end
 		TweenService:Create(fill, TweenInfo.new(0.15), { Size = UDim2.fromScale(0, 0) }):Play()
-		TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = full }):Play()
 	end))
 	table.insert(conns, prompt.Triggered:Connect(function()
-		scale.Scale = 1.12
-		TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		scale.Scale = 1.12 * full
+		TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = full }):Play()
 	end))
 
 	-- Tapping (or clicking) the bubble uses the prompt, so phones don't need a key.
@@ -252,7 +254,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	for _, c in conns do
 		c:Disconnect()
 	end
-	TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0.3 }):Play()
+	TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0.3 * full }):Play()
 	task.delay(0.16, function()
 		board:Destroy()
 	end)

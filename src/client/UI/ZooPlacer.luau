@@ -9,13 +9,11 @@
 --     Bunting and string lights take two clicks: the first post, then the second, 2 to 7
 --     squares away (Cam, 21 Dec).
 -- A see-through ghost follows the mouse, green when it fits, red when it doesn't.
--- Touch (Cam, 21 Dec) has its own view and gestures (BuildCamera): the ghost starts on a free
--- spot in the middle of the screen; drag it, or tap somewhere to send it there, then press
--- Place (or tap the ghost). The next one is ready beside it. Paths: drag a finger to draw a
--- straight line or a corner, which goes down when you let go. Dragging anywhere else slides
--- the view; two fingers slide, pinch and twist it.
--- With no item picked it's move mode: tap an enclosure (on bought land), building or decoration
--- to pick it up, then put it down somewhere else for free, or sell it for its coins back.
+-- Touch (Cam, 22 Dec): the ghost stays in front of you (BuildAhead). Walk and turn the camera
+-- to aim it, then press Place. Paths: Place lays the tile in front of you; hold it and walk to
+-- draw a straight line or a corner, which goes down when you let go.
+-- With no item picked it's move mode: click or tap an enclosure (on bought land), building or
+-- decoration (or face it and press Pick up) to pick it up, then put it down somewhere else for free, or sell it for its coins back.
 -- The server makes the real checks (AmenityService, ZooBuildService); this is only the preview.
 
 local Players = game:GetService("Players")
@@ -38,7 +36,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Economy"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
-local BuildCamera = require(script.Parent:WaitForChild("BuildCamera"))
+local BuildAhead = require(script.Parent:WaitForChild("BuildAhead"))
 local BuildControls = require(script.Parent:WaitForChild("BuildControls"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -61,12 +59,12 @@ local BAD = Color3.fromRGB(240, 90, 90)
 local GROUND = ZooLand.Ground
 local CELL = ZooLand.Cell
 local PATH_COLOR = Color3.fromRGB(226, 150, 82)
-local MAX_STROKE = 40 -- path tiles in one touch drag (the server takes 60 at a time)
-local FINGERS = "Two fingers move and zoom"
+local MAX_STROKE = 40 -- path tiles in one held line (the server takes 60 at a time)
+local REACH = 10 -- touch: how much further away tilting the camera up puts the ghost
 
 type Spot = { X: number, Z: number, Ok: boolean, Reason: string? }
 
--- A path being drawn with a finger: from the first cell to the one under the finger.
+-- A path being drawn by holding Place: from the first cell to the one in front of you now.
 type Stroke = { From: { number }, To: { number }, AlongX: boolean?, Cells: { { number } }, Ghosts: Folder }
 
 type State = {
@@ -88,9 +86,7 @@ type State = {
 	From: Vector3?, -- bunting and string lights: the first post, once it's chosen
 	SpanKey: string?, -- what the ghost of one shows now, so it's only rebuilt when that changes
 	Hover: Model?,
-	View: BuildCamera.Session?, -- the touch view, while building with touch
-	Aim: Vector3?, -- touch: where on the ground the ghost is
-	Grab: Vector3, -- touch: from the finger to the ghost, so it doesn't jump when you grab it
+	Ahead: BuildAhead.Session?, -- while building with touch
 	Stroke: Stroke?,
 	Busy: boolean,
 	Painting: boolean,
@@ -270,13 +266,16 @@ local function setTitle(s: State)
 	-- Bunting and string lights don't: their two posts say which way they run.
 	local span = spanOf(tool)
 	s.RotateButton.Visible = tool ~= nil and not (tool.Kind == "Path" and s.Erase) and span == nil
-	s.PlaceButton.Visible = touch and tool ~= nil and tool.Kind ~= "Path"
+	s.PlaceButton.Visible = touch
+	icon(s.PlaceButton, if tool then "Tick" else "Hand")
+	caption(s.PlaceButton, if not tool then "Pick up" elseif tool.Kind == "Path" and s.Erase then "Dig up" else "Place")
 	s.SellButton.Visible = tool ~= nil and tool.Move ~= nil and tool.Kind ~= "Enclosure"
 	if not tool then
 		s.Title.Text = "Move mode"
-		s.Hint.Text = ("%s an enclosure, building or decoration to pick it up and move it"):format(Theme.Verb())
+		s.Hint.Text = if touch then "Face something or tap it to pick it up"
+			else "Click an enclosure, building or decoration to pick it up and move it"
 		icon(s.ModeButton, "Plus")
-		caption(s.ModeButton, "Place", "X")
+		caption(s.ModeButton, if touch then "Add" else "Place", "X")
 		return
 	end
 	icon(s.ModeButton, "Hand")
@@ -285,7 +284,7 @@ local function setTitle(s: State)
 		local info = ZooLand.DecorById[tool.Id :: string]
 		s.Title.Text = if tool.Move then ("Moving: %s"):format(info.Name)
 			else ("%s %s  ·  %s"):format(info.Icon, info.Name, if info.Price > 0 then Economy.Format(info.Price) .. " coins" else "free")
-		local verb = if touch then "Drag it into place, then Place," else "Click"
+		local verb = if touch then "Press Place" else "Click"
 		if s.From then
 			s.Hint.Text = ("%s to put up the second post, %d to %d squares away"):format(verb, Config.ZooDecor.SpanMin, Config.ZooDecor.SpanMax)
 			icon(s.ModeButton, "Cross")
@@ -307,36 +306,36 @@ local function setTitle(s: State)
 			else ZooLand.DecorById[tool.Id :: string].Name
 		s.Title.Text = ("Moving: %s"):format(name)
 		s.Hint.Text = if tool.Kind == "Enclosure" then "Its animals and decor come too. Turn the sign to face your path"
-			elseif touch then "Drag it where it should go, then Place. Or sell it back"
+			elseif touch then "Walk to where it should go, then Place"
 			else "Click where it should go. Or sell it for its coins back"
 		return
 	end
 	if tool.Kind == "Path" then
 		if s.Erase then
 			s.Title.Text = "⛏ Dig up paths"
-			s.Hint.Text = if touch then "Tap or drag over paths to dig them up (coins back)" else "Click or drag over path tiles to dig them back to grass (coins back)"
+			s.Hint.Text = if touch then "Hold Dig up and walk to clear a line (coins back)" else "Click or drag over path tiles to dig them back to grass (coins back)"
 			icon(s.ModeButton, "Plus")
 			caption(s.ModeButton, "Lay paths", "X")
 		else
 			local style = ZooLand.PathStyleById[tool.Id or Config.Land.DefaultPathStyle]
 			s.Title.Text = ("%s %s  ·  %s"):format(style.Icon, style.Name, if style.Price > 0 then Economy.Format(style.Price) .. " coins a tile" else "free")
 			local dir = if s.Turn % 2 == 0 then "one way" else "the other way"
-			s.Hint.Text = if touch then "Drag a finger to draw a path. Two fingers move the view"
+			s.Hint.Text = if touch then "Hold Place and walk to lay a line"
 				else ("Click, or hold and drag, to lay paths. R turns them (bricks run %s)"):format(dir)
 			caption(s.ModeButton, "Take up", "X")
 		end
 	elseif tool.Kind == "Enclosure" then
 		local pen = PenCatalog.ById[tool.Id :: string]
 		s.Title.Text = ("%s  ·  %s coins"):format(if pen then pen.Name else "Enclosure", Economy.Format(if pen then pen.Cost else 0))
-		s.Hint.Text = if touch then "Drag it into place and turn the sign to face your path" else "Turn it so the sign faces your path. Visitors look in from a path beside it"
+		s.Hint.Text = if touch then "Walk to aim, and turn the sign to face your path" else "Turn it so the sign faces your path. Visitors look in from a path beside it"
 	elseif tool.Kind == "Amenity" then
 		local kind = Amenities.ById[tool.Id :: string]
 		s.Title.Text = ("%s %s  ·  %s coins"):format(kind.Icon, kind.Name, Economy.Format(kind.Price))
-		s.Hint.Text = if touch then "Drag it into place. " .. FINGERS else "Click the grass or a path to place it"
+		s.Hint.Text = if touch then "Walk and look around to aim, then Place" else "Click the grass or a path to place it"
 	elseif tool.Kind == "Decor" then
 		local info = ZooLand.DecorById[tool.Id :: string]
 		s.Title.Text = ("%s %s  ·  %s"):format(info.Icon, info.Name, if info.Price > 0 then Economy.Format(info.Price) .. " coins" else "free")
-		s.Hint.Text = if touch then "Drag it into place. " .. FINGERS else "Click anywhere on the grass to place it"
+		s.Hint.Text = if touch then "Walk and look around to aim, then Place" else "Click anywhere on the grass to place it"
 	end
 end
 
@@ -349,9 +348,6 @@ local function doorsToCamera(): number
 	end
 	return if look.Z < 0 then 0 else 2
 end
-
--- Touch: puts a new ghost on the nearest free spot (defined with the other touch code below).
-local aimNewGhost: (s: State) -> ()
 
 local function setTool(s: State, tool: Tool?)
 	if s.Ghost then
@@ -375,18 +371,34 @@ local function setTool(s: State, tool: Tool?)
 		end
 	end
 	s.Highlight.Adornee = s.Ghost
-	aimNewGhost(s)
 	setTitle(s)
 end
 
 -- Pointer -----------------------------------------------------------------------------------------
 
+-- Touch: how close the middle of this can come without standing in it, whichever way it's turned.
+local function nearest(tool: Tool?): number
+	local half = CELL / 2
+	if tool and tool.Kind == "Enclosure" then
+		half = ZooPlots.Size / 2 * math.sqrt(2)
+	elseif tool and tool.Kind == "Amenity" then
+		local kind = Amenities.ById[tool.Id :: string]
+		half = math.sqrt(kind.W ^ 2 + kind.D ^ 2) * CELL / 2
+	elseif tool and tool.Kind == "Decor" then
+		half = ZooLand.DecorById[tool.Id :: string].Radius
+	end
+	return half + 3
+end
+
+-- Where the tool points on the ground: in front of the player on touch, else under the mouse.
 local function pointerGround(s: State): Vector3?
-	if s.View then
-		return s.Aim
+	local ahead = s.Ahead
+	if ahead then
+		local p = ahead.At(nearest(s.Tool), REACH)
+		return if p then Vector3.new(p.X, GROUND, p.Z) else nil
 	end
 	local pos = UserInputService:GetMouseLocation()
-	return BuildCamera.Hit(Workspace.CurrentCamera:ViewportPointToRay(pos.X, pos.Y), GROUND)
+	return BuildAhead.Hit(Workspace.CurrentCamera:ViewportPointToRay(pos.X, pos.Y), GROUND)
 end
 
 local function paint(s: State, ok: boolean)
@@ -503,8 +515,71 @@ local function updateTool(s: State)
 	if ghost:IsA("Model") then
 		ghost:PivotTo(cframe)
 	end
-	ghost.Parent = Workspace.CurrentCamera
+	-- A line being drawn shows its own tiles.
+	ghost.Parent = if s.Stroke then nil else Workspace.CurrentCamera
 	paint(s, spot.Ok)
+end
+
+local function showHover(s: State, hover: Model?)
+	s.Hover = hover
+	s.Highlight.Adornee = hover
+	paint(s, false)
+	if hover then
+		s.PlaceButton.BackgroundColor3 = Theme.Sun
+	end
+end
+
+-- Enclosures placed on bought land (the starter garden's four stay put).
+local function movablePlot(model: Instance): number?
+	local n = tonumber(string.match(model.Name, "^Plot(%d+)$") or "")
+	return if n and n > ZooPlots.FixedCount and type(model:GetAttribute("Pen")) == "string" then n else nil
+end
+
+-- Touch, move mode: the thing nearest to the spot in front of the player.
+local function thingAhead(ahead: BuildAhead.Session): Model?
+	local p = ahead.At(5, REACH)
+	if not p then
+		return nil
+	end
+	local best: Model?, bestAway = nil, 4
+	local function try(model: Instance, x: number, z: number, radius: number)
+		local away = math.max(0, Vector2.new(x - p.X, z - p.Z).Magnitude - radius)
+		if model:IsA("Model") and away < bestAway then
+			best, bestAway = model, away
+		end
+	end
+	local function each(folderName: string, fn: (model: Instance) -> ())
+		local folder = Workspace:FindFirstChild(folderName)
+		for _, model in (if folder then folder:GetChildren() else {}) do
+			fn(model)
+		end
+	end
+	each("ZooDecor", function(model)
+		local x, z, x2, z2 = model:GetAttribute("X"), model:GetAttribute("Z"), model:GetAttribute("X2"), model:GetAttribute("Z2")
+		local info = ZooLand.DecorById[model:GetAttribute("P") :: string]
+		if model:GetAttribute("ZooDecor") and info and type(x) == "number" and type(z) == "number" then
+			try(model, x, z, info.Radius)
+			if type(x2) == "number" and type(z2) == "number" then
+				try(model, x2, z2, info.Radius)
+			end
+		end
+	end)
+	each("Amenities", function(model)
+		local x, z, t = model:GetAttribute("X"), model:GetAttribute("Z"), model:GetAttribute("T")
+		local kind = Amenities.ById[model:GetAttribute("K") :: string]
+		if model:GetAttribute("Amenity") and kind and type(x) == "number" and type(z) == "number" and type(t) == "number" then
+			local at = Amenities.CFrame(kind, x, z, t, GROUND).Position
+			try(model, at.X, at.Z, math.min(kind.W, kind.D) * CELL / 2)
+		end
+	end)
+	each("ZooPlots", function(model)
+		local n = movablePlot(model)
+		local at = n and ZooPlots.Centres[n]
+		if at then
+			try(model, at.X, at.Z, ZooPlots.Size / 2)
+		end
+	end)
+	return best
 end
 
 -- What the pointer is on in move mode (touch passes where the tap was).
@@ -531,18 +606,14 @@ local function updateRemove(s: State, tap: Vector2?)
 				hover = inst
 				break
 			end
-			-- Enclosures placed on bought land (the starter garden's four stay put).
-			local n = if inst:IsA("Model") then tonumber(string.match(inst.Name, "^Plot(%d+)$") or "") else nil
-			if n and n > ZooPlots.FixedCount and type(inst:GetAttribute("Pen")) == "string" then
-				hover = inst :: Model
+			if inst:IsA("Model") and movablePlot(inst) then
+				hover = inst
 				break
 			end
 			inst = inst.Parent
 		end
 	end
-	s.Hover = hover
-	s.Highlight.Adornee = hover
-	paint(s, false)
+	showHover(s, hover)
 end
 
 -- Doing it ------------------------------------------------------------------------------------------
@@ -651,9 +722,6 @@ local function confirm(text: string, yes: string): boolean
 	return result
 end
 
--- Touch: after placing one, the next is ready on a free spot beside it (defined below).
-local hopAlong: (s: State, tool: Tool) -> ()
-
 local function act(s: State)
 	if s.Busy then
 		return
@@ -699,10 +767,6 @@ local function act(s: State)
 	local from = s.From
 	if spanOf(tool) and not from then
 		s.From = Vector3.new(spot.X, GROUND, spot.Z)
-		if s.View then
-			-- The second post starts a little way off, ready to drag.
-			s.Aim = (s.From :: Vector3) + s.View.Right() * CELL * (Config.ZooDecor.SpanMin + 1)
-		end
 		setTitle(s)
 		return
 	end
@@ -754,9 +818,6 @@ local function act(s: State)
 		s.From = nil -- ready for the next one
 		setTitle(s)
 	end
-	if ok and state == s and s.View and tool.Kind ~= "Enclosure" then
-		hopAlong(s, tool)
-	end
 	if not ok then
 		Popup.Toast(err or "Couldn't place that.")
 	elseif tool.Kind == "Enclosure" then
@@ -768,68 +829,8 @@ end
 
 -- Touch -------------------------------------------------------------------------------------------
 
--- The nearest free spot to a point, at least minAway from it, trying the screen's right first.
-local function freeSpot(s: State, tool: Tool, from: Vector3, step: number, minAway: number): Vector3?
-	local view = s.View
-	if not view then
-		return nil
-	end
-	local span = spanOf(tool)
-	local right = view.Right()
-	local up = Vector3.new(right.Z, 0, -right.X)
-	for ring = 0, 8 do
-		if ring * step >= minAway then
-			for _, d in { right, -right, -up, up, right - up, right + up, -right - up, -right + up } do
-				local p = from + d * ring * step
-				local ok
-				if span then
-					local x, z = ZooLand.SnapPost(p.X, p.Z)
-					ok = ZooLand.CheckPost(landState(s), x, z, if tool.Move then tool.Move.Index else nil)
-				else
-					ok = evaluate(s, tool, p).Ok
-				end
-				if ok then
-					return p
-				end
-				if ring == 0 then
-					break
-				end
-			end
-		end
-	end
-	return nil
-end
-
-function aimNewGhost(s: State)
-	local view, tool = s.View, s.Tool
-	if not view then
-		return
-	end
-	if not tool or tool.Kind == "Path" then
-		s.Aim = nil -- nothing to show until a finger's down
-	elseif not tool.Move then
-		local focus = view.Focus()
-		s.Aim = freeSpot(s, tool, focus, CELL, 0) or focus
-	end
-end
-
-function hopAlong(s: State, tool: Tool)
-	local at = s.Aim
-	if not at then
-		return
-	end
-	local step = CELL
-	if tool.Kind == "Amenity" then
-		local kind = Amenities.ById[tool.Id :: string]
-		step = math.max(kind.W, kind.D) * CELL
-	elseif tool.Kind == "Decor" then
-		step = math.max(2, ZooLand.DecorById[tool.Id :: string].Radius * 2 + 0.5)
-	end
-	s.Aim = freeSpot(s, tool, at, step, step) or at
-end
-
--- The cells from one to another: straight, or round one corner. The first way you drag is the
--- way it sets off, so a wobbly finger still draws a tidy path, and dragging back shortens it.
+-- The cells from one to another: straight, or round one corner. The first way you walk is the
+-- way it sets off, so a wobbly walk still lays a tidy path, and walking back shortens it.
 local function strokeCells(stroke: Stroke): { { number } }
 	local x, z = stroke.From[1], stroke.From[2]
 	local dx, dz = stroke.To[1] - x, stroke.To[2] - z
@@ -905,141 +906,44 @@ local function endStroke(s: State, lay: boolean)
 	flushPaths(s)
 end
 
-local function beginStroke(s: State, pos: Vector2): boolean
-	local view = s.View
-	local p = view and view.Ground(pos)
-	if not p then
-		return false
+-- Holding Place with a path: a line from the tile in front of you to wherever you walk.
+local function beginStroke(s: State)
+	local spot = s.Spot
+	if not spot then
+		return
 	end
-	local cx, cz = ZooLand.CellOf(p.X, p.Z)
+	endStroke(s, false)
 	local ghosts = Instance.new("Folder")
 	ghosts.Name = "PathStroke"
 	ghosts.Parent = Workspace.CurrentCamera
-	local stroke: Stroke = { From = { cx, cz }, To = { cx, cz }, Cells = {}, Ghosts = ghosts }
+	local stroke: Stroke = { From = { spot.X, spot.Z }, To = { spot.X, spot.Z }, Cells = {}, Ghosts = ghosts }
 	s.Stroke = stroke
 	drawStroke(s, stroke)
-	return true
 end
 
--- Picks up the thing under a tap in move mode: its ghost starts right where it stands.
-local function pickUpAt(s: State, pos: Vector2)
-	updateRemove(s, pos)
-	local model = s.Hover
-	if not model then
-		return
-	end
-	act(s)
-	local tool = s.Tool
-	local move = tool and tool.Move
-	if not tool or not move then
-		return
-	end
-	if tool.Kind == "Enclosure" then
-		s.Aim = ZooPlots.Centres[move.Plot :: number]
-	elseif tool.Kind == "Amenity" then
-		s.Aim = Amenities.CFrame(Amenities.ById[tool.Id :: string], move.X :: number, move.Z :: number, s.Turn, GROUND).Position
-	else
-		s.Aim = Vector3.new(model:GetAttribute("X") :: number, GROUND, model:GetAttribute("Z") :: number)
+local function followStroke(s: State)
+	local stroke, spot = s.Stroke, s.Spot
+	if stroke and spot and (stroke.To[1] ~= spot.X or stroke.To[2] ~= spot.Z) then
+		stroke.To = { spot.X, spot.Z }
+		drawStroke(s, stroke)
 	end
 end
 
-local function startView(s: State)
-	local character = Players.LocalPlayer.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local at = if root then root.Position else Workspace.CurrentCamera.CFrame.Position
-	-- The view can go anywhere on the land you own, and a little past it.
-	local bounds = { MinX = math.huge, MaxX = -math.huge, MinZ = math.huge, MaxZ = -math.huge }
-	local owned = landState(s).Owned
-	for _, area in ZooAreas.List do
-		if area.Id == "Starter" or owned[area.Id] then
-			bounds.MinX = math.min(bounds.MinX, area.Bounds.MinX - 10)
-			bounds.MaxX = math.max(bounds.MaxX, area.Bounds.MaxX + 10)
-			bounds.MinZ = math.min(bounds.MinZ, area.Bounds.MinZ - 10)
-			bounds.MaxZ = math.max(bounds.MaxZ, area.Bounds.MaxZ + 10)
-		end
-	end
-	at = Vector3.new(math.clamp(at.X, bounds.MinX, bounds.MaxX), GROUND, math.clamp(at.Z, bounds.MinZ, bounds.MaxZ))
-	local function onGhost(pos: Vector2): boolean
-		local ghost = s.Ghost
-		return ghost ~= nil and ghost.Parent ~= nil and ghost:IsA("Model") and BuildCamera.Touches(ghost, pos)
-	end
-	local tool = s.Tool
-	s.View = BuildCamera.Begin(at, if tool and tool.Kind == "Enclosure" then 85 else 55, bounds, {
-		Pick = function(pos)
-			local current = s.Tool
-			if not current then
-				return nil
-			elseif current.Kind == "Path" then
-				return "Paint"
-			end
-			return if onGhost(pos) then "Ghost" else nil
-		end,
-		Tap = function(pos)
-			local current = s.Tool
-			if s.Busy and not (current and current.Kind == "Path") then
-				return
-			end
-			if not current then
-				pickUpAt(s, pos)
-			elseif current.Kind == "Path" then
-				if beginStroke(s, pos) then
-					endStroke(s, true)
-				end
-			elseif current.Kind ~= "Enclosure" and onGhost(pos) then
-				act(s) -- tapping the ghost is the same as Place
-			else
-				s.Aim = (s.View :: BuildCamera.Session).Ground(pos) or s.Aim
-			end
-		end,
-		DragStart = function(kind, pos)
-			if kind == "Paint" then
-				beginStroke(s, pos)
-			else
-				local p = (s.View :: BuildCamera.Session).Ground(pos)
-				s.Grab = if p and s.Aim then s.Aim - p else Vector3.zero
-			end
-		end,
-		DragMove = function(kind, pos)
-			local p = (s.View :: BuildCamera.Session).Ground(pos)
-			if not p then
-				return
-			end
-			if kind == "Paint" then
-				local stroke = s.Stroke
-				local cx, cz = ZooLand.CellOf(p.X, p.Z)
-				if stroke and (stroke.To[1] ~= cx or stroke.To[2] ~= cz) then
-					stroke.To = { cx, cz }
-					drawStroke(s, stroke)
-				end
-			elseif not s.Busy then
-				s.Aim = p + s.Grab
-			end
-		end,
-		DragEnd = function(kind)
-			if kind == "Paint" then
-				endStroke(s, true)
-			end
-		end,
-		DragCancel = function(kind)
-			if kind == "Paint" then
-				endStroke(s, false)
-			end
-		end,
-	})
-	aimNewGhost(s)
-end
-
--- Starts or ends the touch view when the player changes between touch and a mouse.
-local function syncView(s: State)
+-- Starts or ends touch building when the player changes between touch and a mouse.
+local function syncTouch(s: State)
 	local touch = Theme.IsTouch()
-	if touch and not s.View then
-		startView(s)
-	elseif not touch and s.View then
+	if touch and not s.Ahead then
+		s.Ahead = BuildAhead.Begin(function(pos)
+			if not s.Tool and not s.Busy then
+				updateRemove(s, pos)
+				act(s)
+			end
+		end)
+	elseif not touch and s.Ahead then
 		endStroke(s, false)
-		local view = s.View
-		s.View = nil
-		s.Aim = nil
-		view.Stop()
+		local ahead = s.Ahead
+		s.Ahead = nil
+		ahead.Stop()
 	end
 end
 
@@ -1060,8 +964,8 @@ function ZooPlacer.Stop()
 	if s.Stroke then
 		s.Stroke.Ghosts:Destroy()
 	end
-	if s.View then
-		s.View.Stop()
+	if s.Ahead then
+		s.Ahead.Stop()
 	end
 	s.Highlight:Destroy()
 	s.Controls.Destroy()
@@ -1103,9 +1007,7 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 		From = nil,
 		SpanKey = nil,
 		Hover = nil,
-		View = nil,
-		Aim = nil,
-		Grab = Vector3.zero,
+		Ahead = nil,
 		Stroke = nil,
 		Busy = false,
 		Painting = false,
@@ -1122,10 +1024,8 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 
 	local function toggleMode()
 		local current = s.Tool
+		endStroke(s, false)
 		if s.From then
-			if s.View then
-				s.Aim = s.From
-			end
 			s.From = nil -- pick the first post again
 			setTitle(s)
 		elseif current and current.Move then
@@ -1185,15 +1085,37 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 		end
 	end))
 	table.insert(s.Conns, controls.Place.Activated:Connect(function()
-		if s.Spot then
+		local current = s.Tool
+		if current and current.Kind == "Path" then
+			return -- laid when the finger lifts, below
+		elseif current or s.Hover then
 			act(s)
 		else
-			Popup.Toast("Tap a spot on the ground first.")
+			Popup.Toast("Walk up to something first.")
 		end
+	end))
+	-- Paths go down when Place is let go, wherever the finger is by then.
+	local holding: InputObject? = nil
+	table.insert(s.Conns, controls.Place.InputBegan:Connect(function(input)
+		local current = s.Tool
+		if input.UserInputType == Enum.UserInputType.Touch and not holding and current and current.Kind == "Path" then
+			holding = input
+			beginStroke(s)
+		end
+	end))
+	table.insert(s.Conns, UserInputService.InputEnded:Connect(function(input)
+		if input == holding then
+			holding = nil
+			endStroke(s, input.UserInputState ~= Enum.UserInputState.Cancel)
+		end
+	end))
+	table.insert(s.Conns, UserInputService.WindowFocusReleased:Connect(function()
+		holding = nil
+		endStroke(s, false)
 	end))
 	local inputConn = Theme.OnInputChanged(function()
 		if state == s then
-			syncView(s)
+			syncTouch(s)
 			setTitle(s)
 		end
 	end)
@@ -1206,7 +1128,7 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 			return
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
-			if s.View then
+			if s.Ahead then
 				return
 			end
 			if s.Tool and (s.Tool :: Tool).Kind == "Path" then
@@ -1237,6 +1159,7 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 		end
 		if s.Tool then
 			updateTool(s)
+			followStroke(s)
 			local spot = s.Spot
 			if s.Painting and spot then
 				paintTo(s, spot.X, spot.Z)
@@ -1246,7 +1169,11 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 				sinceFlush = 0
 				flushPaths(s)
 			end
-		elseif not s.View then
+		elseif s.Ahead then
+			if not s.Busy then
+				showHover(s, thingAhead(s.Ahead))
+			end
+		else
 			updateRemove(s)
 		end
 	end))

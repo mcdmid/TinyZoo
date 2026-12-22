@@ -371,7 +371,8 @@ function Hud.Start()
 	local function fitTopRow()
 		-- Settings keeps the right-hand end of the bar.
 		local wide = 30 + 128 + 32 + 88 + 32 + 100
-		topFit.Scale = math.clamp((topGui.AbsoluteSize.X - 66) / wide, 0.6, if Theme.IsPhone() then 1 else 1.1)
+		-- 15% smaller than they were (Cam, 22 Dec).
+		topFit.Scale = math.clamp((topGui.AbsoluteSize.X - 66) / wide, 0.6, if Theme.IsPhone() then 0.85 else 0.935)
 	end
 	topGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitTopRow)
 	HudLayout.Watch(function()

@@ -187,7 +187,7 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 			return type(coins) ~= "number" or coins >= price
 		end
 		if current == "Paths" then
-			sub.Text = (if Theme.IsTouch() then "Drag a finger" else "Click and drag") .. " to lay paths. Lay another style over a path to swap it."
+			sub.Text = (if Theme.IsTouch() then "Hold Place and walk" else "Click and drag") .. " to lay paths. Lay another style over a path to swap it."
 			if not needLand() then
 				for i, style in ZooLand.PathStyles do
 					local priceText = if style.Price > 0 then ("%s a tile"):format(Economy.Format(style.Price)) else "Free"
