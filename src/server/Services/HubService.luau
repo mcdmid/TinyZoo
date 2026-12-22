@@ -15,6 +15,7 @@ local Airplane = require(Shared:WaitForChild("Airplane"))
 local ZooCard = require(Shared:WaitForChild("ZooCard"))
 local VisitService = require(script.Parent:WaitForChild("VisitService"))
 local IslandKit = require(script.Parent:WaitForChild("IslandKit"))
+local EarlyArrivals = require(script.Parent:WaitForChild("EarlyArrivals"))
 
 local HubService = {}
 
@@ -182,6 +183,7 @@ local function buildIsland()
 	boardsFolder.Name = "Billboards"
 	boardsFolder.Parent = world
 	world.Parent = Workspace
+	EarlyArrivals.MoveTo(spawn.CFrame)
 end
 
 -- One billboard: posts, a wooden frame with heart pins for its likes, a name plank, and the

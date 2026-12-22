@@ -18,6 +18,11 @@
 --     A tour lists itself in OnlineZoos with T = true so later visitors join the same tour,
 --     but a live zoo always takes the entry over.
 --
+--   * Joining a friend from Roblox (their profile's Join button) no longer drops you straight into
+--     the zoo they're in (Cam, 21 Dec): Roblox still lands you on their server first, so a "taking
+--     you to your zoo" card covers the screen while you're flown home, and your own car park then
+--     asks if you'd like to visit (teleport data Ask).
+--
 -- One place runs both kinds of server: a zoo, or Zoo Island (HubService). Teleports carry
 -- {Mode, A = reserved server access code}. Teleports don't work in Studio.
 
@@ -421,7 +426,11 @@ local function flyToZoo(player: Player, userId: number): (boolean, any)
 	return teleport(player, options)
 end
 
-function VisitService.GoHome(player: Player): (boolean, any)
+-- What to ask someone once they're home: fly to this zoo? (They joined a friend who's there.)
+type Ask = { Zoo: number, Friend: string }
+
+-- ask: a question for their car park, if they came here by joining a friend.
+function VisitService.GoHome(player: Player, ask: Ask?): (boolean, any)
 	if mode == "Zoo" and owner() == player then
 		return false, "You're already at your zoo."
 	end
@@ -434,7 +443,7 @@ function VisitService.GoHome(player: Player): (boolean, any)
 	if not ok then
 		return false, "The airplane couldn't take off. Try again in a moment."
 	end
-	return teleport(player, reserved(code, { Mode = "Zoo", Home = true }))
+	return teleport(player, reserved(code, { Mode = "Zoo", Home = true, Ask = ask }))
 end
 
 -- Flies to a Zoo Island server with room, or opens a new one.
@@ -907,6 +916,86 @@ local function sparkleAll()
 	mirrorBoosts()
 end
 
+-- Joining a friend ---------------------------------------------------------------------------------
+
+-- The zoo of userId in the online list right now, if any (T = true for a tour of it).
+local function onlineEntry(userId: number): any
+	if not online then
+		return nil
+	end
+	local ok, entry = pcall(function()
+		return (online :: MemoryStoreSortedMap):GetAsync(tostring(userId))
+	end)
+	return if ok and type(entry) == "table" and type(entry.J) == "string" and entry.J ~= "" then entry else nil
+end
+
+-- In the player's own car park: would they like to fly to the zoo their friend is in?
+local function askToVisit(player: Player, ask: Ask)
+	-- A brand new keeper hears Nikki's hello first, so two windows never overlap.
+	while true do
+		local data = PlayerData.Get(player)
+		if not (data and player.Parent) then
+			return
+		end
+		if data.MetKeeper then
+			break
+		end
+		task.wait(1)
+	end
+	task.wait(1.5)
+	if not player.Parent then
+		return
+	end
+	local entry = onlineEntry(ask.Zoo)
+	if not entry then
+		PlotService.Notify(player, ("%s has left that zoo. Tap your airplane to visit friends any time ✈"):format(ask.Friend))
+		return
+	end
+	local allowed, why = gateAllows(player, ask.Zoo, entry.G, entry.N)
+	if not allowed then
+		if why then
+			PlotService.Notify(player, why)
+		end
+		return
+	end
+	openTravel:FireClient(player, {
+		Ask = ask.Zoo,
+		Friend = ask.Friend,
+		ZooName = if type(entry.N) == "string" then entry.N else ask.Friend,
+	})
+end
+
+-- The friend this player followed here from Roblox, or nil if they came any other way (Play, or
+-- one of our own flights, which always carry a Mode).
+local function followedId(player: Player, tdata: any): number?
+	if type(tdata) == "table" and tdata.Mode ~= nil then
+		return nil
+	end
+	return if player.FollowUserId ~= 0 then player.FollowUserId else nil
+end
+
+-- Which zoo to ask about once they're home: the one shown here if the friend is here (it may be
+-- someone else's, if the friend is visiting too), otherwise the friend's own.
+local function askFor(friendId: number): Ask?
+	local friend = Players:GetPlayerByUserId(friendId)
+	if friend then
+		local h = host()
+		return { Zoo = if h then h.Id else friendId, Friend = friend.DisplayName }
+	end
+	-- Friend on a server Roblox can't join directly (a zoo they flew to, or Zoo Island):
+	-- Roblox puts the follower on a public server instead.
+	local entry = onlineEntry(friendId)
+	if entry and not entry.T then
+		return { Zoo = friendId, Friend = if type(entry.N) == "string" then entry.N else "Your friend" }
+	end
+	return nil
+end
+
+-- Is this someone else's zoo to the player?
+local function isGuest(player: Player): boolean
+	return tourHost ~= nil or (owner() ~= nil and owner() ~= player)
+end
+
 local function joined(player: Player)
 	local ok, join = pcall(function()
 		return player:GetJoinData()
@@ -915,15 +1004,36 @@ local function joined(player: Player)
 	if type(tdata) == "table" and type(tdata.A) == "string" and game.PrivateServerId ~= "" then
 		accessCode = tdata.A
 	end
+	local friendId = if mode == "Zoo" and not RunService:IsStudio() then followedId(player, tdata) else nil
+	if friendId and isGuest(player) then
+		openTravel:FireClient(player, { Cover = true }) -- straight away, while their save loads
+	end
 	local function ready()
+		if friendId and isGuest(player) then
+			local ask = askFor(friendId)
+			if ask and ask.Zoo == player.UserId then
+				ask = nil -- the friend is looking round the player's own zoo
+			end
+			local ok, err = VisitService.GoHome(player, ask)
+			if not ok then
+				-- Couldn't take off: they're in their friend's zoo, so let them look round.
+				openTravel:FireClient(player, { Cover = false })
+				if type(err) == "string" then
+					PlotService.Notify(player, err)
+				end
+			end
+			return
+		end
+		if friendId then
+			openTravel:FireClient(player, { Cover = false }) -- the keeper left meanwhile: this is their zoo now
+		end
 		ensureCode(player)
 		-- One zoo per server (Cam, 21 Dec: server size). A stranger who lands in someone else's
 		-- public zoo from the Play button goes to a zoo of their own; a full zoo sends extras home.
 		if mode == "Zoo" and not RunService:IsStudio() and owner() ~= nil and owner() ~= player then
 			local visiting = type(tdata) == "table" and (tdata.Visit ~= nil or tdata.Tour ~= nil)
-			local following = player.FollowUserId ~= 0
 			local msg: string? = nil
-			if game.PrivateServerId == "" and not visiting and not following then
+			if game.PrivateServerId == "" and not visiting then
 				msg = "Taking you to your own zoo! ✈"
 			elseif #Players:GetPlayers() > cfg.ZooPlayers then
 				msg = "This zoo is full right now, so we're flying you home ✈"
@@ -945,6 +1055,22 @@ local function joined(player: Player)
 			mirrorZoo()
 			task.delay(3, sparkleAll)
 			task.delay(5, saveCard, player)
+			-- They joined a friend: ask about it here, in their own car park.
+			local ask: Ask? = nil
+			local sent = if type(tdata) == "table" then tdata.Ask else nil
+			if type(sent) == "table" and type(sent.Zoo) == "number" and type(sent.Friend) == "string" then
+				ask = { Zoo = sent.Zoo, Friend = sent.Friend }
+			elseif friendId then
+				ask = askFor(friendId)
+			end
+			if ask and ask.Zoo ~= player.UserId then
+				local question: Ask = ask
+				task.spawn(function()
+					askToVisit(player, question)
+				end)
+			elseif RunService:IsStudio() and Config.Dev.JoinAskInStudio then
+				openTravel:FireClient(player, { Ask = player.UserId, Friend = "Your friend", ZooName = "Your friend" })
+			end
 		end
 	end
 	if player:GetAttribute("DataLoaded") then
