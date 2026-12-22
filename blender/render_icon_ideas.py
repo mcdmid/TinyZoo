@@ -18,14 +18,19 @@ from lib import Vox  # noqa: E402
 import kit  # noqa: E402
 import pens20 as PZ  # noqa: E402
 import render_store_art as R  # noqa: E402
+import visitors as VI  # noqa: E402
 
 FAST = '--fast' in sys.argv
+MID = '--mid' in sys.argv  # 1600px: enough for the animals in the wide store thumbnails
 OUT = sys.argv[1]
 ONLY = [a for a in sys.argv[2:] if not a.startswith('--')]
 
 
 def animal(name, turn=0):
-    v = kit.make(R.spec_of(name))
+    if name.startswith('visitor:'):
+        v = VI.visitor(**VI.VISITORS[int(name.split(':')[1])][1])
+    else:
+        v = kit.make(R.spec_of(name))
     if turn:
         v = lib.rot(v, turn, size=max(16, max(k[0] for k in v.d) + 1))
     xs = [k[0] for k in v.d]
@@ -38,7 +43,8 @@ def animal(name, turn=0):
 
 def scene(items, name, target, dist, elev, azim, lens=50, fence=False):
     lib.reset()
-    lib.setup_scene(res=(900, 900) if FAST else (3000, 3000), samples=12 if FAST else 128)
+    lib.setup_scene(res=(900, 900) if FAST else (1600, 1600) if MID else (3000, 3000),
+                    samples=12 if FAST else 96 if MID else 128)
     s = bpy.context.scene
     s.render.film_transparent = True
     for ob in list(bpy.data.objects):
@@ -75,3 +81,18 @@ for fname, nm, turn, elev, azim in HEROES:
     if ONLY and fname not in ONLY and nm not in ONLY:
         continue
     scene([(nm, 0, 0, 0, turn)], fname, (0.55, 0.5, 0.62), 6.0, elev, azim, lens=60)
+
+# Extra cut-outs for the bold wide store thumbnails (Cam, 22 Dec: icon and thumbnails sorted).
+# Framed automatically from each model's size.
+EXTRA = [
+    ('cut_giraffe.png', 'Giraffe Calf'), ('cut_penguin.png', 'Penguin'), ('cut_tiger.png', 'Tiger Cub'),
+    ('cut_elephant.png', 'Elephant Calf'), ('cut_fox.png', 'Fox Kit'), ('cut_bunny.png', 'Moon Bunny'),
+    ('cut_vis_balloon.png', 'visitor:1'), ('cut_vis_icecream.png', 'visitor:2'), ('cut_vis_camera.png', 'visitor:3'),
+    ('cut_vis_ears.png', 'visitor:8'),
+]
+for fname, nm in EXTRA:
+    if not ONLY or fname not in ONLY and nm not in ONLY:
+        continue
+    _, w, d, h = animal(nm)
+    big = max(w, d, h) / 16
+    scene([(nm, 0, 0, 0, 0)], fname, (w / 32, d / 32, h / 32), 2.6 * big + 0.6, 8, -24, lens=60)
