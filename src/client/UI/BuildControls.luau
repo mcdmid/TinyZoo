@@ -13,6 +13,8 @@ local Theme = require(script.Parent:WaitForChild("Theme"))
 
 local BuildControls = {}
 
+local HINT_TIME = 5 -- seconds a hint stays up on touch
+
 export type Controls = {
 	Gui: ScreenGui,
 	Title: TextLabel,
@@ -65,9 +67,32 @@ function BuildControls.Create(name: string, menuName: string, modeName: string):
 	Theme.Stroke(top, 3)
 	local title = Theme.Label(top, "", UDim2.new(1, -40, 0, 34), UDim2.fromOffset(20, 6))
 	Theme.MaxText(title, 28)
+	title.BackgroundColor3 = Theme.Panel
+	Theme.Round(title, 999)
+	Theme.Stroke(title, 2.5)
+	local titleEdge = title:FindFirstChildOfClass("UIStroke") :: UIStroke
+	titleEdge.Enabled = false
 	local hint = Theme.Body(top, "", 15, UDim2.new(1, -40, 0, 22), UDim2.fromOffset(20, 44))
-	hint.TextScaled = true
-	Theme.MaxText(hint, 15)
+	-- Touch: the title is its own small one-line pill, and the hint is loose text under it that goes away
+	-- after a few seconds (Cam, 22 Dec: the big pill was "way too big").
+	local hintEdge = Instance.new("UIStroke")
+	hintEdge.Color = Theme.Panel
+	hintEdge.Thickness = 2.5
+	hintEdge.Enabled = false
+	hintEdge.Parent = hint
+	local hintShown = 0
+	local function showHint()
+		hintShown += 1
+		hint.Visible = true
+		local this = hintShown
+		if Theme.IsTouch() then
+			task.delay(HINT_TIME, function()
+				if this == hintShown and Theme.IsTouch() then
+					hint.Visible = false
+				end
+			end)
+		end
+	end
 
 	local middle = Instance.new("Frame")
 	middle.Name = "Buttons"
@@ -126,10 +151,23 @@ function BuildControls.Create(name: string, menuName: string, modeName: string):
 			rotate.AnchorPoint = Vector2.new(0.5, 1)
 			rotate.Size = UDim2.fromOffset(turnSize, turnSize)
 			rotate.Position = UDim2.new(1, -(jumpLeft - jump / 2), 1, -(jumpTop + 48))
-			top.Size = UDim2.fromOffset(math.clamp(gui.AbsoluteSize.X - 2 * (2 * size + 70), 220, 460), 66)
-			top.Position = UDim2.new(0.5, 0, 0, 6)
-			title.Size = UDim2.new(1, -40, 0, 28)
-			hint.Position = UDim2.fromOffset(20, 36)
+			top.Visible = false
+			title.Parent = gui
+			title.AnchorPoint = Vector2.new(0.5, 0)
+			title.BackgroundTransparency = 0
+			titleEdge.Enabled = true
+			title.AutomaticSize = Enum.AutomaticSize.X
+			title.TextScaled = false
+			title.TextSize = 16
+			title.Size = UDim2.fromOffset(0, 28)
+			title.Position = UDim2.new(0.5, 0, 0, 4)
+			Theme.Pad(title, 0, 14, 0, 14)
+			hint.Parent = gui
+			hint.AnchorPoint = Vector2.new(0.5, 0)
+			hint.Size = UDim2.fromOffset(math.max(200, gui.AbsoluteSize.X - 2 * (2 * size + 60)), 16)
+			hint.Position = UDim2.new(0.5, 0, 0, 37)
+			hint.TextSize = 13
+			hintEdge.Enabled = true
 		else
 			for order, button in { rotate, mode, place, sell, menu, done } do
 				local size = if button == place then 84 else 62
@@ -141,13 +179,31 @@ function BuildControls.Create(name: string, menuName: string, modeName: string):
 			middleScale.Scale = math.min(1, (view.X - 300) / 460)
 			top.Size = UDim2.fromOffset(math.min(520, view.X - 24), 74)
 			top.Position = UDim2.new(0.5, 0, 0, 12)
+			top.Visible = true
+			title.Parent = top
+			title.AnchorPoint = Vector2.zero
+			title.BackgroundTransparency = 1
+			titleEdge.Enabled = false
+			title.AutomaticSize = Enum.AutomaticSize.None
+			title.TextScaled = true
 			title.Size = UDim2.new(1, -40, 0, 34)
+			title.Position = UDim2.fromOffset(20, 6)
+			Theme.Pad(title, 0)
+			hint.Parent = top
+			hint.AnchorPoint = Vector2.zero
+			hint.Size = UDim2.new(1, -40, 0, 22)
 			hint.Position = UDim2.fromOffset(20, 44)
+			hint.TextSize = 15
+			hintEdge.Enabled = false
 		end
+		showHint()
 		BuildControls.Caption(rotate, "Turn", "R")
 		BuildControls.Caption(done, "Done", "Q")
 	end
-	local conns: { RBXScriptConnection } = { camera:GetPropertyChangedSignal("ViewportSize"):Connect(relayout) }
+	local conns: { RBXScriptConnection } = {
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(relayout),
+		hint:GetPropertyChangedSignal("Text"):Connect(showHint),
+	}
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui") -- first, so its size is known
 	local inputConn = Theme.OnInputChanged(relayout) -- also lays out now
 	if inputConn then
