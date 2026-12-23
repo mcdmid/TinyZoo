@@ -54,7 +54,7 @@ Config.ZonePrices = {
 -- animal of that rarity from the enclosure's zone. Spin prices are in Config.ZonePrices.
 Config.Gacha = {
 	RarityWeights = { Common = 50, Uncommon = 30, Rare = 14, Epic = 5, Legendary = 1 } :: { [string]: number },
-	SpinSeconds = 4.5, -- how long the slot machine reel spins before it lands
+	SpinSeconds = 3, -- how long the reel of crates spins (the suspense is in the crate opening)
 	-- A full enclosure can still spin. The new animal is then released for a few coins, or
 	-- kept by setting one of the four free. Cam (16 Dec): the same small amount for every
 	-- animal of a rarity, whatever the zone, so it's never a way of making money.

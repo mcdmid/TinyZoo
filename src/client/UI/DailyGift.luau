@@ -111,7 +111,7 @@ local function open()
 			busy = false
 			return
 		end
-		Sounds.Reveal("Epic")
+		Sounds.Gift()
 		local lid = present:FindFirstChild("Lid") :: Frame
 		TweenService:Create(lid, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 			Position = UDim2.fromScale(0.75, 0.05),
