@@ -4,6 +4,7 @@
 -- to notes of a major pentatonic scale and softened with an equaliser that rolls off the
 -- harsh top end, so it sounds like a little marimba or music box. No uploaded audio needed.
 
+local ContentProvider = game:GetService("ContentProvider")
 local SoundService = game:GetService("SoundService")
 
 local Sounds = {}
@@ -61,6 +62,38 @@ local FILES: { [string]: string } = {
 	New = "", -- 0.2 s: the NEW! sticker
 }
 
+-- Zookeeper Nikki's mumble speech (Cam, 23 Dec): eight short syllables, "rbxassetid://...".
+-- Dialogue strings them together while her words appear. Empty ones are left out.
+local NIKKI: { string } = { "", "", "", "", "", "", "", "" }
+local NIKKI_VOLUME = 0.2 -- under the music (Config.Music.Volume is 0.35)
+
+local building: { Sound } = {} -- the crate's rattle and held breath, cut short when it opens
+
+-- Downloads every recording up front, so none of them plays late the first time.
+function Sounds.Load()
+	local list: { Instance } = {}
+	local function add(id: string)
+		if id ~= "" then
+			local s = Instance.new("Sound")
+			s.SoundId = id
+			table.insert(list, s)
+		end
+	end
+	for _, id in FILES do
+		add(id)
+	end
+	for _, id in NIKKI do
+		add(id)
+	end
+	if #list > 0 then
+		task.spawn(function()
+			pcall(function()
+				ContentProvider:PreloadAsync(list)
+			end)
+		end)
+	end
+end
+
 -- Plays Cam's sound for a moment, if there is one. loopFor = keep repeating for this long.
 local function playFile(name: string, speed: number?, loopFor: number?): boolean
 	local id = FILES[name]
@@ -76,6 +109,9 @@ local function playFile(name: string, speed: number?, loopFor: number?): boolean
 	s.Looped = loopFor ~= nil
 	s.Parent = SoundService
 	s:Play()
+	if name == "CrateRattle" or name == "Breath" then
+		table.insert(building, s)
+	end
 	task.delay(loopFor or 8, function()
 		s:Destroy()
 	end)
@@ -115,6 +151,12 @@ end
 local RARITY = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 function Sounds.Crate(moment: string, level: number?, seconds: number?)
 	local n = level or 1
+	if moment == "Open" then
+		for _, s in building do
+			s:Destroy()
+		end
+		table.clear(building)
+	end
 	local name = if moment == "Jump" or moment == "Open" then moment .. RARITY[n] else "Crate" .. moment
 	if moment == "Breath" or moment == "Shower" or moment == "New" then
 		name = moment
@@ -152,6 +194,32 @@ function Sounds.Crate(moment: string, level: number?, seconds: number?)
 	elseif moment == "New" then
 		run({ 12, 19 }, 0.07, 0.24, 0.7, 14)
 	end
+end
+
+-- One of Nikki's syllables, a touch higher or lower each time and never the same one twice running.
+local lastSyllable = 0
+function Sounds.Mumble()
+	local level = Players.LocalPlayer:GetAttribute("SfxVol")
+	local scale = if type(level) == "number" then level else 1
+	local ready: { number } = {}
+	for i, id in NIKKI do
+		if id ~= "" and i ~= lastSyllable then
+			table.insert(ready, i)
+		end
+	end
+	if #ready == 0 or scale <= 0 then
+		return
+	end
+	lastSyllable = ready[math.random(#ready)]
+	local s = Instance.new("Sound")
+	s.SoundId = NIKKI[lastSyllable]
+	s.Volume = NIKKI_VOLUME * scale * LOUDNESS
+	s.PlaybackSpeed = 0.94 + math.random() * 0.14
+	s.Parent = SoundService
+	s:Play()
+	task.delay(2, function()
+		s:Destroy()
+	end)
 end
 
 -- An animal pops into its enclosure: a soft low "bloop" that bends up.

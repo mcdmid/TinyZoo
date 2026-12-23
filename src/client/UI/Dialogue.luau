@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Sounds = require(script.Parent:WaitForChild("Sounds"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -23,6 +24,7 @@ local Dialogue = {}
 local MAX_WIDTH, HEIGHT = 680, 160
 local TOUCH_SIDES = 170 -- room kept clear on each side for the thumbstick and jump button
 local CHARS_PER_SECOND = 45
+local SYLLABLE = 0.13 -- seconds between the syllables she mumbles while the words appear
 
 function Dialogue.Start()
 	local gui = Instance.new("ScreenGui")
@@ -117,12 +119,27 @@ function Dialogue.Start()
 		text.MaxVisibleGraphemes = 0
 		typing = true
 		setArrow()
+		local breath = false -- a sentence has just ended
+		-- She mumbles along until the line is finished or skipped, pausing between sentences.
+		task.spawn(function()
+			while token == mine and typing and gui.Enabled do
+				if breath then
+					breath = false
+				elseif Players.LocalPlayer:GetAttribute("UiHidden") ~= true then
+					Sounds.Mumble()
+				end
+				task.wait(SYLLABLE * (0.9 + math.random() * 0.2))
+			end
+		end)
 		task.spawn(function()
 			local total = utf8.len(line) or #line
 			local shown = 0
 			while shown < total and token == mine do
 				shown += 1
 				text.MaxVisibleGraphemes = shown
+				if string.find(string.sub(line, shown, shown + 1), "^[%.!%?] ") then
+					breath = true
+				end
 				task.wait(1 / CHARS_PER_SECOND)
 			end
 			if token == mine then
