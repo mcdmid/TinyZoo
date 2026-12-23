@@ -1,21 +1,74 @@
 --!strict
 -- A small round settings button on the right edge (above Build, clear of the phone's jump
--- button). Holds the music and sound effects volume sliders.
+-- button). Holds the music and sound effects volume sliders, and the Hide UI switch.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
+local HideUi = require(script.Parent:WaitForChild("HideUi"))
 
 local SettingsButton = {}
+
+-- "Hide UI", for recording: the switch slides on, the panel closes and the screen is clear. It's
+-- always off when Settings opens, because Settings is hidden along with everything else.
+local function hideUiRow(popup: Popup.Popup, y: number)
+	local panel = popup.Panel
+	local label = Theme.Label(panel, "🎬  Hide UI", UDim2.fromOffset(200, 40), UDim2.fromOffset(40, y))
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	Theme.MaxText(label, 32)
+	local note = Theme.Body(panel, "A clear screen for recording your zoo", 15, UDim2.fromOffset(280, 20), UDim2.fromOffset(40, y + 40))
+	note.TextXAlignment = Enum.TextXAlignment.Left
+
+	local switch = Instance.new("TextButton")
+	switch.Name = "HideUi"
+	switch.Text = ""
+	switch.AutoButtonColor = false
+	switch.BackgroundColor3 = Theme.PanelDeep
+	switch.AnchorPoint = Vector2.new(1, 0.5)
+	switch.Position = UDim2.new(1, -40, 0, y + 30)
+	switch.Size = UDim2.fromOffset(88, 48)
+	switch.Parent = panel
+	Theme.Round(switch, 999)
+	Theme.Stroke(switch, 3)
+	local knob = Instance.new("Frame")
+	knob.AnchorPoint = Vector2.new(0.5, 0.5)
+	knob.BackgroundColor3 = Color3.new(1, 1, 1)
+	knob.Position = UDim2.new(0, 24, 0.5, 0)
+	knob.Size = UDim2.fromOffset(36, 36)
+	knob.Parent = switch
+	Theme.Round(knob, 999)
+	Theme.Stroke(knob, 3)
+
+	local pressed = false
+	switch.Activated:Connect(function()
+		if pressed then
+			return
+		end
+		if Popup.Placing then
+			Popup.Toast("Finish building first.")
+			return
+		end
+		pressed = true
+		local slide = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		TweenService:Create(knob, slide, { Position = UDim2.new(1, -24, 0.5, 0) }):Play()
+		TweenService:Create(switch, slide, { BackgroundColor3 = Theme.Leaf }):Play()
+		task.wait(0.25)
+		popup:Close()
+		task.wait(0.2) -- the panel's closing bounce
+		HideUi.Hide()
+	end)
+end
 
 local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Settings") :: RemoteEvent
 
 local function open()
 	local player = Players.LocalPlayer
-	local popup = Popup.Open("SettingsMenu", 460, 300, { Title = "Settings", TitleColor = Theme.Sky })
+	local Music = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("Music"))
+	local popup = Popup.Open("SettingsMenu", 460, if Music.HasTracks() then 316 else 342, { Title = "Settings", TitleColor = Theme.Sky })
 	local panel = popup.Panel
 	-- One row per slider: a label, a cosy track with a round knob, and the percentage. Dragging
 	-- changes the attribute at once (so you hear it); the server saves it when you let go.
@@ -89,9 +142,9 @@ local function open()
 	end
 	row("🎵  Music", "MusicVol", 44)
 	row("🔔  Sound effects", "SfxVol", 134)
-	local Music = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("Music"))
+	hideUiRow(popup, 230)
 	if not Music.HasTracks() then
-		local note = Theme.Body(panel, "Music is coming soon!", 15, UDim2.new(1, -80, 0, 22), UDim2.fromOffset(40, 228))
+		local note = Theme.Body(panel, "Music is coming soon!", 15, UDim2.new(1, -80, 0, 22), UDim2.fromOffset(40, 300))
 		note.TextXAlignment = Enum.TextXAlignment.Left
 	end
 end

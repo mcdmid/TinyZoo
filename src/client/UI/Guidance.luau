@@ -2,7 +2,7 @@
 -- A soft, sparkly trail of little diamonds along the path from the player to their current
 -- objective (the server sets the "ObjectiveTarget" attribute). It follows the walkable path
 -- using Roblox pathfinding, falls back to a straight line, and hides when there's no
--- objective or the player has arrived. Only this player sees it.
+-- objective, the player has arrived or the UI is hidden (HideUi). Only this player sees it.
 
 local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
@@ -103,7 +103,7 @@ function Guidance.Start()
 		local target = player:GetAttribute("ObjectiveTarget")
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if typeof(target) ~= "Vector3" or not root then
+		if typeof(target) ~= "Vector3" or not root or player:GetAttribute("UiHidden") == true then
 			layOut({})
 			lastTarget = nil
 			return

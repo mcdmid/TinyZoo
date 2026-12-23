@@ -34,6 +34,13 @@ local openCount = 0
 -- Set by ZooPlacer and DecorPlacer while they're running.
 Popup.Placing = false
 
+-- The world's prompts show unless a menu is open, something is being placed (build mode keeps
+-- them off until it ends) or the UI is hidden for recording (HideUi).
+function Popup.UpdatePrompts()
+	ProximityPromptService.Enabled = openCount <= 0 and not Popup.Placing
+		and Players.LocalPlayer:GetAttribute("UiHidden") ~= true
+end
+
 function Popup.Open(name: string, width: number, height: number, options: Options?): Popup
 	local opts: Options = options or {}
 	local gui = Instance.new("ScreenGui")
@@ -122,7 +129,7 @@ function Popup.Open(name: string, width: number, height: number, options: Option
 
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	openCount += 1
-	ProximityPromptService.Enabled = false
+	Popup.UpdatePrompts()
 
 	local closed = false
 	function popup.Close(_self: Popup)
@@ -132,11 +139,7 @@ function Popup.Open(name: string, width: number, height: number, options: Option
 		closed = true
 		fitConn:Disconnect()
 		openCount -= 1
-		if openCount <= 0 then
-			openCount = 0
-			-- Not while placing something: build mode keeps the prompts off until it ends.
-			ProximityPromptService.Enabled = not Popup.Placing
-		end
+		Popup.UpdatePrompts()
 		TweenService:Create(fit, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = fit.Scale * 0.5 }):Play()
 		TweenService:Create(dim, TweenInfo.new(0.18), { BackgroundTransparency = 1 }):Play()
 		task.delay(0.2, function()
