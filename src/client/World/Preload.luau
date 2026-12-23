@@ -6,7 +6,13 @@
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local AnimalCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("AnimalCatalog"))
+local ModelView = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("ModelView"))
+
 local Preload = {}
+
+-- A new player's first gacha is this zone's, so its few animals go before everything.
+local FIRST_ZONE = "01_Garden"
 
 -- Sets under ReplicatedStorage.Assets, in the order they're wanted.
 local FIRST = { "Buildings", "Decor", "WorldKit", "PenKit", "Pens", "Paths", "Characters", "Visitors", "Scenery" }
@@ -36,6 +42,16 @@ function Preload.Start()
 		if not assets then
 			return
 		end
+		if not game:IsLoaded() then
+			game.Loaded:Wait() -- ModelView looks through Assets once, so it must all be there
+		end
+		local starters = {}
+		for _, a in AnimalCatalog do
+			if a.Zone == FIRST_ZONE then
+				table.insert(starters, a.Id)
+			end
+		end
+		ModelView.Load(starters)
 		local done: { [Instance]: boolean } = {}
 		for _, name in FIRST do
 			local set = assets:FindFirstChild(name)

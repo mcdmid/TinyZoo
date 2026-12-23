@@ -55,7 +55,7 @@ local function makeCard(parent: Instance, animal: AnimalCatalog.Animal?, index: 
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Size = UDim2.fromOffset(CARD_W, CARD_H)
 	frame.Position = UDim2.new(0, (index - 1) * SPACING + CARD_W / 2, 0.5, 0)
-	frame.BackgroundColor3 = if animal then Color3.new(1, 1, 1) else Color3.fromRGB(255, 244, 206)
+	frame.BackgroundColor3 = if animal then Theme.PreviewSky else Color3.fromRGB(255, 244, 206) -- sky blue, so white animals show up
 	frame.Parent = parent
 	Theme.Round(frame, 18)
 	Theme.Stroke(frame, 3, Theme.PanelStroke)
@@ -108,6 +108,13 @@ function GachaMenu.Open(plot: number, penId: string?)
 		Popup.Toast("No animals for this zone yet.")
 		return
 	end
+
+	-- Any of these could come out of a crate, so start downloading them all now.
+	local ids = {}
+	for i, a in pool do
+		ids[i] = a.Id
+	end
+	ModelView.Load(ids)
 
 	-- This zone's odds at the player's luck level (the Luck button below), plus the daily
 	-- gift's extra luck while it lasts.
@@ -585,6 +592,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 			Theme.CoinText(spin, spinText)
 			return
 		end
+		ModelView.Load({ won.Id }) -- another try, if it failed when the menu opened
 		close.Visible = false
 		spin.Position = UDim2.new(UDim.new(0.5, -165), BUTTON_Y)
 		oddsButton.Visible = false
@@ -644,9 +652,9 @@ function GachaMenu.Open(plot: number, penId: string?)
 	-- Auto-roll (Robux game pass, Cam 16 Dec): a toggle at the top. On, it spins again and
 	-- again: new animals move straight in, ticked rarities are released, and it pauses when
 	-- the enclosure is full (you choose who stays), or when coins run out.
-	local autoButton = Theme.Button(panel, "🔁 Auto", Theme.ButtonCream, UDim2.fromOffset(130, 40), UDim2.new(1, if #fromHouse > 0 then -402 else -162, 0, 20))
+	local autoButton = Theme.Button(panel, "🔁 Auto", Theme.Lilac, UDim2.fromOffset(130, 40), UDim2.new(1, if #fromHouse > 0 then -402 else -162, 0, 20))
 	autoButton.ZIndex = 4
-	autoButton.TextSize = 20
+	Theme.Pad(autoButton, 7, 12, 10, 12) -- bigger words than the usual padding leaves room for
 	if #fromHouse > 0 then
 		sub.Size = UDim2.new(1, -440, 0, 24)
 	else
@@ -655,7 +663,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 	function setAuto(on: boolean)
 		auto = on
 		autoButton.Text = if on then "⏸ Stop" else "🔁 Auto"
-		autoButton.BackgroundColor3 = if on then Theme.Lilac else Theme.ButtonCream
+		autoButton.BackgroundColor3 = if on then Theme.Peach else Theme.Lilac
 	end
 	function autoNext()
 		if not auto or state ~= "Ready" or not popup.Gui.Parent then

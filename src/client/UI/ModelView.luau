@@ -2,6 +2,7 @@
 -- Shows game models inside UI using ViewportFrames: animals, enclosures, and everything in the
 -- Build menu. Always the very models the game places, so a card never promises something else.
 
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -31,6 +32,36 @@ function ModelView.Template(name: string): BasePart?
 		templates = found
 	end
 	return (templates :: { [string]: BasePart })[name]
+end
+
+-- Downloading models ahead of time: Roblox otherwise fetches one only when it's first drawn, so
+-- it pops in seconds late (Studio test, 23 Dec: a crate opened on nothing).
+local loads: { [string]: "Loading" | "Loaded" } = {}
+
+-- Starts fetching these models, without waiting. One that failed before is tried again.
+function ModelView.Load(names: { string })
+	for _, name in names do
+		local template = if loads[name] then nil else ModelView.Template(name)
+		if template then
+			loads[name] = "Loading"
+			task.spawn(function()
+				local good = true
+				local ok = pcall(function()
+					ContentProvider:PreloadAsync({ template }, function(_, status: Enum.AssetFetchStatus)
+						if status == Enum.AssetFetchStatus.Failure or status == Enum.AssetFetchStatus.TimedOut then
+							good = false
+						end
+					end)
+				end)
+				loads[name] = if ok and good then "Loaded" else nil
+			end)
+		end
+	end
+end
+
+-- Whether there's still a download worth waiting for.
+function ModelView.IsLoading(name: string): boolean
+	return loads[name] == "Loading"
 end
 
 local function newViewport(parent: GuiObject): (ViewportFrame, Camera)
