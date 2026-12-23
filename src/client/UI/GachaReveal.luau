@@ -1,9 +1,9 @@
 --!strict
 -- The big gacha moment (Cam, 23 Dec: "if you get an epic or legendary, you're genuinely so
--- excited"). Rare, Epic and Legendary animals go past on the reel as mystery crates. When the
--- reel lands on one, the crate flies out to the middle of a darkened screen and rattles with
--- light leaking between its planks: blue (Rare), then maybe a jump to purple (Epic), then
--- maybe another to gold (Legendary). It holds its breath, bursts open, and the animal leaps out.
+-- excited"). Every card on the reel is the same mystery crate. The one it lands on flies out
+-- and rattles with light leaking between its planks: grey (Common), then maybe a jump to green
+-- (Uncommon), blue (Rare), purple (Epic) and gold (Legendary), the room darkening as it climbs.
+-- It holds its breath, bursts open, and the animal leaps out. Common and Uncommon are quick.
 --
 -- Built for phones: one 3D view, plain frames for confetti (fewer on touch), and everything is
 -- moved by a single per-frame function that goes away with the stage. Sounds are in Sounds.luau.
@@ -33,7 +33,6 @@ export type Options = {
 	From: GuiObject?, -- the reel card the crate flies out of
 	Quick: boolean?, -- Auto-roll: quicker build-up (gold always gets the full show)
 	AutoClose: boolean?, -- carry on by itself instead of waiting for a tap
-	OnDark: (() -> ())?, -- called once the screen is dark, to tidy up what's behind
 }
 
 -- Timings (seconds). Cam's sounds are made to these: change them together.
@@ -47,15 +46,19 @@ type Step = {
 	Stay: number, -- how long the animal is shown before carrying on by itself
 	Guard: number, -- taps are ignored for this long after it opens, so nobody skips it by accident
 	Confetti: number,
+	Dim: number, -- how see-through the dark backdrop is
 	Beams: number, -- beam transparency once open
 	Title: number, -- size of the rarity's name
 }
 local STEPS: { Step } = {
-	{ Rarity = "Rare", Color = Color3.fromRGB(86, 164, 255), Shake = 0.6, Hold = 0.2, Force = 0.5, Stay = 1.1, Guard = 0.5, Confetti = 22, Beams = 0.72, Title = 60 },
-	{ Rarity = "Epic", Color = Color3.fromRGB(190, 104, 255), Shake = 0.8, Hold = 0.25, Force = 0.8, Stay = 1.9, Guard = 0.8, Confetti = 40, Beams = 0.6, Title = 74 },
-	{ Rarity = "Legendary", Color = Color3.fromRGB(255, 196, 48), Shake = 1.1, Hold = 0.45, Force = 1.25, Stay = 3.4, Guard = 1.2, Confetti = 60, Beams = 0.45, Title = 80 },
+	{ Rarity = "Common", Color = Color3.fromRGB(214, 222, 198), Shake = 0.3, Hold = 0.1, Force = 0.3, Stay = 0.8, Guard = 0.35, Confetti = 10, Dim = 0.2, Beams = 0.9, Title = 46 },
+	{ Rarity = "Uncommon", Color = Color3.fromRGB(122, 218, 98), Shake = 0.35, Hold = 0.12, Force = 0.4, Stay = 0.9, Guard = 0.4, Confetti = 16, Dim = 0.17, Beams = 0.8, Title = 52 },
+	{ Rarity = "Rare", Color = Color3.fromRGB(86, 164, 255), Shake = 0.6, Hold = 0.2, Force = 0.5, Stay = 1.1, Guard = 0.5, Confetti = 22, Dim = 0.14, Beams = 0.72, Title = 60 },
+	{ Rarity = "Epic", Color = Color3.fromRGB(190, 104, 255), Shake = 0.8, Hold = 0.25, Force = 0.8, Stay = 1.9, Guard = 0.8, Confetti = 40, Dim = 0.09, Beams = 0.6, Title = 74 },
+	{ Rarity = "Legendary", Color = Color3.fromRGB(255, 196, 48), Shake = 1.1, Hold = 0.45, Force = 1.25, Stay = 3.4, Guard = 1.2, Confetti = 60, Dim = 0.05, Beams = 0.45, Title = 80 },
 }
-local LEVEL: { [string]: number } = { Rare = 1, Epic = 2, Legendary = 3 }
+local LEVEL: { [string]: number } = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 }
+local GUESS = { "What's inside?", "Uncommon…", "Rare…", "Epic…!", "LEGENDARY?!" }
 
 local DESIGN_W, DESIGN_H = 720, 480 -- the stage's own size, scaled to fit the screen
 local MIDDLE = Vector2.new(DESIGN_W / 2, 238)
@@ -64,11 +67,6 @@ local VIEW_W, VIEW_H, VIEW_ANGLE = 1120, 620, 38.2
 local CAMERA_FAR, CAMERA_NEAR = 24, 20 -- studs from the crate, and from the animal
 local BACKDROP = Color3.fromRGB(38, 26, 52)
 local WHITE = Color3.new(1, 1, 1)
-
--- True for the rarities that come in a mystery crate.
-function GachaReveal.IsBig(rarity: string): boolean
-	return LEVEL[rarity] ~= nil
-end
 
 local function reducedMotion(): boolean
 	local ok, on = pcall(function()
@@ -155,30 +153,6 @@ local function ring(parent: Instance, color: Color3, at: Vector2, size: number, 
 		f:Destroy()
 	end)
 	fade:Play()
-end
-
--- The small celebration for a Common or Uncommon, on the reel itself: a ring and a few bits of
--- confetti from the winning card.
-function GachaReveal.Pop(parent: GuiObject, at: Vector2, rarity: string)
-	local color = Theme.Rarity[rarity] or Theme.Sun
-	local layer = Instance.new("Frame")
-	layer.Name = "Pop"
-	layer.BackgroundTransparency = 1
-	layer.Size = UDim2.fromScale(1, 1)
-	layer.ZIndex = 8
-	layer.Parent = parent
-	local special = rarity ~= "Common"
-	ring(layer, color, at, if special then 330 else 230, 0.45)
-	local bits: { Bit } = {}
-	burst(bits, layer, color, at, if special then 20 else 9, if special then 520 else 380)
-	local conn: RBXScriptConnection
-	conn = RunService.RenderStepped:Connect(function(dt)
-		moveBits(bits, math.min(dt, 0.05))
-		if #bits == 0 or not layer:IsDescendantOf(game) then
-			conn:Disconnect()
-			layer:Destroy()
-		end
-	end)
 end
 
 -- The crate -------------------------------------------------------------------
@@ -385,7 +359,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	flash.BackgroundTransparency = 1
 	flash.ZIndex = 9
 
-	-- What it could be so far, under the crate: "Rare…", "Epic…!", "LEGENDARY?!"
+	-- What it could be so far, under the crate: see GUESS
 	local guess = Theme.Label(content, "", UDim2.fromOffset(400, 40), UDim2.fromOffset(MIDDLE.X - 200, 396))
 	guess.ZIndex = 4
 	guess.TextStrokeColor3 = BACKDROP
@@ -548,16 +522,16 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	end
 	punch.Scale = 0.36
 	step(0)
-	TweenService:Create(stage, TweenInfo.new(0.3 * fast), { BackgroundTransparency = 0.08 }):Play()
+	if from then
+		from.Visible = false -- it's this one that flies out
+	end
+	TweenService:Create(stage, TweenInfo.new(0.3 * fast), { BackgroundTransparency = STEPS[1].Dim }):Play()
 	TweenService:Create(view, fly, { Position = UDim2.fromOffset(MIDDLE.X, MIDDLE.Y) }):Play()
 	TweenService:Create(punch, fly, { Scale = 1 }):Play()
 	pause(FLY * fast)
 	if not alive() then
 		cleanUp()
 		return false
-	end
-	if options.OnDark then
-		options.OnDark()
 	end
 	Sounds.Crate("Thud")
 	quake = 8
@@ -568,26 +542,27 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 		if skip or not alive() then
 			break
 		end
-		-- Auto-roll hurries through blue and purple, but gold is always worth the wait.
-		local hurry = if i < 3 then fast else 1
+		-- Auto-roll hurries through the others, but gold is always worth the wait.
+		local hurry = if i < 5 then fast else 1
 		targetColor = s.Color
-		beamTarget = 0.16 + i * 0.1
+		beamTarget = 0.06 + i * 0.08
+		TweenService:Create(stage, TweenInfo.new(0.25), { BackgroundTransparency = s.Dim }):Play()
 		if i > 1 then
 			Sounds.Crate("Jump", i)
-			quake = 6 + i * 5
-			ring(content, s.Color, MIDDLE, 420 + i * 150, 0.5)
-			burst(bits, front, s.Color, MIDDLE, math.floor((8 + i * 4) * few), 560)
-			punch.Scale = 1.12 + i * 0.06
-			TweenService:Create(punch, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 + (i - 1) * 0.08 }):Play()
+			quake = 2 + i * 4
+			ring(content, s.Color, MIDDLE, 240 + i * 130, 0.5)
+			burst(bits, front, s.Color, MIDDLE, math.floor((2 + i * 3.5) * few), 380 + i * 40)
+			punch.Scale = 1.08 + i * 0.045
+			TweenService:Create(punch, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 + (i - 1) * 0.04 }):Play()
 		end
-		guess.Text = ({ "Rare…", "Epic…!", "LEGENDARY?!" })[i]
+		guess.Text = GUESS[i]
 		guess.TextColor3 = s.Color:Lerp(WHITE, 0.35)
 		rattle = s.Force
 		Sounds.Crate("Rattle", i, s.Shake * hurry)
 		pause(s.Shake * hurry)
 		rattle = 0
 		beamTarget *= 0.35
-		if i == 3 and not skip then
+		if i == 5 and not skip then
 			Sounds.Crate("Breath")
 		end
 		pause(s.Hold * hurry)
@@ -604,14 +579,14 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	color, targetColor = final.Color, final.Color
 	beamTarget = 1 - final.Beams
 	beamShow = 0.8
-	quake = 8 + level * 7
+	quake = 2 + level * 5
 	glow:Destroy()
 	local template = ModelView.Template(options.Id)
 	if template then
 		local part = template:Clone()
 		part.Anchored = true
 		-- Small and big animals fill the stage alike.
-		animalSize = part.Size * ((7.1 + level * 0.35) / part.Size.Magnitude)
+		animalSize = part.Size * ((6.4 + level * 0.35) / part.Size.Magnitude)
 		part.Parent = view
 		animal = part
 	end
@@ -619,14 +594,15 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	punch.Scale = 1
 	step(0)
 	Sounds.Crate("Open", level)
-	flash.BackgroundTransparency = if calm then 0.6 else 0.1
+	-- Common and Uncommon get a soft glint: the full flash belongs to the rare ones.
+	flash.BackgroundTransparency = if calm then 0.7 else ({ 0.75, 0.6, 0.3, 0.15, 0.1 })[level]
 	flash.BackgroundColor3 = final.Color:Lerp(WHITE, 0.7)
-	TweenService:Create(flash, TweenInfo.new(0.22 + level * 0.08, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()
-	ring(content, WHITE, MIDDLE, 760, 0.55)
-	ring(content, final.Color, MIDDLE, 1000, 0.8)
-	burst(bits, front, final.Color, MIDDLE, math.floor(final.Confetti * few), 620 + level * 120)
+	TweenService:Create(flash, TweenInfo.new(0.15 + level * 0.06, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()
+	ring(content, WHITE, MIDDLE, 360 + level * 80, 0.55)
+	ring(content, final.Color, MIDDLE, 400 + level * 120, 0.8)
+	burst(bits, front, final.Color, MIDDLE, math.floor(final.Confetti * few), 460 + level * 105)
 
-	slamTitle(front, string.upper(options.Rarity) .. "!", final.Title, final.Color)
+	slamTitle(front, string.upper(options.Rarity) .. (if level > 1 then "!" else ""), final.Title, final.Color)
 	local name = Theme.Label(front, options.Name, UDim2.fromOffset(DESIGN_W - 80, 46), UDim2.fromOffset(40, 390))
 	name.TextColor3 = WHITE
 	name.ZIndex = 6
@@ -639,7 +615,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	local openedAt = clock
 	-- 4. Extras, while the animal shows off.
 	task.spawn(function()
-		pause(0.55)
+		pause(if level < 3 then 0.25 else 0.55)
 		if options.New and alive() then
 			local tag = Theme.Chip(front, "NEW!", Theme.Berry, 24)
 			tag.Name = "New"
@@ -653,7 +629,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 			popIn(tag, 2.4)
 			Sounds.Crate("New")
 		end
-		if level == 3 then
+		if level == 5 then
 			-- Legendary: big stars pop up round the animal and confetti keeps falling.
 			Sounds.Crate("Shower")
 			for i, spot in { Vector2.new(-210, -60), Vector2.new(200, 60), Vector2.new(-180, 90), Vector2.new(250, -100), Vector2.new(-280, 20) } do
@@ -687,7 +663,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 		TweenService:Create(hint, TweenInfo.new(0.3), { TextTransparency = 0.15 }):Play()
 	end
 	while alive() and not tapped do
-		if options.AutoClose and clock - openedAt >= math.max(shown, final.Stay * (if level < 3 then (if options.Quick then 0.8 else 1) else 1)) then
+		if options.AutoClose and clock - openedAt >= math.max(shown, final.Stay * (if options.Quick and level < 5 then 0.8 else 1)) then
 			break
 		end
 		RunService.RenderStepped:Wait()

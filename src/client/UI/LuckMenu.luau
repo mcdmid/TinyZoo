@@ -25,6 +25,17 @@ function LuckMenu.Level(zone: string): number
 	return if type(v) == "number" then v else 0
 end
 
+-- Extra luck levels right now from the daily gift: a timed boost on every spin, or (older
+-- saves) lucky spins left in this enclosure. The server adds the same (GachaService).
+function LuckMenu.Bonus(plot: number): number
+	local player = Players.LocalPlayer
+	local rolls = player:GetAttribute("LuckyRolls")
+	local boostUntil = player:GetAttribute("LuckBoostUntil")
+	local lucky = (player:GetAttribute("LuckyPlot") == plot and type(rolls) == "number" and rolls > 0)
+		or (type(boostUntil) == "number" and boostUntil > os.time())
+	return if lucky then Config.DailyGift.LuckBonus else 0
+end
+
 function LuckMenu.Open(plot: number, penId: string)
 	local player = Players.LocalPlayer
 	local pen = PenCatalog.ById[penId]
@@ -67,9 +78,12 @@ function LuckMenu.Open(plot: number, penId: string)
 		local level = LuckMenu.Level(pen.Zone)
 		levelLabel.Text = ("Level %d of %d"):format(level, Luck.MaxLevel)
 		setStars(level)
-		local now = Luck.Weights(level)
+		local bonus = LuckMenu.Bonus(plot)
+		about.Text = ("Better odds for every %s spin."):format(pen.ZoneName)
+			.. (if bonus > 0 then (" Your gift's lucky boost (+%d) is counted."):format(bonus) else "")
+		local now = Luck.Weights(level + bonus)
 		local nextCost = Luck.NextCost(pen.Zone, level)
-		local after = if nextCost then Luck.Weights(level + 1) else nil
+		local after = if nextCost then Luck.Weights(level + bonus + 1) else nil
 		for _, rarity in Config.Rarities do
 			local text = ("%s   %s%%"):format(rarity, tostring(now[rarity]))
 			if after and after[rarity] ~= now[rarity] then

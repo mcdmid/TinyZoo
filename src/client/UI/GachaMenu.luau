@@ -1,8 +1,8 @@
 --!strict
--- The animal gacha: a slot-machine reel of silhouetted animals from the enclosure's zone.
--- Press Spin, the reel whizzes past, slows down and lands on the animal you've won, which
--- then lights up in full colour. Rare and better go past as mystery crates, and landing on one
--- plays the big crate reveal (GachaReveal). Collect sends it bouncing into the enclosure.
+-- The animal gacha: a reel of identical mystery crates (Cam, 23 Dec). Press Spin, the reel
+-- whizzes past, slows down and lands on a crate, which flies out and opens (GachaReveal):
+-- that's when you find out what you've won. Then it goes bouncing into the enclosure.
+-- The Odds button lists every animal's exact chance (OddsMenu).
 -- If the enclosure is already full, the reel then shows the four animals living there:
 -- tap one to set it free and keep the new one, or release the new one for a few coins.
 -- Ticked "Always release" rarities (per enclosure) skip the choice.
@@ -25,6 +25,7 @@ local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local LuckMenu = require(script.Parent:WaitForChild("LuckMenu"))
+local OddsMenu = require(script.Parent:WaitForChild("OddsMenu"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 local GachaReveal = require(script.Parent:WaitForChild("GachaReveal"))
 
@@ -40,70 +41,47 @@ local REEL_W, REEL_H = 572, 168
 local REEL_Y = 58
 local CARD_W, CARD_H, SPACING = 116, 146, 128
 local STRIP_LENGTH = 42
-local WIN_INDEX = 36 -- the winner's place on the strip
-
-
--- Weighted pick for the decoy cards, using the real odds.
-local function randomAnimal(pool: { AnimalCatalog.Animal }, weights: { [string]: number }): AnimalCatalog.Animal
-	local total = 0
-	for _, a in pool do
-		total += weights[a.Rarity] or 0
-	end
-	local pick = math.random() * total
-	for _, a in pool do
-		pick -= weights[a.Rarity] or 0
-		if pick <= 0 then
-			return a
-		end
-	end
-	return pool[#pool]
-end
+local START_INDEX, WIN_INDEX = 4, 36 -- where on the strip a spin starts and lands
 
 type Card = { Frame: Frame, View: ViewportFrame?, Scale: UIScale }
 
--- mystery: a crate instead of the animal, so nobody knows which rare one it is until it opens.
-local function makeCard(parent: Instance, animal: AnimalCatalog.Animal, index: number, mystery: boolean?): Card
+-- A card for an animal, or (with no animal) a mystery crate.
+local function makeCard(parent: Instance, animal: AnimalCatalog.Animal?, index: number): Card
 	local frame = Instance.new("Frame")
 	frame.Name = "Card" .. index
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Size = UDim2.fromOffset(CARD_W, CARD_H)
 	frame.Position = UDim2.new(0, (index - 1) * SPACING + CARD_W / 2, 0.5, 0)
-	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	frame.BackgroundColor3 = if animal then Color3.new(1, 1, 1) else Color3.fromRGB(255, 244, 206)
 	frame.Parent = parent
 	Theme.Round(frame, 18)
 	Theme.Stroke(frame, 3, Theme.PanelStroke)
-	-- A strip of rarity colour along the bottom, so a gold one flashing past gets a gasp.
+	-- A strip of rarity colour along the bottom. A crate has all five: it could be any of them.
 	local stripe = Instance.new("Frame")
 	stripe.Name = "Rarity"
-	stripe.BackgroundColor3 = if mystery then Color3.new(1, 1, 1) else Theme.Rarity[animal.Rarity] or Theme.PanelStroke
+	stripe.BackgroundColor3 = if animal then Theme.Rarity[animal.Rarity] or Theme.PanelStroke else Color3.new(1, 1, 1)
 	stripe.AnchorPoint = Vector2.new(0.5, 1)
 	stripe.Position = UDim2.new(0.5, 0, 1, -6)
 	stripe.Size = UDim2.new(1, -20, 0, 10)
 	stripe.Parent = frame
 	Theme.Round(stripe, 999)
-	if mystery then
-		-- All three colours it could turn out to be.
-		local mix = Instance.new("UIGradient")
-		mix.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Theme.Rarity.Rare),
-			ColorSequenceKeypoint.new(0.5, Theme.Rarity.Epic),
-			ColorSequenceKeypoint.new(1, Theme.Rarity.Legendary),
-		})
-		mix.Parent = stripe
-		frame.BackgroundColor3 = Color3.fromRGB(255, 244, 206)
-	end
 	local holder = Instance.new("Frame")
 	holder.BackgroundTransparency = 1
 	holder.Position = UDim2.fromOffset(6, 6)
 	holder.Size = UDim2.new(1, -12, 1, -24)
 	holder.Parent = frame
 	local view: ViewportFrame? = nil
-	if mystery then
-		GachaReveal.CrateIcon(holder)
+	if animal then
+		view = ModelView.Animal(holder, animal.Id)
 	else
-		local v = ModelView.Animal(holder, animal.Id)
-		v.ImageColor3 = Theme.Silhouette
-		view = v
+		local mix = Instance.new("UIGradient")
+		local colors = {}
+		for i, rarity in Config.Rarities do
+			colors[i] = ColorSequenceKeypoint.new((i - 1) / (#Config.Rarities - 1), Theme.Rarity[rarity])
+		end
+		mix.Color = ColorSequence.new(colors)
+		mix.Parent = stripe
+		GachaReveal.CrateIcon(holder)
 	end
 	local scale = Instance.new("UIScale")
 	scale.Parent = frame
@@ -129,15 +107,12 @@ function GachaMenu.Open(plot: number, penId: string?)
 	end
 
 	-- This zone's odds at the player's luck level (the Luck button below), plus the daily
-	-- gift's extra luck while this enclosure has lucky spins left.
+	-- gift's extra luck while it lasts.
 	local function luckLevel(): number
-		local rolls = player:GetAttribute("LuckyRolls")
-		local boostUntil = player:GetAttribute("LuckBoostUntil")
-		local lucky = (player:GetAttribute("LuckyPlot") == plot and type(rolls) == "number" and rolls > 0)
-			or (type(boostUntil) == "number" and boostUntil > os.time())
-		return LuckMenu.Level(pen.Zone) + (if lucky then Config.DailyGift.LuckBonus else 0)
+		return LuckMenu.Level(pen.Zone) + LuckMenu.Bonus(plot)
 	end
 	local weights = Luck.Weights(luckLevel())
+
 
 	local popup = Popup.Open("GachaMenu", WIDTH, HEIGHT, { Title = pen.ZoneName .. " Gacha", TitleColor = Theme.Berry, CloseButton = true })
 	local panel = popup.Panel
@@ -178,41 +153,12 @@ function GachaMenu.Open(plot: number, penId: string?)
 	Theme.Round(window, 22)
 	Theme.Stroke(window, 3)
 
-	-- Sun rays behind the winning card (hidden until the reveal).
-	local rays = Instance.new("Frame")
-	rays.Name = "Rays"
-	rays.AnchorPoint = Vector2.new(0.5, 0.5)
-	rays.Position = UDim2.fromScale(0.5, 0.5)
-	rays.Size = UDim2.fromOffset(1, 1)
-	rays.BackgroundTransparency = 1
-	rays.Visible = false
-	rays.Parent = window
-	for i = 1, 6 do
-		local bar = Instance.new("Frame")
-		bar.AnchorPoint = Vector2.new(0.5, 0.5)
-		bar.Size = UDim2.fromOffset(34, 420)
-		bar.Rotation = i * 30
-		bar.BackgroundColor3 = Color3.new(1, 1, 1)
-		bar.BackgroundTransparency = 0.55
-		bar.BorderSizePixel = 0
-		bar.Parent = rays
-	end
-
 	local strip = Instance.new("Frame")
 	strip.Name = "Strip"
 	strip.BackgroundTransparency = 1
 	strip.Size = UDim2.new(0, STRIP_LENGTH * SPACING, 1, 0)
 	strip.ZIndex = 2
 	strip.Parent = window
-
-	local spinRays = RunService.RenderStepped:Connect(function(dt)
-		if rays.Visible then
-			rays.Rotation += dt * 40
-		end
-	end)
-	popup.Gui.Destroying:Connect(function()
-		spinRays:Disconnect()
-	end)
 
 	-- Gold pointers above and below the middle of the reel.
 	local pointers: { UIScale } = {}
@@ -232,10 +178,17 @@ function GachaMenu.Open(plot: number, penId: string?)
 		table.insert(pointers, kick)
 	end
 
-	local result = Theme.Label(panel, "Spin to find out who's moving in!", UDim2.new(1, -60, 0, 36), UDim2.fromOffset(30, REEL_Y + REEL_H + 14))
-	Theme.MaxText(result, 30)
+	local result = Theme.Label(panel, "Who's moving in?", UDim2.new(1, -60, 0, 36), UDim2.fromOffset(30, REEL_Y + REEL_H + 14))
+	Theme.MaxText(result, 27)
+	-- Every animal's exact chance (a word on the button, not just a symbol: Roblox's rule).
+	local oddsButton = Theme.Button(panel, "Odds", Theme.Sky, UDim2.fromOffset(84, 38), UDim2.new(1, -112, 0, REEL_Y + REEL_H + 13))
+	oddsButton.ZIndex = 4
+	Theme.Pad(oddsButton, 6, 10, 9, 10)
+	oddsButton.Activated:Connect(function()
+		OddsMenu.Open(plot, pen.Id)
+	end)
 
-	local state = "Ready" -- Ready, Spinning, Won, Choosing, Released
+	local state = "Ready" -- Ready, Spinning, Won, Choosing, Busy, Closed
 	local backToReady: () -> ()
 	local auto = false -- Auto-roll (game pass): keeps spinning until stopped
 	local autoNext: () -> ()
@@ -372,31 +325,55 @@ function GachaMenu.Open(plot: number, penId: string?)
 	local luckConn = player:GetAttributeChangedSignal(Luck.Attribute(pen.Zone)):Connect(luckChanged)
 	local luckyConn = player:GetAttributeChangedSignal("LuckyRolls"):Connect(luckChanged)
 	local boostConn = player:GetAttributeChangedSignal("LuckBoostUntil"):Connect(luckChanged)
+	-- The gift's lucky boost runs out by the clock, so keep the odds true while this is open.
+	task.spawn(function()
+		local last = luckLevel()
+		while popup.Gui.Parent do
+			local now = luckLevel()
+			if now ~= last then
+				last = now
+				luckChanged()
+			end
+			task.wait(0.5)
+		end
+	end)
 	popup.Gui.Destroying:Connect(function()
 		luckConn:Disconnect()
 		luckyConn:Disconnect()
 		boostConn:Disconnect()
 	end)
 
-	-- Fill the reel. Before a spin it shows every animal in the zone once.
+	-- The reel is a row of identical crates (Cam, 23 Dec: you only find out what you've got when
+	-- it opens). It also shows the animals living here when a full enclosure needs a choice.
 	local cards: { Card } = {}
-	local function fill(list: { AnimalCatalog.Animal }, mysteries: boolean?)
-		strip:ClearAllChildren()
-		table.clear(cards)
-		strip.Size = UDim2.new(0, #list * SPACING, 1, 0)
-		for i, a in list do
-			cards[i] = makeCard(strip, a, i, mysteries == true and GachaReveal.IsBig(a.Rarity))
-		end
-	end
 	local function centreOn(index: number): number
 		return REEL_W / 2 - ((index - 1) * SPACING + CARD_W / 2)
 	end
-	fill(pool)
-	strip.Position = UDim2.fromOffset(centreOn(math.ceil(#pool / 2)), 0)
-
-	local function finish()
-		popup:Close()
+	local function clearStrip(count: number)
+		strip:ClearAllChildren()
+		table.clear(cards)
+		strip.Size = UDim2.new(0, count * SPACING, 1, 0)
 	end
+	local function showCrates()
+		if #cards ~= STRIP_LENGTH then
+			clearStrip(STRIP_LENGTH)
+			for i = 1, STRIP_LENGTH do
+				cards[i] = makeCard(strip, nil, i)
+			end
+		end
+		cards[WIN_INDEX].Frame.Visible = true
+		strip.Position = UDim2.fromOffset(centreOn(START_INDEX), 0)
+	end
+	local function showAnimals(list: { AnimalCatalog.Animal })
+		clearStrip(#list)
+		for i, a in list do
+			cards[i] = makeCard(strip, a, i)
+		end
+		strip.Position = UDim2.fromOffset(centreOn((#list + 1) / 2), 0)
+	end
+	showCrates()
+
+
 	-- However it's closed (the X, Collect...): a won animal moves in, and a new animal the
 	-- player didn't make room for is released.
 	popup.Gui.Destroying:Connect(function()
@@ -446,15 +423,8 @@ function GachaMenu.Open(plot: number, penId: string?)
 	end
 
 	-- The enclosure is full: show who lives there and let the player choose.
-	local function showChoice(won: { [string]: any }, straightAway: boolean)
+	local function showChoice(won: { [string]: any })
 		state = "Choosing"
-		if not straightAway then
-			task.wait(1.4)
-		end
-		if state ~= "Choosing" then
-			return
-		end
-		rays.Visible = false
 		local residents: { AnimalCatalog.Animal } = {}
 		for _, id in won.Residents or {} do
 			local a = byId[id]
@@ -462,8 +432,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 				table.insert(residents, a)
 			end
 		end
-		fill(residents)
-		strip.Position = UDim2.fromOffset(centreOn((#residents + 1) / 2), 0)
+		showAnimals(residents)
 		result.Text = ("Full up! Swap one out for your %s, or release it."):format(won.Name)
 		result.TextColor3 = Theme.Text
 		autoSellRow(won.Rarity)
@@ -477,9 +446,6 @@ function GachaMenu.Open(plot: number, penId: string?)
 		close.BackgroundColor3 = Theme.Sun
 		close.Visible = true
 		for i, card in cards do
-			if card.View then
-				card.View.ImageColor3 = Color3.new(1, 1, 1)
-			end
 			local tap = Instance.new("TextButton")
 			tap.BackgroundTransparency = 1
 			tap.Text = ""
@@ -535,11 +501,10 @@ function GachaMenu.Open(plot: number, penId: string?)
 	-- Back to the start, ready for another spin (after an auto-release).
 	function backToReady()
 		state = "Ready"
-		rays.Visible = false
-		result.Text = "Spin to find out who's moving in!"
+		oddsButton.Visible = true
+		result.Text = "Who's moving in?"
 		result.TextColor3 = Theme.Text
-		fill(pool)
-		strip.Position = UDim2.fromOffset(centreOn(math.ceil(#pool / 2)), 0)
+		showCrates()
 		Theme.CoinText(spin, spinText)
 		spin.BackgroundColor3 = Theme.ButtonGreen
 		spin.Position = UDim2.new(UDim.new(0, 30), BUTTON_Y)
@@ -550,139 +515,46 @@ function GachaMenu.Open(plot: number, penId: string?)
 		luckText()
 	end
 
-	-- Lights up the winning card on the reel, and names it underneath.
-	local function lightUp(card: Card, won: { [string]: any })
-		local colour = Theme.Rarity[won.Rarity] or Theme.Accent
-		for _, other in cards do
-			if other ~= card then
-				TweenService:Create(other.Frame, TweenInfo.new(0.3), { BackgroundTransparency = 0.5 }):Play()
-				if other.View then
-					TweenService:Create(other.View, TweenInfo.new(0.3), { ImageTransparency = 0.6 }):Play()
-				end
-			end
-		end
-		rays.Visible = true
-		for _, bar in rays:GetChildren() do
-			(bar :: Frame).BackgroundColor3 = colour
-		end
-		card.Frame.ZIndex = 2
-		TweenService:Create(card.Scale, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.12 }):Play()
-		if card.View then
-			TweenService:Create(card.View, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { ImageColor3 = Color3.new(1, 1, 1) }):Play()
-		end
-		if won.New then
-			local tag = Theme.Chip(card.Frame, "NEW!", Theme.Berry, 15)
-			tag.TextColor3 = Color3.new(1, 1, 1)
-			tag.AnchorPoint = Vector2.new(0.5, 0)
-			tag.Position = UDim2.new(1, -20, 0, 4)
-			tag.Rotation = 10
-			tag.ZIndex = 4
-		end
-		TweenService:Create(card.Frame, TweenInfo.new(0.4), { BackgroundColor3 = colour:Lerp(Color3.new(1, 1, 1), 0.55) }):Play()
-
-		result.Text = ("%s!  %s"):format(string.upper(won.Rarity), won.Name)
-		result.TextColor3 = colour:Lerp(Theme.Text, 0.35)
-		local grow = Instance.new("UIScale")
-		grow.Scale = 0.4
-		grow.Parent = result
-		TweenService:Create(grow, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-	end
-
+	-- The crate at the pointer flies out and opens (GachaReveal), then we carry straight on.
 	local function reveal(won: { [string]: any })
 		if not popup.Gui.Parent then
 			return -- closed while it was spinning
 		end
-		local big = GachaReveal.IsBig(won.Rarity)
-		if big then
-			if not won.Full and not won.Sold then
-				state = "Won" -- however this is closed from here, it moves in
-			end
-			local finished = GachaReveal.Play(popup.Gui, {
-				Id = won.Id,
-				Name = won.Name,
-				Rarity = won.Rarity,
-				New = won.New,
-				From = cards[WIN_INDEX].Frame,
-				Quick = auto,
-				AutoClose = (auto and not won.Full) or won.Sold ~= nil,
-				Note = if won.Sold then ("Released  ·  +%s coins"):format(Economy.Format(won.Sold :: number)) else nil,
-				Hint = ("%s to %s"):format(Theme.Verb(), if won.Full then "choose who stays" else "move them in!"),
-				OnDark = function()
-					-- Behind the dark, the crate on the reel becomes the animal that was in it.
-					cards[WIN_INDEX].Frame:Destroy()
-					cards[WIN_INDEX] = makeCard(strip, byId[won.Id], WIN_INDEX)
-					lightUp(cards[WIN_INDEX], won)
-				end,
-			})
-			if not finished then
-				return
-			end
-		else
-			Sounds.Reveal(won.Rarity)
-			lightUp(cards[WIN_INDEX], won)
-			GachaReveal.Pop(panel, Vector2.new(WIDTH / 2, REEL_Y + REEL_H / 2), won.Rarity)
+		if not won.Full and not won.Sold then
+			state = "Won" -- however this is closed from here, it moves in
 		end
-
+		local finished = GachaReveal.Play(popup.Gui, {
+			Id = won.Id,
+			Name = won.Name,
+			Rarity = won.Rarity,
+			New = won.New,
+			From = cards[WIN_INDEX].Frame,
+			Quick = auto,
+			AutoClose = (auto and not won.Full) or won.Sold ~= nil,
+			Note = if won.Sold then ("Released  ·  +%s coins"):format(Economy.Format(won.Sold :: number)) else nil,
+			Hint = ("%s to %s"):format(Theme.Verb(), if won.Full then "choose who stays" else "move them in!"),
+		})
+		if not finished then
+			return
+		end
 		if won.Full then
 			if auto then
 				setAuto(false)
 				Popup.Toast("Auto-roll paused: this enclosure is full. Choose who stays, or tick a rarity to always release.")
 			end
-			showChoice(won, big)
-			return
-		end
-		if big then
-			-- The crate reveal has already shown it off, so carry straight on.
-			if won.Sold then
-				backToReady()
-				autoNext()
-			elseif auto then
-				collectRemote:FireServer(plot)
-				backToReady()
-				autoNext()
-			else
-				finish()
-			end
-			return
-		end
-		if won.Sold then
-			-- Auto-released (Cam, 16 Dec): show it for a moment, then straight back to the
-			-- gacha, ready for another spin.
-			state = "Released"
-			Theme.CoinText(spin, ("Released  ·  +%s"):format(Economy.Format(won.Sold :: number)))
-			spin.BackgroundColor3 = Theme.Sun
-			spin.Position = UDim2.new(UDim.new(0.5, -165), BUTTON_Y)
-			close.Visible = false
-			task.wait(if auto then 0.8 else 1.3)
-			if state == "Released" and popup.Gui.Parent then
-				backToReady()
-				autoNext()
-			end
-			return
-		end
-		if auto then
+			showChoice(won)
+		elseif won.Sold then
+			-- Auto-released (Cam, 16 Dec): straight back to the gacha, ready for another spin.
+			backToReady()
+			autoNext()
+		elseif auto then
 			-- Auto-roll: the new animal moves straight in, then the next spin.
-			state = "Won"
-			Theme.CoinText(spin, "Moving in!", true)
-			spin.BackgroundColor3 = Theme.Sun
-			task.wait(0.9)
-			if state == "Won" and auto and popup.Gui.Parent then
-				collectRemote:FireServer(plot)
-				backToReady()
-				autoNext()
-				return
-			end
-			if state ~= "Won" then
-				return
-			end
+			collectRemote:FireServer(plot)
+			backToReady()
+			autoNext()
+		else
+			popup:Close() -- which moves it in
 		end
-		state = "Won"
-		do
-			Theme.CoinText(spin, "Collect!", true)
-		end
-		spin.BackgroundColor3 = Theme.Sun
-		spin.Position = UDim2.new(UDim.new(0.5, -165), BUTTON_Y)
-		close.Visible = false
 	end
 
 	local function startSpin()
@@ -700,22 +572,12 @@ function GachaMenu.Open(plot: number, penId: string?)
 		end
 		close.Visible = false
 		spin.Position = UDim2.new(UDim.new(0.5, -165), BUTTON_Y)
+		oddsButton.Visible = false
 		result.Text = "..."
 		result.TextColor3 = Theme.Text
 
-		-- A fresh strip of random decoys with the winner at WIN_INDEX.
-		local list = {}
-		for i = 1, STRIP_LENGTH do
-			list[i] = randomAnimal(pool, weights)
-		end
-		for _, a in pool do
-			if a.Id == won.Id then
-				list[WIN_INDEX] = a
-			end
-		end
-		fill(list, true)
 
-		local startX = centreOn(3)
+		local startX = centreOn(START_INDEX)
 		-- Land a little off-centre, then nudge into place like a real reel.
 		local landX = centreOn(WIN_INDEX) + (math.random() - 0.5) * CARD_W * 0.5
 		local finalX = centreOn(WIN_INDEX)
@@ -762,8 +624,6 @@ function GachaMenu.Open(plot: number, penId: string?)
 				return
 			end
 			task.spawn(startSpin)
-		elseif state == "Won" then
-			finish()
 		end
 	end)
 
@@ -867,9 +727,6 @@ function GachaMenu.OpenHouse(plot: number, list: { { Index: number, Animal: Anim
 		local card = makeCard(row, entry.Animal, i)
 		card.Frame.AnchorPoint = Vector2.new(0, 0)
 		card.Frame.LayoutOrder = i
-		if card.View then
-			card.View.ImageColor3 = Color3.new(1, 1, 1)
-		end
 		local tap = Instance.new("TextButton")
 		tap.BackgroundTransparency = 1
 		tap.Text = ""

@@ -44,14 +44,16 @@ end
 -- built-in stand-in. The lengths are what the gacha reveal is timed to (GachaReveal.luau).
 local FILES: { [string]: string } = {
 	ReelTick = "", -- under 0.1 s: a card passes the pointer
-	LandCommon = "", -- 0.3 s
-	LandUncommon = "", -- 0.5 s
-	CrateUp = "", -- 0.5 s: the reel lands on a crate and it flies up
+	CrateUp = "", -- 0.5 s: the reel lands on a crate and it flies up (every roll)
 	CrateThud = "", -- 0.2 s
-	CrateRattle = "", -- 0.6 s, looped; faster for purple and gold
+	CrateRattle = "", -- 0.6 s, looped; faster the rarer it gets
+	JumpUncommon = "", -- 0.3 s: grey turns green
+	JumpRare = "", -- 0.3 s: green turns blue
 	JumpEpic = "", -- 0.4 s: blue turns purple
 	JumpLegendary = "", -- 0.6 s: purple turns gold
 	Breath = "", -- 0.45 s: just before a gold crate opens
+	OpenCommon = "", -- 0.3 s
+	OpenUncommon = "", -- 0.5 s
 	OpenRare = "", -- about 1 s
 	OpenEpic = "", -- about 1.5 s
 	OpenLegendary = "", -- about 3 s
@@ -93,21 +95,6 @@ function Sounds.Tick(index: number)
 	play(PING, 0.12, 0.55 * note(step), 22)
 end
 
--- The reel lands: a short rising chime, longer and brighter for rarer animals.
-local CHIME = { Common = 3, Uncommon = 3, Rare = 4, Epic = 5, Legendary = 6 }
-function Sounds.Reveal(rarity: string)
-	if playFile("Land" .. rarity) then
-		return
-	end
-	local count = CHIME[rarity] or 3
-	task.spawn(function()
-		for i = 1, count do
-			play(PING, 0.22, 0.6 * note(SCALE[i * 2 - 1] or 12), 14)
-			task.wait(0.09)
-		end
-	end)
-end
-
 -- A run of notes: each is a step in semitones, `gap` seconds apart.
 local function run(steps: { number }, gap: number, volume: number, base: number, soften: number)
 	task.spawn(function()
@@ -118,16 +105,21 @@ local function run(steps: { number }, gap: number, volume: number, base: number,
 	end)
 end
 
+-- The daily gift opens: a short rising chime.
+function Sounds.Gift()
+	run({ 0, 4, 9, 14, 19 }, 0.09, 0.22, 0.6, 14)
+end
+
 -- The mystery crate's moments: Up, Thud, Rattle (level, seconds), Jump (level), Breath,
--- Open (level), Shower, New. Levels: 1 Rare, 2 Epic, 3 Legendary.
-local RARITY = { "Rare", "Epic", "Legendary" }
+-- Open (level), Shower, New. Levels: 1 Common to 5 Legendary.
+local RARITY = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 function Sounds.Crate(moment: string, level: number?, seconds: number?)
 	local n = level or 1
 	local name = if moment == "Jump" or moment == "Open" then moment .. RARITY[n] else "Crate" .. moment
 	if moment == "Breath" or moment == "Shower" or moment == "New" then
 		name = moment
 	end
-	if playFile(name, if moment == "Rattle" then 0.85 + n * 0.15 else nil, if moment == "Rattle" then seconds or 0.6 else nil) then
+	if playFile(name, if moment == "Rattle" then 0.7 + n * 0.12 else nil, if moment == "Rattle" then seconds or 0.6 else nil) then
 		return
 	end
 	if moment == "Up" then
@@ -135,19 +127,21 @@ function Sounds.Crate(moment: string, level: number?, seconds: number?)
 	elseif moment == "Thud" then
 		play(PING, 0.45, 0.22, 26)
 	elseif moment == "Rattle" then
-		local gap = 0.13 - n * 0.015
+		local gap = 0.14 - n * 0.01
 		local steps = {}
 		for i = 1, math.floor((seconds or 0.6) / gap) do
-			steps[i] = (n - 1) * 3 + (i % 2) * 2 + i * 0.4
+			steps[i] = (n - 1) * 2 + (i % 2) * 2 + i * 0.4
 		end
-		run(steps, gap, 0.16 + n * 0.03, 0.34, 22)
+		run(steps, gap, 0.13 + n * 0.022, 0.32, 22)
 	elseif moment == "Jump" then
-		run(if n == 3 then { 0, 7, 12, 19, 24 } else { 0, 5, 12 }, 0.05, 0.28, 0.6, 12)
+		run(if n == 5 then { 0, 7, 12, 19, 24 } elseif n == 4 then { 0, 5, 12 } else { (n - 2) * 2, 7 }, 0.05, 0.12 + n * 0.035, 0.6, 12)
 	elseif moment == "Breath" then
 		run({ 0, 2, 4, 5, 7, 9 }, 0.07, 0.1, 0.9, 22)
 	elseif moment == "Open" then
-		play(PING, 0.5, 0.2, 24)
+		play(PING, 0.2 + n * 0.06, 0.2, 24)
 		local tunes = {
+			{ 0, 7 },
+			{ 0, 4, 12 },
 			{ 0, 4, 7, 12, 16 },
 			{ 0, 4, 7, 12, 7, 12, 16, 19 },
 			{ 0, 0, 0, 4, 7, 7, 12, 7, 12, 16, 19, 16, 19, 24 },

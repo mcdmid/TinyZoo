@@ -112,7 +112,7 @@ function DevPanel.Start()
 		remote:FireServer("BookPage")
 	end)
 	-- Plays the gacha's crate reveal without spinning: each click shows the next rarity.
-	local shows = { "Rare", "Epic", "Legendary" }
+	local shows = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 	local nextShow, showing = 1, false
 	addButton("Crate reveal", function()
 		if showing then
