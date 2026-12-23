@@ -6,7 +6,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local AnimalCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("AnimalCatalog"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
+local GachaReveal = require(script.Parent:WaitForChild("GachaReveal"))
 
 local DevPanel = {}
 
@@ -108,6 +110,32 @@ function DevPanel.Start()
 	end)
 	addButton("Book: fill a page", function()
 		remote:FireServer("BookPage")
+	end)
+	-- Plays the gacha's crate reveal without spinning: each click shows the next rarity.
+	local shows = { "Rare", "Epic", "Legendary" }
+	local nextShow, showing = 1, false
+	addButton("Crate reveal", function()
+		if showing then
+			return
+		end
+		showing = true
+		local rarity = shows[nextShow]
+		nextShow = nextShow % #shows + 1
+		local picks: { AnimalCatalog.Animal } = {}
+		for _, a in AnimalCatalog do
+			if a.Rarity == rarity then
+				table.insert(picks, a)
+			end
+		end
+		local pick = picks[math.random(#picks)]
+		local screen = Instance.new("ScreenGui")
+		screen.Name = "RevealTest"
+		screen.IgnoreGuiInset = true
+		screen.DisplayOrder = 11
+		screen.Parent = player:WaitForChild("PlayerGui")
+		GachaReveal.Play(screen, { Id = pick.Id, Name = pick.Name, Rarity = rarity, New = true })
+		screen:Destroy()
+		showing = false
 	end)
 	addButton("Test stamp", function()
 		remote:FireServer("TestStamp")

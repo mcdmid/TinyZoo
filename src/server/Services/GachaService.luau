@@ -160,10 +160,11 @@ local function onSpin(player: Player, plot: unknown, auto: unknown): (boolean, a
 		PlayerData.Refresh(player)
 	end
 	player:SetAttribute("SessionSpins", ((player:GetAttribute("SessionSpins") :: number?) or 0) + 1)
+	local isNew = data ~= nil and not table.find(data.Found, animal.Id)
 	PlayerData.MarkFound(player, animal.Id)
 	EconomyLog.Count(player, "Got_" .. animal.Rarity)
 	EconomyLog.Milestone(player, "FirstAnimal_" .. animal.Rarity)
-	local won: { [string]: any } = { Id = animal.Id, Name = animal.Name, Rarity = animal.Rarity }
+	local won: { [string]: any } = { Id = animal.Id, Name = animal.Name, Rarity = animal.Rarity, New = isNew }
 	local ticked = saved.AutoSell ~= nil and table.find(saved.AutoSell, animal.Rarity) ~= nil
 	-- With every rarity ticked nothing could ever move in, so then fill the room first as usual.
 	local picky = auto == true and saved.AutoSell ~= nil and #saved.AutoSell < #Config.Gacha.AutoSellChoices
