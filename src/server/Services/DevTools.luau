@@ -50,6 +50,7 @@ function DevTools.Start()
 					data.ZooBoostUntil = math.min(data.ZooBoostUntil or 0, now)
 				end
 				data.VipUntil = math.min(data.VipUntil or 0, now)
+				data.VipLeft = 0
 				PlayerData.Refresh(player)
 			end
 		elseif action == "TestAway" then

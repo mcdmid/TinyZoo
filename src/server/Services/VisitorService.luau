@@ -806,7 +806,9 @@ function VisitorService.Start()
 					table.insert(choices, i)
 				end
 				if #choices > 0 then
-					local i = choices[rng:NextInteger(1, #choices)]
+					-- The same VIP for the whole visit, even after the keeper leaves and comes back.
+					local i = if vipTemplates[data.VipWho] then data.VipWho else choices[rng:NextInteger(1, #choices)]
+					data.VipWho = i
 					spawnVisitor(vipTemplates[i], pickAreas(data), true, i)
 				else
 					spawnVisitor(templates[rng:NextInteger(1, #templates)], pickAreas(data), true)

@@ -40,13 +40,8 @@ local function grantVip(player: Player): boolean
 	if not data or not PlayerData.IsLoaded(player) then
 		return false
 	end
-	local now = os.time()
-	-- Adds to whatever double income is running (daily gift, passport or an earlier VIP).
-	local running = math.max(now, data.ZooBoostUntil or 0, data.VipUntil or 0)
-	data.VipUntil = running + Config.Vip.Minutes * 60
-	data.ZooBoostUntil = data.VipUntil
-	PlayerData.Refresh(player)
-	return true
+	-- Their time waits while they're away from their own zoo (PlayerData.AddVip).
+	return PlayerData.AddVip(player, Config.Vip.Minutes * 60)
 end
 
 -- Studio only (Dev panel): exactly what a VIP purchase grants once it's paid for.

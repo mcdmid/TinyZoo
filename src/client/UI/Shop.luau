@@ -151,8 +151,11 @@ local function open(): ()
 	local vipUntil = player:GetAttribute("VipUntil")
 	local vipLeft = if type(vipUntil) == "number" then math.max(0, vipUntil - os.time()) else 0
 	local vipBlurb = ("A very important visitor tours your zoo for %d minutes. Every coin your zoo earns is doubled while they're here!"):format(Config.Vip.Minutes)
+	local vipHeld = player:GetAttribute("VipLeft")
 	if vipLeft > 0 then
 		vipBlurb ..= ("\n\nHere now: %d min left. Buying more adds time."):format(math.ceil(vipLeft / 60))
+	elseif type(vipHeld) == "number" and vipHeld > 0 then
+		vipBlurb ..= ("\n\n%d min saved for when you're back in your own zoo."):format(math.ceil(vipHeld / 60))
 	end
 	local vipBlocked = paidRandomRestricted()
 	if vipBlocked then

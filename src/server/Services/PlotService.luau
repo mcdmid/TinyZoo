@@ -903,6 +903,7 @@ local function claimZoo(player: Player)
 	end
 	owner = player
 	renderAll()
+	PlayerData.ResumeVip(player) -- a paid VIP's time runs again in their own zoo
 end
 
 local function watchPlayer(player: Player)

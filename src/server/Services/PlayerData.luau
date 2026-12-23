@@ -80,6 +80,9 @@ export type Data = {
 	StarterClaimed: boolean, -- the starter pack game pass has been turned into an enclosure
 	LuckBoostUntil: number, -- daily gift (17 Dec): every spin has extra luck until this os.time()
 	VipUntil: number, -- the VIP visitor tours the zoo until this os.time()
+	VipLeft: number, -- VIP seconds on hold while the keeper isn't in their own zoo (Cam, 23 Dec: a paid
+	-- VIP keeps its time when they leave; the clock only runs in their own zoo)
+	VipWho: number, -- which of the VIP characters is visiting (0 = pick one), so the same VIP comes back
 	Receipts: { string }, -- the last few Robux purchase ids granted (so none is granted twice)
 	Found: { string }, -- collection book: every animal id the player has ever got
 	BookRewards: { string }, -- collection book: zones whose completion reward was claimed
@@ -93,6 +96,7 @@ local PlayerData = {}
 local store: DataStore? = nil
 local cache: { [Player]: Data } = {}
 local loaded: { [Player]: boolean } = {}
+local home: { [Player]: boolean } = {} -- the player is in their own zoo (their VIP's clock runs)
 
 local function defaultData(): Data
 	return {
@@ -133,6 +137,8 @@ local function defaultData(): Data
 		StarterPack = 0,
 		StarterClaimed = false,
 		VipUntil = 0,
+		VipLeft = 0,
+		VipWho = 0,
 		LuckBoostUntil = 0,
 		Receipts = {},
 		Found = {},
@@ -319,6 +325,7 @@ local function mirror(player: Player)
 	player:SetAttribute("StarterClaimed", data.StarterClaimed)
 	player:SetAttribute("LuckBoostUntil", if data.LuckBoostUntil > os.time() then data.LuckBoostUntil else nil)
 	player:SetAttribute("VipUntil", if data.VipUntil > os.time() then data.VipUntil else nil)
+	player:SetAttribute("VipLeft", if data.VipLeft > 0 then data.VipLeft else nil)
 	local set = data.Settings
 	player:SetAttribute("MusicVol", set.MusicVol or (if set.Music == false then 0 else 1))
 	player:SetAttribute("SfxVol", set.SfxVol or (if set.Sfx == false then 0 else 1))
@@ -360,6 +367,9 @@ end
 local function stamped(data: Data, release: boolean): any
 	local out = table.clone(data :: any)
 	out._Lock = if release then nil else { J = jobId, T = os.time() }
+	-- The VIP's time is saved as time left, so it waits while the keeper is away.
+	out.VipLeft = (data.VipLeft or 0) + math.max(0, (data.VipUntil or 0) - os.time())
+	out.VipUntil = 0
 	return out
 end
 
@@ -424,6 +434,11 @@ local function load(player: Player)
 			result._Lock = nil
 		end
 		data = reconcile(result)
+		-- Saves from before 23 Dec hold an end time: put what's left of it on hold too.
+		if (data.VipUntil or 0) > os.time() then
+			data.VipLeft += data.VipUntil - os.time()
+		end
+		data.VipUntil = 0
 	else
 		data = defaultData()
 	end
@@ -525,6 +540,44 @@ function PlayerData.Resume(player: Player)
 		loaded[player] = true
 		task.spawn(save, player) -- take the lock back
 	end
+end
+
+-- VIP visitor (Cam, 23 Dec): it's paid for, so its time only runs while the keeper is in
+-- their own zoo. PlotService calls this once they are; the saved time left starts again.
+function PlayerData.ResumeVip(player: Player)
+	local data = cache[player]
+	if not data then
+		return
+	end
+	home[player] = true
+	if data.VipLeft > 0 then
+		data.VipUntil = math.max(os.time(), data.VipUntil) + data.VipLeft
+		data.VipLeft = 0
+		data.ZooBoostUntil = math.max(data.ZooBoostUntil, data.VipUntil) -- and their x2
+		PlayerData.Refresh(player)
+	end
+end
+
+-- Adds VIP time (a purchase). Runs straight away in their own zoo; otherwise waits for them.
+function PlayerData.AddVip(player: Player, seconds: number): boolean
+	local data = cache[player]
+	if not data then
+		return false
+	end
+	local now = os.time()
+	if data.VipUntil <= now and data.VipLeft <= 0 then
+		data.VipWho = 0 -- a new visit: a new VIP
+	end
+	if home[player] then
+		-- Adds to whatever double income is running (daily gift, passport or an earlier VIP).
+		local running = math.max(now, data.ZooBoostUntil, data.VipUntil)
+		data.VipUntil = running + seconds
+		data.ZooBoostUntil = data.VipUntil
+	else
+		data.VipLeft += seconds
+	end
+	PlayerData.Refresh(player)
+	return true
 end
 
 -- Saves now (after a Robux purchase), rather than waiting for the player to leave.
@@ -650,6 +703,7 @@ function PlayerData.Start()
 		write(player, true)
 		cache[player] = nil
 		loaded[player] = nil
+		home[player] = nil
 	end)
 
 	task.spawn(function()
