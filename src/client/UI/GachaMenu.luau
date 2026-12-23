@@ -55,7 +55,7 @@ local function makeCard(parent: Instance, animal: AnimalCatalog.Animal?, index: 
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Size = UDim2.fromOffset(CARD_W, CARD_H)
 	frame.Position = UDim2.new(0, (index - 1) * SPACING + CARD_W / 2, 0.5, 0)
-	frame.BackgroundColor3 = if animal then Theme.PreviewSky else Color3.fromRGB(255, 244, 206) -- sky blue, so white animals show up
+	frame.BackgroundColor3 = if animal then Theme.Sky else Color3.fromRGB(255, 244, 206) -- a strong sky blue, so white animals show up
 	frame.Parent = parent
 	Theme.Round(frame, 18)
 	Theme.Stroke(frame, 3, Theme.PanelStroke)
