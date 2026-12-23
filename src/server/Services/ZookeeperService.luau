@@ -195,6 +195,7 @@ end
 
 local function makeLabel(parent: Instance, text: string, height: number, offset: number, color: Color3): BillboardGui
 	local gui = Instance.new("BillboardGui")
+	gui.Name = "KeeperLabel" -- the client's HideUi looks for this name
 	gui.Size = UDim2.new(0, 160, 0, height)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, offset, 0)
 	gui.MaxDistance = 70
