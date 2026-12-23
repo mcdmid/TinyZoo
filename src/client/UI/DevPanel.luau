@@ -132,6 +132,7 @@ function DevPanel.Start()
 		screen.Name = "RevealTest"
 		screen.IgnoreGuiInset = true
 		screen.DisplayOrder = 11
+		screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling -- like Popup, or the backdrop covers everything
 		screen.Parent = player:WaitForChild("PlayerGui")
 		GachaReveal.Play(screen, { Id = pick.Id, Name = pick.Name, Rarity = rarity, New = true })
 		screen:Destroy()

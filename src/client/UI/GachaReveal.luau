@@ -38,6 +38,7 @@ export type Options = {
 
 -- Timings (seconds). Cam's sounds are made to these: change them together.
 local FLY = 0.45
+local MAX_WAIT = 6 -- on a slow connection the crate keeps rattling this long for its animal to download
 type Step = {
 	Rarity: string,
 	Color: Color3,
@@ -301,6 +302,19 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	punch.Parent = view
 	local built, glow = Crate.Build(view)
 	local pieces = flying(built)
+	-- The animal waits inside the crate, tiny and hidden by the glowing block, so it's already
+	-- downloaded and drawn when the crate bursts.
+	ModelView.Load({ options.Id })
+	local inside: BasePart? = nil
+	local template = ModelView.Template(options.Id)
+	if template then
+		local part = template:Clone()
+		part.Anchored = true
+		part.Size = template.Size * (0.5 / template.Size.Magnitude)
+		part.CFrame = CFrame.new()
+		part.Parent = view
+		inside = part
+	end
 
 	local front = box(content, "Front", WHITE, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5))
 	front.BackgroundTransparency = 1
@@ -517,6 +531,17 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 		end
 		pause(s.Hold * hurry)
 	end
+	-- Never open on nothing: if the animal is still downloading, keep rattling. A tap can't skip this.
+	local waitTill = clock + MAX_WAIT
+	local nextRattle = 0
+	while alive() and clock < waitTill and ModelView.IsLoading(options.Id) do
+		rattle = final.Force * 0.6
+		if clock >= nextRattle then
+			nextRattle = clock + 0.6
+			Sounds.Crate("Rattle", if skip then 1 else level, 0.6)
+		end
+		RunService.RenderStepped:Wait()
+	end
 	if not alive() then
 		cleanUp()
 		return false
@@ -531,14 +556,10 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	beamShow = 0.8
 	quake = 2 + level * 5
 	glow:Destroy()
-	local template = ModelView.Template(options.Id)
-	if template then
-		local part = template:Clone()
-		part.Anchored = true
+	if inside then
 		-- Small and big animals fill the stage alike.
-		animalSize = part.Size * ((6.4 + level * 0.35) / part.Size.Magnitude)
-		part.Parent = view
-		animal = part
+		animalSize = inside.Size * ((6.4 + level * 0.35) / inside.Size.Magnitude)
+		animal = inside
 	end
 	opened = clock
 	punch.Scale = 1
