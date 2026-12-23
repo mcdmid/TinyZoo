@@ -27,6 +27,7 @@ local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local LuckMenu = require(script.Parent:WaitForChild("LuckMenu"))
 local OddsMenu = require(script.Parent:WaitForChild("OddsMenu"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
+local Crate = require(script.Parent:WaitForChild("Crate"))
 local GachaReveal = require(script.Parent:WaitForChild("GachaReveal"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -40,8 +41,10 @@ local WIDTH, HEIGHT = 620, 444
 local REEL_W, REEL_H = 572, 168
 local REEL_Y = 58
 local CARD_W, CARD_H, SPACING = 116, 146, 128
-local STRIP_LENGTH = 42
-local START_INDEX, WIN_INDEX = 4, 36 -- where on the strip a spin starts and lands
+local START_INDEX, WIN_INDEX = 4, 36 -- which crate a spin starts on, and which it lands on
+-- Only this many crates really exist. Each one that slides off the left comes back in on the
+-- right, so a long spin costs a phone no more than a still reel.
+local CRATES = 7
 
 type Card = { Frame: Frame, View: ViewportFrame?, Scale: UIScale }
 
@@ -81,7 +84,7 @@ local function makeCard(parent: Instance, animal: AnimalCatalog.Animal?, index: 
 		end
 		mix.Color = ColorSequence.new(colors)
 		mix.Parent = stripe
-		GachaReveal.CrateIcon(holder)
+		view = Crate.View(holder)
 	end
 	local scale = Instance.new("UIScale")
 	scale.Parent = frame
@@ -156,7 +159,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 	local strip = Instance.new("Frame")
 	strip.Name = "Strip"
 	strip.BackgroundTransparency = 1
-	strip.Size = UDim2.new(0, STRIP_LENGTH * SPACING, 1, 0)
+	strip.Size = UDim2.new(0, (WIN_INDEX + CRATES) * SPACING, 1, 0)
 	strip.ZIndex = 2
 	strip.Parent = window
 
@@ -354,14 +357,26 @@ function GachaMenu.Open(plot: number, penId: string?)
 		table.clear(cards)
 		strip.Size = UDim2.new(0, count * SPACING, 1, 0)
 	end
+	local function crateAt(index: number): Card
+		return cards[index % CRATES + 1]
+	end
+	-- Puts the crates round the one in the middle.
+	local function gatherRound(middle: number)
+		for index = middle - CRATES // 2, middle + CRATES // 2 do
+			crateAt(index).Frame.Position = UDim2.new(0, (index - 1) * SPACING + CARD_W / 2, 0.5, 0)
+		end
+	end
 	local function showCrates()
-		if #cards ~= STRIP_LENGTH then
-			clearStrip(STRIP_LENGTH)
-			for i = 1, STRIP_LENGTH do
+		if #cards ~= CRATES then
+			clearStrip(WIN_INDEX + CRATES)
+			for i = 1, CRATES do
 				cards[i] = makeCard(strip, nil, i)
 			end
 		end
-		cards[WIN_INDEX].Frame.Visible = true
+		for _, card in cards do
+			card.Frame.Visible = true
+		end
+		gatherRound(START_INDEX)
 		strip.Position = UDim2.fromOffset(centreOn(START_INDEX), 0)
 	end
 	local function showAnimals(list: { AnimalCatalog.Animal })
@@ -528,7 +543,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 			Name = won.Name,
 			Rarity = won.Rarity,
 			New = won.New,
-			From = cards[WIN_INDEX].Frame,
+			From = crateAt(WIN_INDEX).Frame,
 			Quick = auto,
 			AutoClose = (auto and not won.Full) or won.Sold ~= nil,
 			Note = if won.Sold then ("Released  ·  +%s coins"):format(Economy.Format(won.Sold :: number)) else nil,
@@ -583,7 +598,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 		local finalX = centreOn(WIN_INDEX)
 		local duration = Config.Gacha.SpinSeconds * (if auto then 0.55 else 1)
 		local started = os.clock()
-		local lastIndex = 0
+		local lastIndex = START_INDEX
 		strip.Position = UDim2.fromOffset(startX, 0)
 		while true do
 			local t = math.min(1, (os.clock() - started) / duration)
@@ -594,11 +609,10 @@ function GachaMenu.Open(plot: number, penId: string?)
 			if index ~= lastIndex then
 				lastIndex = index
 				Sounds.Tick(index)
-				local card = cards[index]
-				if card then
-					card.Scale.Scale = 1.08
-					TweenService:Create(card.Scale, TweenInfo.new(0.15), { Scale = 1 }):Play()
-				end
+				gatherRound(index)
+				local card = crateAt(index)
+				card.Scale.Scale = 1.08
+				TweenService:Create(card.Scale, TweenInfo.new(0.15), { Scale = 1 }):Play()
 				for _, kick in pointers do
 					kick.Scale = 1.35
 					TweenService:Create(kick, TweenInfo.new(0.12), { Scale = 1 }):Play()

@@ -18,6 +18,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared:WaitForChild("Economy"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
+local Crate = require(script.Parent:WaitForChild("Crate"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
@@ -155,74 +156,24 @@ local function ring(parent: Instance, color: Color3, at: Vector2, size: number, 
 	fade:Play()
 end
 
--- The crate -------------------------------------------------------------------
+-- The crate's planks when it bursts ----------------------------------------------
 
 type Piece = { Part: BasePart, At: CFrame, Move: Vector3, Turn: Vector3 }
 
-local PLANK, PLANK_DARK, POST = Color3.fromRGB(222, 172, 112), Color3.fromRGB(206, 152, 94), Color3.fromRGB(160, 108, 66)
-
--- A wooden animal crate, 5 studs a side, with gaps between the planks for the light to leak
--- through and a paw print on the front (-Z). The glow inside is the returned part.
-local function buildCrate(parent: Instance): ({ Piece }, BasePart)
+-- How each piece of the crate flies off: mostly up and sideways, because planks coming at the
+-- camera would hide the animal.
+local function flying(crate: { Crate.Piece }): { Piece }
 	local pieces: { Piece } = {}
-	local function add(size: Vector3, at: CFrame, color: Color3)
-		local part = Instance.new("Part")
-		part.Anchored = true
-		part.Material = Enum.Material.SmoothPlastic
-		part.Size = size
-		part.CFrame = at
-		part.Color = color
-		part.Parent = parent
-		local out = at.Position + Vector3.new(0, 1.5, 0)
+	for i, piece in crate do
+		local out = piece.At.Position + Vector3.new(0, 1.5, 0)
 		local away = if out.Magnitude > 0.1 then out.Unit else Vector3.yAxis
-		table.insert(pieces, {
-			Part = part, At = at,
-			-- Mostly up and sideways: planks coming at the camera would hide the animal.
+		pieces[i] = {
+			Part = piece.Part, At = piece.At,
 			Move = away * Vector3.new(1, 1, 0.35) * (20 + math.random() * 12) + Vector3.new(0, 6, 0),
 			Turn = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 22,
-		})
+		}
 	end
-	for side = 0, 3 do
-		local turn = CFrame.Angles(0, side * math.pi / 2, 0)
-		for row = -1, 1 do
-			add(Vector3.new(4.4, 1.2, 0.3), turn * CFrame.new(0, row * 1.5, -2.25), if row == 0 then PLANK_DARK else PLANK)
-		end
-		add(Vector3.new(0.8, 5, 0.8), turn * CFrame.new(2.2, 0, -2.2), POST)
-	end
-	for i = -1, 1 do
-		add(Vector3.new(1.4, 0.4, 5), CFrame.new(i * 1.65, 2.6, 0), if i == 0 then PLANK_DARK else PLANK)
-	end
-	-- Paw print: one pad and four toes.
-	add(Vector3.new(1.3, 1, 0.2), CFrame.new(0, -0.45, -2.5), POST)
-	for i, x in { -0.95, -0.35, 0.35, 0.95 } do
-		add(Vector3.new(0.45, 0.6, 0.2), CFrame.new(x, if i == 1 or i == 4 then 0.35 else 0.8, -2.5), POST)
-	end
-	local glow = Instance.new("Part")
-	glow.Name = "Glow"
-	glow.Anchored = true
-	glow.Material = Enum.Material.Neon
-	glow.Size = Vector3.new(4.2, 4.6, 4.2)
-	glow.Color = WHITE
-	glow.Parent = parent
-	return pieces, glow
-end
-
--- The same crate as a flat little picture, for the reel (no 3D view, so the reel stays light).
-function GachaReveal.CrateIcon(parent: GuiObject)
-	local crate = box(parent, "Crate", Color3.fromRGB(255, 244, 190), UDim2.fromOffset(84, 84), UDim2.fromScale(0.5, 0.5))
-	Theme.Round(crate, 10)
-	Theme.Stroke(crate, 5, POST)
-	for i = 0, 2 do
-		local plank = box(crate, "Plank", if i == 1 then PLANK_DARK else PLANK, UDim2.new(1, 0, 0, 24), UDim2.new(0.5, 0, 0, 14 + i * 28))
-		Theme.Round(plank, 4)
-	end
-	local mark = Theme.Label(crate, "?", UDim2.fromScale(1, 0.86), UDim2.fromScale(0, 0.05))
-	mark.TextColor3 = WHITE
-	mark.ZIndex = 2
-	local edge = Instance.new("UIStroke")
-	edge.Color = POST
-	edge.Thickness = 4
-	edge.Parent = mark
+	return pieces
 end
 
 -- The stage -------------------------------------------------------------------
@@ -339,9 +290,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	view.BackgroundTransparency = 1
 	view.Size = UDim2.fromOffset(VIEW_W, VIEW_H)
 	view.Position = UDim2.fromOffset(MIDDLE.X, MIDDLE.Y)
-	view.Ambient = Color3.fromRGB(190, 190, 190)
-	view.LightColor = Color3.fromRGB(255, 250, 240)
-	view.LightDirection = Vector3.new(-0.6, -1, 0.8)
+	Crate.Light(view)
 	view.ZIndex = 3
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = VIEW_ANGLE
@@ -350,7 +299,8 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	view.Parent = content
 	local punch = Instance.new("UIScale")
 	punch.Parent = view
-	local pieces, glow = buildCrate(view)
+	local built, glow = Crate.Build(view)
+	local pieces = flying(built)
 
 	local front = box(content, "Front", WHITE, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5))
 	front.BackgroundTransparency = 1
@@ -407,7 +357,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	local bits: { Bit } = {}
 	local animal: BasePart? = nil
 	local animalSize = Vector3.one
-	local lookFrom = Vector3.new(0.42, 0.3, -1).Unit
+	local lookFrom = Crate.LookFrom
 	local distance = CAMERA_FAR
 	local lookY = 0.3
 	local rng = Random.new()
