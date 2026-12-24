@@ -99,6 +99,41 @@ function ModelView.Animal(parent: GuiObject, id: string): ViewportFrame
 	return vp
 end
 
+-- Behind an animal: a warm card with a soft dark glow and a faint shadow, so white animals stand
+-- out as well as dark ones (Cam picked this look from a picture, 24 Dec). Put it in before the
+-- animal itself. width: the card's; glow: how far the glow reaches; rings: how finely it fades.
+ModelView.AnimalCard = Color3.fromRGB(240, 222, 190)
+local GLOW_COLOR, SHADOW_COLOR = Color3.fromRGB(96, 66, 44), Color3.fromRGB(70, 44, 24)
+local GLOW_IN = 30
+local SHADOWS = { { X = 4, Y = 6, Clear = 0.82 }, { X = 2, Y = 3, Clear = 0.78 } }
+
+function ModelView.Shade(holder: GuiObject, id: string, width: number, glow: number, rings: number)
+	local strength = 16 / rings -- fewer rings, each darker: the same glow in the middle
+	for i = 1, rings do
+		local k = (i - 1) / (rings - 1) -- 0 at the outside, 1 in the middle
+		local size = glow + (GLOW_IN - glow) * k
+		local ring = Instance.new("Frame")
+		ring.Name = "Glow"
+		ring.AnchorPoint = Vector2.new(0.5, 0.5)
+		ring.Position = UDim2.fromScale(0.5, 0.5)
+		ring.Size = UDim2.fromOffset(math.min(size, width), size)
+		ring.BorderSizePixel = 0
+		ring.BackgroundColor3 = GLOW_COLOR
+		ring.BackgroundTransparency = 1 - (0.014 + 0.048 * k) * strength
+		ring.Parent = holder
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 999)
+		corner.Parent = ring
+	end
+	for _, s in SHADOWS do
+		local shadow = ModelView.Animal(holder, id)
+		shadow.Name = "Shadow"
+		shadow.Position = UDim2.fromOffset(s.X, s.Y)
+		shadow.ImageColor3 = SHADOW_COLOR
+		shadow.ImageTransparency = s.Clear
+	end
+end
+
 -- A hand-built pen design (Assets > PenDesigns > name), if it has been saved.
 function ModelView.Design(name: string): Model?
 	local assets = ReplicatedStorage:FindFirstChild("Assets")

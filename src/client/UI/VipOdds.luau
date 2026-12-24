@@ -57,6 +57,9 @@ function VipOdds.Open(options: Options)
 		card.Position = UDim2.fromOffset(29 + column * (CARD_W + GAP), 62 + row * (CARD_H + GAP))
 		card.Size = UDim2.fromOffset(CARD_W, CARD_H)
 		local well = Theme.PreviewWell(card, UDim2.new(1, -10, 0, PICTURE_H), UDim2.fromOffset(5, 5))
+		-- The swap cards' warm backdrop: on pale blue the Astronaut's white suit vanished (Studio, 24 Dec).
+		well.BackgroundColor3 = ModelView.AnimalCard
+		ModelView.Shade(well, vip.Id, CARD_W - 10, 118, 12)
 		ModelView.Animal(well, vip.Id)
 		local name = Theme.Body(card, vip.Name, 14, UDim2.new(1, -8, 0, 18), UDim2.fromOffset(4, PICTURE_H + 7))
 		name.TextColor3 = Theme.Text
