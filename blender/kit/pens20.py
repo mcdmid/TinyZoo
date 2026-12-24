@@ -261,7 +261,7 @@ def coral(w, x, y, col, h=8, seed=1, z=TOP):
     for k in range(3):
         zz = z + 3 + k * 2
         dx, dy = rr.choice(((1, 0), (-1, 0), (0, 1), (0, -1)))
-        for j in range(1, 4):
+        for j in range(0, 4):  # from the stem outwards
             w.set(x + dx * (j + 1), y + dy * (j + 1), zz + j, col)
 
 def shell(w, x, y, col):

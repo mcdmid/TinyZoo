@@ -3,6 +3,7 @@ Every den fits one 16 x 16 cell (z from 0 = floor top), with its doorway on the 
 the same side a pen kit fence runs along before it is turned."""
 import math
 import random
+import lib
 from lib import Vox, hexc, noise
 import pens20 as Z
 
@@ -201,7 +202,7 @@ def igloo(seed=0):
             for z in range(0, 7):
                 v.d[(x, y, z)] = line if z % 3 == 0 else snow
     door(v, 4, 5, 8, x0=6, dark=H('#2c4660'))
-    v.d[(8, 8, 12)] = ice
+    v.d[(8, 8, max(p[2] for p in v.d if p[:2] == (8, 8)) + 1)] = ice
     return v
 
 
@@ -212,7 +213,7 @@ def shell_den(seed=0):
         return pink if int((a + math.pi) / (2 * math.pi) * 14) % 2 else cream
     v = dome([pink], seed, rz=10, colfn=colfn)
     door(v, 7, 6, 6, x0=4, frame=coral)
-    v.d[(8, 9, 11)] = coral
+    v.d[(8, 9, max(p[2] for p in v.d if p[:2] == (8, 9)) + 1)] = coral
     return v
 
 
@@ -245,7 +246,7 @@ def cloud_den(seed=0):
                         v.d[(x, y, z)] = colfn(x, y, z, noise(x, y, z, 3, seed))
     door(v, 5, 6, 6, x0=6, dark=H('#8fb8ff'), frame=H('#ffd84d'))
     v.d[(8, 9, 14)] = H('#ffd84d'); v.d[(7, 9, 14)] = H('#ffd84d'); v.d[(8, 9, 15)] = H('#ffd84d')
-    return v
+    return lib.settle(v)
 
 
 def ice_cave(seed=0):
@@ -253,10 +254,14 @@ def ice_cave(seed=0):
     v = cave(cols, seed, cap=H('#ffffff'), cap_z=8)
     # icicles over the door and tusks either side
     for x in (5, 7, 9, 10):
-        v.d[(x, 0, 7)] = H('#e3f6fd')
+        y = min(p[1] for p in v.d if p[0] == x and p[2] in (7, 8))
+        v.d[(x, y, 7)] = v.d[(x, max(0, y - 1), 7)] = H('#e3f6fd')
     for side in (2, 13):
         for i in range(7):
-            v.d[(side + (1 if side < 8 else -1) * (i // 4), 0, i + 1)] = H('#fff4e4')
+            v.d[(side + (1 if side < 8 else -1) * (i // 4), 0, i)] = H('#fff4e4')
+        v.d[(side, 0, 4)] = H('#fff4e4')  # joins the bend
+        for y in range(1, 5):  # a foot running back into the ice
+            v.d.setdefault((side, y, 0), H('#e3f6fd'))
     return v
 
 
@@ -264,8 +269,9 @@ def coral_cave(seed=0):
     cols = [H('#ff9a8a'), H('#ff7a8a'), H('#ffb0a0')]
     def deco(v):
         for (x, y, z, c) in ((3, 4, 9, H('#c060ff')), (12, 6, 8, H('#60d0c0')), (8, 12, 11, H('#ffd84d')), (5, 11, 10, H('#60d0c0'))):
+            top = max(p[2] for p in v.d if p[0] == x and p[1] == y)  # stand on the dome
             for k in range(3):
-                v.d[(x, y, z + k)] = c
+                v.d[(x, y, top + k + (z > top))] = c
     return cave(cols, seed, cap=None, deco=deco)
 
 
@@ -328,8 +334,8 @@ def bamboo_pavilion(seed=0):
         for x in range(lo, hi + 1):
             for y in range(lo, hi + 1):
                 edge = x in (lo, hi) or y in (lo, hi)
-                if i == 0 and not edge:
-                    continue
+                if i == 0 and min(x - lo, hi - x, y - lo, hi - y) > 2:
+                    continue  # an eave three wide, so it rests on the walls and meets the tiles
                 v.d[(x, y, z)] = eave if (i == 0 and edge) else (tile_d if (x + y + z) % 3 == 0 else tile)
     for cx in (0, 15):
         for cy in (0, 15):

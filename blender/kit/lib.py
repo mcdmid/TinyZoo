@@ -43,6 +43,47 @@ class Vox:
         for (x, y, z), c in list(self.d.items()):
             self.d[(cx2 - x, y, z)] = c
 
+def loose(v, most=6):
+    """Tiny clumps (up to `most` voxels) that touch nothing else, not even at a corner."""
+    left, out = set(v.d), []
+    near = [(a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1) if (a, b, c) != (0, 0, 0)]
+    while left:
+        clump, todo = [], [left.pop()]
+        while todo:
+            p = todo.pop()
+            clump.append(p)
+            for (a, b, c) in near:
+                q = (p[0] + a, p[1] + b, p[2] + c)
+                if q in left:
+                    left.remove(q)
+                    todo.append(q)
+        if len(clump) <= most:
+            out.append(clump)
+    return out
+
+
+def drop_loose(v, most=6):
+    """Remove stray specks that float beside a piece (anything lying on the ground stays)."""
+    for clump in loose(v, most):
+        if min(p[2] for p in clump) <= 0:
+            continue
+        for p in clump:
+            del v.d[p]
+    return v
+
+
+def settle(v, most=6):
+    """Lower small floating bits (a flower, a stalk) straight down until they rest on something."""
+    for clump in loose(v, most):
+        cols = {p: v.d.pop(p) for p in clump}
+        n = 0
+        while min(p[2] for p in clump) - n > 0 and not any((x, y, z - n - 1) in v.d for (x, y, z) in clump):
+            n += 1
+        for (x, y, z), c in cols.items():
+            v.d[(x, y, z - n)] = c
+    return v
+
+
 FACES = [
     ((1, 0, 0), [(1,0,0),(1,1,0),(1,1,1),(1,0,1)]),
     ((-1, 0, 0), [(0,1,0),(0,0,0),(0,0,1),(0,1,1)]),

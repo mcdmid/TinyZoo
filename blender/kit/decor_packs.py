@@ -3,7 +3,7 @@ pick one. Same voxel style as decor_ideas.py (16 voxels = 1 block = 5 studs, z u
 Rendered as one sheet per pack by blender/render_decor_packs.py.
 """
 import math
-from lib import Vox, hexc as H
+from lib import Vox, hexc as H, drop_loose
 from buildings import C, box
 from decor_ideas import ball, cyl, shade, speckle
 
@@ -531,8 +531,8 @@ def candy_cane_lamp_v2():
                 for z in range(int(pz) - 2, int(pz) + 3):
                     if (x + .5 - px) ** 2 + (y + .5 - py) ** 2 + (z + .5 - pz) ** 2 <= 2.3 ** 2:
                         v.d[(x, y, z)] = P['candy_red'] if (i // 3) % 2 else P['cream']
-    for z in range(28, 33):
-        v.d[(27, 15, z)] = P['choc_d']
+    for z in range(28, 37):  # up into the end of the cane
+        v.d.setdefault((27, 15, z), P['choc_d'])
     ball(v, 27.5, 15.5, 24.5, 4.0, lambda x, y, z: P['candy_lemon'] if z < 26 else H('#fff3b0'))
     for x in range(25, 31):
         for y in range(13, 19):
@@ -605,7 +605,7 @@ def flower_cart_v2():
     for x in range(4, 30):  # body
         for y in range(9, 22):
             for z in range(5, 12):
-                if x in (4, 29) or y in (9, 21) or z == 5:
+                if x in (4, 29) or y in (9, 21) or z in (5, 10):  # 10: the shelf the buckets stand on
                     v.d[(x, y, z)] = C['wood'] if (x // 3) % 2 or z in (5, 11) else C['wood_l']
     for x in (4, 29):
         for y in range(9, 22):
@@ -779,9 +779,12 @@ def blossom_arch_v2():
             if q not in v.d and n > 0.42:
                 v.d[q] = P['petal'] if n > 0.8 else (P['blossom_d'] if n < 0.52 else P['blossom'])
     for (x, z) in ((7, 29), (25, 29), (16, 31)):  # hanging petal balls
-        for zz in range(z - 4, z):
+        zz = z - 4
+        while (x, 15, zz) not in v.d:  # the string runs all the way up to the arch
             v.d[(x, 15, zz)] = P['rope']
+            zz += 1
         ball(v, x + .5, 15.5, z - 6, 2.0, lambda a, b, c: P['blossom'] if (a + c) % 2 else P['petal'])
+    drop_loose(v)
     return v
 
 
@@ -809,15 +812,16 @@ def beehive_stand_v2():
             if math.hypot(x + .5 - 16, z + .5 - 10) <= 2.4:
                 for y in range(8, 11):
                     v.d[(x, y, z)] = C['dark']
-    for x in range(21, 25):  # honey pot
+    for x in range(22, 26):  # honey pot on the grass
         for y in range(3, 7):
-            for z in range(10, 14):
-                v.d[(x, y, z)] = H('#ffb84d') if z < 13 else C['cream']
-    for (bx, by, bz) in ((4, 8, 26), (27, 14, 30), (12, 3, 32)):
+            for z in range(0, 4):
+                v.d[(x, y, z)] = H('#ffb84d') if z < 3 else C['cream']
+    # bees resting on the hive top, the honey pot and the stand
+    for (bx, by, bz) in ((15, 15, 30), (23, 5, 4), (10, 9, 10)):
         for dx in (0, 1, 2):
             v.d[(bx + dx, by, bz)] = C['dark'] if dx == 1 else P['tulip_y']
-        v.d[(bx + 1, by + 1, bz + 1)] = C['white']
-        v.d[(bx + 1, by - 1, bz + 1)] = C['white']
+        v.d[(bx + 1, by + 1, bz)] = C['white']
+        v.d[(bx + 1, by - 1, bz)] = C['white']
     for (fx, fy) in ((3, 24), (28, 26)):
         for z in range(0, 12):
             v.d[(fx, fy, z)] = P['leaf_d']
@@ -860,7 +864,9 @@ def blossom_lantern_v2():
         v.d[(24, 14, z)] = P['blossom_d']
     for k in range(4, 30, 3):  # blossom twining the post
         a = k * 0.9
-        x = int(14 + 2.6 * math.cos(a)); y = int(15 + 2.6 * math.sin(a))
+        x = int(14 + 1.7 * math.cos(a)); y = int(15 + 1.7 * math.sin(a))
+        if x in (12, 15):  # flat against the post, never off its corner
+            y = min(15, max(14, y))
         v.d[(x, y, k)] = P['leaf']
         if k % 2:
             v.d[(x, y, k + 1)] = P['blossom']

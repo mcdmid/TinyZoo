@@ -584,8 +584,10 @@ def bamboo_stalk(w, x, y, h, lean=0, seed=0):
         if i % 6 == 5 and i > 6:
             # a leafy spray off each upper joint
             sx, sy = r.choice(((1, 0), (-1, 0), (0, 1), (0, -1)))
-            for k in range(1, 5):
+            for k in range(0, 5):  # from the stalk outwards
                 lx, ly, lz = px + (2 if sx > 0 else -1 if sx < 0 else 0) + sx * k, y + (2 if sy > 0 else -1 if sy < 0 else 0) + sy * k, TOP + i + k // 2
+                if k in (2, 4):  # a step under each rise keeps the leaf in one piece
+                    w.d[(lx, ly, lz - 1)] = BAMBOO_LEAF[k % 3]
                 w.d[(lx, ly, lz)] = BAMBOO_LEAF[k % 3]
                 w.d[(lx + sy, ly + sx, lz)] = BAMBOO_LEAF[(k + 1) % 3]
     top = x + (h * lean) // 12
@@ -762,9 +764,10 @@ def dino_bone_post(w, x0, y0):
                     w.d[(x, y, z + 1)] = bone
                     w.d[(x, y, z + 2)] = bone_l
         for sx in (-1, 1):  # little side wings on each vertebra
-            for k in range(3, 5):
+            for k in range(1, 5):  # from inside the bone, so they always join
                 w.d[(cx + sx * k - (1 if sx < 0 else 0), cy, z + 1)] = bone
-        w.d[(cx, cy + 3, z + 2)] = bone  # spine nub at the back
+        for y in (cy + 1, cy + 2, cy + 3):
+            w.d[(cx, y, z + 2)] = bone  # spine nub at the back
         z += 3
     # skull: rounded box with a big frill behind, two brow horns and a nose horn
     sz = z
@@ -1079,7 +1082,7 @@ def prop(fn, seed=0):
     ny = max(1, math.ceil((max(ys) - min(ys) + 1) / N))
     ox = min(xs) - ((nx * N) - (max(xs) - min(xs) + 1)) // 2
     oy = min(ys) - ((ny * N) - (max(ys) - min(ys) + 1)) // 2
-    return crop(w, ox, oy, ox + nx * N, oy + ny * N), (nx, ny)
+    return lib.drop_loose(crop(w, ox, oy, ox + nx * N, oy + ny * N), 4), (nx, ny)
 
 
 class KitPiece(RX.Piece):

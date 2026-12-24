@@ -16,7 +16,7 @@ export type Item = { Id: string, Name: string, Icon: string, Price: number, Radi
 return {
 	{ Id = "Dec_BlossomTree", Name = "Blossom tree", Icon = "🌸", Price = 40, Radius = 4.69, Group = "Nature", Solid = true },
 	{ Id = "Dec_AutumnMaple", Name = "Autumn maple", Icon = "🍁", Price = 40, Radius = 3.28, Group = "Nature", Solid = true },
-	{ Id = "Dec_PalmTree", Name = "Palm tree", Icon = "🌴", Price = 60, Radius = 3.44, Group = "Nature", Solid = true },
+	{ Id = "Dec_PalmTree", Name = "Palm tree", Icon = "🌴", Price = 60, Radius = 3.28, Group = "Nature", Solid = true },
 	{ Id = "Dec_FloweringBush", Name = "Flowering bush", Icon = "🌺", Price = 15, Radius = 3.12, Group = "Nature", Solid = true },
 	{ Id = "Dec_SunflowerBox", Name = "Sunflower box", Icon = "🌻", Price = 30, Radius = 4.06, Group = "Nature", Solid = true },
 	{ Id = "Dec_Toadstools", Name = "Toadstools", Icon = "🍄", Price = 20, Radius = 3.28, Group = "Nature", Solid = true },

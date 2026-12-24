@@ -9,7 +9,7 @@
 | Garden | Climb | Climb | 1 x 1 x 1 | 388 |
 | Garden | ClimbHalf | Climb | 1 x 1 x 1 | 334 |
 | Garden | Den | Den | 1 x 1 x 2 | 364 |
-| Garden | Platform | Platform | 2 x 2 x 3 | 2240 |
+| Garden | Platform | Platform | 2 x 2 x 3 | 2196 |
 | Garden | Hutch | Prop | 2 x 1 x 2 | 216 |
 | Garden | Flowers | Decor | 1 x 1 x 1 | 908 |
 | Garden | Carrots | Decor | 1 x 1 x 1 | 518 |
@@ -38,7 +38,7 @@
 | Pond | Climb | Climb | 1 x 1 x 1 | 472 |
 | Pond | ClimbHalf | Climb | 1 x 1 x 1 | 362 |
 | Pond | Den | Den | 1 x 1 x 1 | 1146 |
-| Pond | Platform | Platform | 2 x 2 x 3 | 2368 |
+| Pond | Platform | Platform | 2 x 2 x 3 | 2350 |
 | Pond | Reeds | Prop | 1 x 1 x 2 | 1204 |
 | Pond | Mushroom | Prop | 1 x 1 x 1 | 676 |
 | Pond | Flowers | Decor | 1 x 1 x 1 | 910 |
@@ -82,7 +82,7 @@
 | Savanna | ClimbHalf | Climb | 1 x 1 x 1 | 364 |
 | Savanna | Den | Den | 1 x 1 x 2 | 832 |
 | Savanna | Platform | Platform | 2 x 2 x 3 | 1652 |
-| Savanna | Acacia | Prop | 2 x 2 x 2 | 1224 |
+| Savanna | Acacia | Prop | 2 x 2 x 2 | 1212 |
 | Savanna | Tufts | Decor | 1 x 1 x 1 | 932 |
 | Savanna | Rock | Prop | 1 x 1 x 1 | 142 |
 | Jungle | Floor | Floor | 1 x 1 x 1 | 812 |
@@ -96,7 +96,7 @@
 | Jungle | Den | Den | 1 x 1 x 2 | 926 |
 | Jungle | Platform | Platform | 2 x 2 x 3 | 1908 |
 | Jungle | Palm | Prop | 2 x 2 x 3 | 1622 |
-| Jungle | Bamboo | Prop | 2 x 2 x 3 | 2524 |
+| Jungle | Bamboo | Prop | 2 x 2 x 3 | 2678 |
 | Jungle | Bush | Prop | 1 x 1 x 1 | 690 |
 | Jungle | Flowers | Decor | 1 x 1 x 1 | 908 |
 | Desert | Floor | Floor | 1 x 1 x 1 | 704 |
@@ -121,9 +121,9 @@
 | BambooForest | Gate | Gate | 1 x 1 x 2 | 350 |
 | BambooForest | Climb | Climb | 1 x 1 x 1 | 516 |
 | BambooForest | ClimbHalf | Climb | 1 x 1 x 1 | 370 |
-| BambooForest | Den | Den | 1 x 1 x 2 | 2252 |
+| BambooForest | Den | Den | 1 x 1 x 2 | 2266 |
 | BambooForest | Platform | Platform | 2 x 2 x 3 | 946 |
-| BambooForest | Bamboo | Prop | 2 x 2 x 3 | 2524 |
+| BambooForest | Bamboo | Prop | 2 x 2 x 3 | 2678 |
 | BambooForest | Rock | Prop | 1 x 1 x 1 | 622 |
 | BambooForest | FoodBowl | Decor | 1 x 1 x 1 | 546 |
 | BambooForest | Flowers | Decor | 1 x 1 x 1 | 916 |
@@ -138,7 +138,7 @@
 | Outback | ClimbHalf | Climb | 1 x 1 x 1 | 420 |
 | Outback | Den | Den | 1 x 1 x 1 | 1076 |
 | Outback | Platform | Platform | 2 x 2 x 3 | 2850 |
-| Outback | Tree | Prop | 2 x 2 x 2 | 2430 |
+| Outback | Tree | Prop | 2 x 2 x 2 | 2418 |
 | Outback | Log | Prop | 1 x 1 x 1 | 370 |
 | Outback | Tufts | Decor | 1 x 1 x 1 | 514 |
 | Outback | Rock | Prop | 1 x 1 x 1 | 142 |
@@ -150,7 +150,7 @@
 | Arctic | Gate | Gate | 1 x 1 x 2 | 350 |
 | Arctic | Climb | Climb | 1 x 1 x 1 | 540 |
 | Arctic | ClimbHalf | Climb | 1 x 1 x 1 | 266 |
-| Arctic | Den | Den | 1 x 1 x 1 | 858 |
+| Arctic | Den | Den | 1 x 1 x 1 | 854 |
 | Arctic | Platform | Platform | 2 x 2 x 3 | 4430 |
 | Arctic | Pine | Prop | 2 x 2 x 2 | 3090 |
 | Arctic | Snowballs | Prop | 1 x 1 x 1 | 638 |
@@ -163,9 +163,9 @@
 | Seashore | Gate | Gate | 1 x 1 x 2 | 350 |
 | Seashore | Climb | Climb | 1 x 1 x 1 | 466 |
 | Seashore | ClimbHalf | Climb | 1 x 1 x 1 | 356 |
-| Seashore | Den | Den | 1 x 1 x 1 | 876 |
+| Seashore | Den | Den | 1 x 1 x 1 | 874 |
 | Seashore | Platform | Platform | 2 x 2 x 3 | 1734 |
-| Seashore | Palm | Prop | 2 x 2 x 3 | 1684 |
+| Seashore | Palm | Prop | 2 x 2 x 3 | 1672 |
 | Seashore | Shells | Decor | 1 x 1 x 1 | 316 |
 | Seashore | Sign | Prop | 1 x 1 x 2 | 158 |
 | CoralReef | Floor | Floor | 1 x 1 x 1 | 712 |
@@ -176,8 +176,8 @@
 | CoralReef | Gate | Gate | 1 x 1 x 2 | 350 |
 | CoralReef | Climb | Climb | 1 x 1 x 1 | 554 |
 | CoralReef | ClimbHalf | Climb | 1 x 1 x 1 | 444 |
-| CoralReef | Den | Den | 1 x 1 x 1 | 1188 |
-| CoralReef | Platform | Platform | 2 x 2 x 3 | 2906 |
+| CoralReef | Den | Den | 1 x 1 x 1 | 1180 |
+| CoralReef | Platform | Platform | 2 x 2 x 3 | 2918 |
 | CoralReef | CoralTower | Prop | 1 x 1 x 2 | 1490 |
 | CoralReef | Coral | Prop | 1 x 1 x 1 | 684 |
 | CoralReef | Shells | Decor | 1 x 1 x 1 | 316 |
@@ -191,7 +191,7 @@
 | Swamp | Climb | Climb | 1 x 1 x 1 | 496 |
 | Swamp | ClimbHalf | Climb | 1 x 1 x 1 | 338 |
 | Swamp | Den | Den | 1 x 1 x 1 | 658 |
-| Swamp | Platform | Platform | 2 x 2 x 3 | 1566 |
+| Swamp | Platform | Platform | 2 x 2 x 3 | 1568 |
 | Swamp | Reeds | Prop | 1 x 1 x 2 | 1244 |
 | Swamp | Stump | Prop | 1 x 1 x 1 | 768 |
 | Swamp | Mushroom | Prop | 1 x 1 x 1 | 676 |
@@ -206,7 +206,7 @@
 | NightHouse | ClimbHalf | Climb | 1 x 1 x 1 | 278 |
 | NightHouse | Den | Den | 1 x 1 x 1 | 722 |
 | NightHouse | Platform | Platform | 2 x 2 x 3 | 1594 |
-| NightHouse | HollowTree | Prop | 2 x 2 x 4 | 5436 |
+| NightHouse | HollowTree | Prop | 2 x 2 x 4 | 5412 |
 | NightHouse | Glowshrooms | Decor | 1 x 1 x 1 | 234 |
 | NightHouse | Lantern | Prop | 1 x 1 x 2 | 178 |
 | NightHouse | Log | Prop | 1 x 1 x 1 | 462 |
@@ -223,7 +223,7 @@
 | DinoValley | Fern | Prop | 1 x 1 x 1 | 970 |
 | DinoValley | Bone | Decor | 1 x 1 x 1 | 66 |
 | DinoValley | Palm | Prop | 2 x 2 x 3 | 1678 |
-| DinoValley | BonePost | Prop | 1 x 1 x 2 | 1248 |
+| DinoValley | BonePost | Prop | 1 x 1 x 2 | 1242 |
 | DinoValley | Rock | Prop | 1 x 1 x 1 | 142 |
 | IceAge | Floor | Floor | 1 x 1 x 1 | 796 |
 | IceAge | Floor2 | Floor | 1 x 1 x 1 | 824 |
@@ -233,7 +233,7 @@
 | IceAge | Gate | Gate | 1 x 1 x 2 | 350 |
 | IceAge | Climb | Climb | 1 x 1 x 1 | 494 |
 | IceAge | ClimbHalf | Climb | 1 x 1 x 1 | 340 |
-| IceAge | Den | Den | 1 x 1 x 1 | 1196 |
+| IceAge | Den | Den | 1 x 1 x 1 | 1194 |
 | IceAge | Platform | Platform | 2 x 2 x 3 | 2504 |
 | IceAge | TuskArch | Prop | 2 x 1 x 2 | 1620 |
 | IceAge | Pine | Prop | 2 x 2 x 2 | 3090 |
@@ -248,7 +248,7 @@
 | FairyGlade | Climb | Climb | 1 x 1 x 1 | 484 |
 | FairyGlade | ClimbHalf | Climb | 1 x 1 x 1 | 360 |
 | FairyGlade | Den | Den | 1 x 1 x 1 | 706 |
-| FairyGlade | Platform | Platform | 2 x 2 x 3 | 1178 |
+| FairyGlade | Platform | Platform | 2 x 2 x 3 | 1196 |
 | FairyGlade | Toadstool | Prop | 1 x 1 x 2 | 290 |
 | FairyGlade | TallToadstool | Prop | 1 x 1 x 2 | 290 |
 | FairyGlade | Glowshroom | Decor | 1 x 1 x 1 | 160 |
@@ -273,9 +273,9 @@
 | SkyIslands | Gate | Gate | 1 x 1 x 2 | 350 |
 | SkyIslands | Climb | Climb | 1 x 1 x 1 | 384 |
 | SkyIslands | ClimbHalf | Climb | 1 x 1 x 1 | 216 |
-| SkyIslands | Den | Den | 1 x 1 x 1 | 934 |
-| SkyIslands | Platform | Platform | 2 x 2 x 3 | 4224 |
-| SkyIslands | Cloud | Prop | 1 x 1 x 1 | 786 |
+| SkyIslands | Den | Den | 1 x 1 x 1 | 936 |
+| SkyIslands | Platform | Platform | 2 x 2 x 3 | 4036 |
+| SkyIslands | Cloud | Prop | 1 x 1 x 1 | 776 |
 | SkyIslands | Crystal | Prop | 1 x 1 x 2 | 772 |
 | SkyIslands | Flowers | Decor | 1 x 1 x 1 | 856 |
 | Premium | GlassWall | Fence | 1 x 1 x 1 | 56 |
