@@ -19,6 +19,8 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 
 local DayNight = {}
 
+local AIR = 0.2 -- how thick the haze is
+
 type Key = {
 	Hour: number,
 	Ambient: Color3,
@@ -114,6 +116,32 @@ function DayNight.IsNight(): boolean
 	return hour >= 19.5 or hour < 5.5
 end
 
+-- While a won crate opens on its own stage (UI/RevealScene), the light is a plain soft daylight.
+local studio = false
+local elapsed = math.huge -- since the sky was last updated
+
+function DayNight.Studio(on: boolean)
+	studio = on
+	elapsed = math.huge -- the zoo's own light comes back at once
+	local grade = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+	if grade then
+		grade.Enabled = not on
+	end
+	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+	if atmosphere then
+		atmosphere.Density = if on then 0 else AIR
+	end
+	if on then
+		Lighting.ClockTime = 14.5
+		Lighting.Ambient = Color3.fromRGB(165, 165, 165)
+		Lighting.OutdoorAmbient = Color3.fromRGB(165, 165, 165)
+		Lighting.Brightness = 1.9
+		Lighting.ExposureCompensation = 0
+		Lighting.ColorShift_Top = Color3.new()
+		Lighting.ColorShift_Bottom = Color3.new()
+	end
+end
+
 function DayNight.Start()
 	-- Soft, even light: gentle shadows, no shiny highlights, a little warmth everywhere.
 	Lighting.EnvironmentDiffuseScale = 0.4
@@ -141,15 +169,14 @@ function DayNight.Start()
 	-- keep their detail; Cam found the paths looked flatter under the new light.)
 	grade.Contrast = 0.1
 	local atmosphere = effect("Atmosphere", "CosyAir") :: Atmosphere
-	atmosphere.Density = 0.2
+	atmosphere.Density = AIR
 	atmosphere.Offset = 0.1
 	atmosphere.Glare = 0.1
 	atmosphere.Haze = 0.3
 
-	local elapsed = math.huge
 	RunService.Heartbeat:Connect(function(dt)
 		elapsed += dt
-		if elapsed < 0.25 then
+		if studio or elapsed < 0.25 then
 			return -- four updates a second is plenty for a slow sky
 		end
 		elapsed = 0
