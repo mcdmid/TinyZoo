@@ -1,8 +1,9 @@
 --!strict
 -- The big gacha moment (Cam, 23 Dec: "if you get an epic or legendary, you're genuinely so
 -- excited"). Every card on the reel is the same mystery crate. The one it lands on flies out
--- and rattles with light leaking between its planks: grey (Common), then maybe a jump to green
--- (Uncommon), blue (Rare), purple (Epic) and gold (Legendary), the room darkening as it climbs.
+-- and rattles with light leaking between its planks: plain wood (Common), then maybe a jump to
+-- green (Uncommon), blue (Rare), purple (Epic) and gold (Legendary), crate and all, the room
+-- darkening as it climbs.
 -- It holds its breath, bursts open, and the animal leaps out. Common and Uncommon are quick.
 --
 -- Built for phones: the crate and the animal are real 3D things on a stage of their own, because
@@ -78,6 +79,7 @@ local CAMERA_FAR, CAMERA_NEAR = 24, 20 -- studs from the crate, and from the ani
 local LOOK_Y = 0.3 -- how high it looks at the crate
 local BACKDROP = Color3.fromRGB(38, 26, 52)
 local LIT = Color3.fromRGB(74, 56, 94) -- the backdrop before the room darkens
+local PAINT = 0.12 -- how long the crate takes to change colour
 local SWAP_FRAMES = 3 -- how long the flat crate stays over the 3D one, so there's never a gap
 local WHITE = Color3.new(1, 1, 1)
 
@@ -420,6 +422,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	local punch = Instance.new("NumberValue") -- how big the crate looks
 	punch.Value = 1
 	local onStage = false
+	local coat, painted = 1, 1 -- the rarity the crate is turning into, and how far along it is
 	local still = false -- the crate is at rest and already placed
 	local lookFrom = Crate.LookFrom
 	local distance = CAMERA_FAR
@@ -492,6 +495,10 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 			distance += (CAMERA_NEAR - distance) * math.min(1, dt * 5)
 			lookY += (0.45 - lookY) * math.min(1, dt * 5) -- a little lower, clear of the title
 		else
+			if painted < 1 then
+				painted = math.min(1, painted + dt / PAINT)
+				Crate.Paint(built, coat - 1, coat, painted)
+			end
 			knock *= math.exp(-9 * dt)
 			local r = (rattle + knock) * (if calm then 0.3 else 1)
 			local hop = math.abs(math.sin(clock * 19)) * 0.45 * r
@@ -598,6 +605,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 		TweenService:Create(scene.Back, TweenInfo.new(0.25), { BackgroundColor3 = room(s) }):Play()
 		if i > 1 then
 			Sounds.Crate("Jump", i)
+			coat, painted = i, 0
 			quake = 2 + i * 4
 			ring(back, s.Color, MIDDLE, 240 + i * 130, 0.5)
 			burst(bits, front, s.Color, MIDDLE, math.floor((2 + i * 3.5) * few), 380 + i * 40)
@@ -668,6 +676,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 		table.remove(parts)
 	end
 	glow:Destroy()
+	Crate.Paint(built, level, level, 1) -- a tap can skip some of the climb
 	if inside then
 		-- Small and big animals fill the stage alike.
 		animalSize = inside.Size * ((6.4 + level * 0.35) / inside.Size.Magnitude)
