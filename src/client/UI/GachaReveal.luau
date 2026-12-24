@@ -39,7 +39,7 @@ export type Options = {
 -- Timings (seconds). Cam's sounds are made to these: change them together.
 local FLY = 0.45
 local LEAP = 0.7 -- the animal jumps out and lands
-local HOLD = 1.5 -- then it stays at least this long, whatever is tapped (Cam, 24 Dec)
+local HOLD = 2 -- then it stays at least this long, whatever is tapped (Cam, 24 Dec)
 local MAX_WAIT = 6 -- on a slow connection the crate keeps rattling this long for its animal to download
 type Step = {
 	Rarity: string,
@@ -58,7 +58,7 @@ local STEPS: { Step } = {
 	{ Rarity = "Uncommon", Color = Color3.fromRGB(122, 218, 98), Shake = 0.35, Hold = 0.12, Force = 0.4, Extra = 0, Confetti = 16, Dim = 0.17, Beams = 0.8, Title = 52 },
 	{ Rarity = "Rare", Color = Color3.fromRGB(86, 164, 255), Shake = 0.6, Hold = 0.2, Force = 0.5, Extra = 0, Confetti = 22, Dim = 0.14, Beams = 0.72, Title = 60 },
 	{ Rarity = "Epic", Color = Color3.fromRGB(190, 104, 255), Shake = 0.8, Hold = 0.25, Force = 0.8, Extra = 0, Confetti = 40, Dim = 0.09, Beams = 0.6, Title = 74 },
-	{ Rarity = "Legendary", Color = Color3.fromRGB(255, 196, 48), Shake = 1.1, Hold = 0.45, Force = 1.25, Extra = 1.2, Confetti = 60, Dim = 0.05, Beams = 0.45, Title = 80 },
+	{ Rarity = "Legendary", Color = Color3.fromRGB(255, 196, 48), Shake = 1.1, Hold = 0.45, Force = 1.25, Extra = 0.7, Confetti = 60, Dim = 0.05, Beams = 0.45, Title = 80 },
 }
 local LEVEL: { [string]: number } = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 }
 local GUESS = { "What's inside?", "Uncommon…", "Rare…", "Epic…!", "LEGENDARY?!" }
