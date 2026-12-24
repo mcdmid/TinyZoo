@@ -5,8 +5,10 @@
 -- (Uncommon), blue (Rare), purple (Epic) and gold (Legendary), the room darkening as it climbs.
 -- It holds its breath, bursts open, and the animal leaps out. Common and Uncommon are quick.
 --
--- Built for phones: one 3D view, plain frames for confetti (fewer on touch), and everything is
--- moved by a single per-frame function that goes away with the stage. Sounds are in Sounds.luau.
+-- Built for phones: the crate and the animal are real 3D things on a stage of their own, because
+-- a ViewportFrame looks choppy on phones (RevealScene). Confetti is plain frames (fewer on touch),
+-- and everything is moved by a single per-frame function that goes away with the stage. Sounds
+-- are in Sounds.luau.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -14,12 +16,14 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared:WaitForChild("Economy"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Crate = require(script.Parent:WaitForChild("Crate"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
+local RevealScene = require(script.Parent:WaitForChild("RevealScene"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local GachaReveal = {}
@@ -52,7 +56,7 @@ type Step = {
 	Force: number, -- how hard it rattles
 	Extra: number, -- on Auto-roll, how much longer than HOLD it stays before carrying on by itself
 	Confetti: number,
-	Dim: number, -- how see-through the dark backdrop is
+	Dim: number, -- how light the room still is
 	Beams: number, -- beam transparency once open
 	Title: number, -- size of the rarity's name
 }
@@ -67,11 +71,14 @@ local LEVEL: { [string]: number } = { Common = 1, Uncommon = 2, Rare = 3, Epic =
 local GUESS = { "What's inside?", "Uncommon…", "Rare…", "Epic…!", "LEGENDARY?!" }
 
 local DESIGN_W, DESIGN_H = 720, 480 -- the stage's own size, scaled to fit the screen
-local MIDDLE = Vector2.new(DESIGN_W / 2, 238)
+local MIDDLE = Vector2.new(DESIGN_W / 2, DESIGN_H / 2)
 -- The 3D view spreads past the design's edges, so planks fly right off a wide phone screen.
 local VIEW_W, VIEW_H, VIEW_ANGLE = 1120, 620, 38.2
 local CAMERA_FAR, CAMERA_NEAR = 24, 20 -- studs from the crate, and from the animal
+local LOOK_Y = 0.3 -- how high it looks at the crate
 local BACKDROP = Color3.fromRGB(38, 26, 52)
+local LIT = Color3.fromRGB(74, 56, 94) -- the backdrop before the room darkens
+local SWAP_FRAMES = 3 -- how long the flat crate stays over the 3D one, so there's never a gap
 local WHITE = Color3.new(1, 1, 1)
 
 local function reducedMotion(): boolean
@@ -163,7 +170,7 @@ end
 
 -- The crate's planks when it bursts ----------------------------------------------
 
-type Piece = { Part: BasePart, At: CFrame, Move: Vector3, Turn: Vector3 }
+type Piece = { At: CFrame, Move: Vector3, Turn: Vector3 }
 
 -- How each piece of the crate flies off: mostly up and sideways, because planks coming at the
 -- camera would hide the animal.
@@ -173,12 +180,17 @@ local function flying(crate: { Crate.Piece }): { Piece }
 		local out = piece.At.Position + Vector3.new(0, 1.5, 0)
 		local away = if out.Magnitude > 0.1 then out.Unit else Vector3.yAxis
 		pieces[i] = {
-			Part = piece.Part, At = piece.At,
+			At = piece.At,
 			Move = away * Vector3.new(1, 1, 0.35) * (20 + math.random() * 12) + Vector3.new(0, 6, 0),
 			Turn = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 22,
 		}
 	end
 	return pieces
+end
+
+-- How dark the room is at each step.
+local function room(step: Step): Color3
+	return BACKDROP:Lerp(LIT, step.Dim / STEPS[1].Dim)
 end
 
 -- The stage -------------------------------------------------------------------
@@ -245,7 +257,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	stage.Name = "Reveal"
 	stage.Text = ""
 	stage.AutoButtonColor = false
-	stage.BackgroundColor3 = BACKDROP
+	stage.BackgroundColor3 = room(STEPS[1])
 	stage.BackgroundTransparency = 1
 	stage.BorderSizePixel = 0
 	stage.Size = UDim2.fromScale(1, 1)
@@ -262,10 +274,22 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 		fit.Scale = math.clamp(math.min(size.X / DESIGN_W, size.Y / DESIGN_H), 0.3, 1.6)
 	end
 	refit()
-	stage:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+
+	-- The stage the crate opens on. It starts showing when the crate lands.
+	local scene = RevealScene.New(VIEW_H, VIEW_ANGLE, room(STEPS[1]))
+	local function fitScene()
+		scene:Fit(fit.Scale, stage.AbsolutePosition + stage.AbsoluteSize / 2)
+	end
+	stage:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		refit()
+		fitScene()
+	end)
+	-- What's behind the crate, measured like content.
+	local back = box(scene.Back, "Content", WHITE, UDim2.fromOffset(DESIGN_W, DESIGN_H), UDim2.fromScale(0.5, 0.5))
+	back.BackgroundTransparency = 1
 
 	-- Beams and a soft glow behind the crate.
-	local beams = box(content, "Beams", WHITE, UDim2.fromOffset(1, 1), UDim2.fromOffset(MIDDLE.X, MIDDLE.Y))
+	local beams = box(back, "Beams", WHITE, UDim2.fromOffset(1, 1), UDim2.fromOffset(MIDDLE.X, MIDDLE.Y))
 	beams.BackgroundTransparency = 1
 	local beamBars: { Frame } = {}
 	for i = 1, 7 do
@@ -282,13 +306,14 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	end
 	local glows: { Frame } = {}
 	for i, size in { 430, 320, 220 } do
-		local g = box(content, "Glow", WHITE, UDim2.fromOffset(size, size), UDim2.fromOffset(MIDDLE.X, MIDDLE.Y))
+		local g = box(back, "Glow", WHITE, UDim2.fromOffset(size, size), UDim2.fromOffset(MIDDLE.X, MIDDLE.Y))
 		g.BackgroundTransparency = 1
 		Theme.Round(g, 999)
 		glows[i] = g
 	end
 
-	-- The 3D view: the crate, then the animal.
+	-- A flat picture of the crate, for flying out of its card over the menu. Nothing inside it
+	-- moves, so it slides along smoothly.
 	local view = Instance.new("ViewportFrame")
 	view.Name = "View"
 	view.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -299,13 +324,22 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	view.ZIndex = 3
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = VIEW_ANGLE
+	camera.CFrame = CFrame.lookAt(Crate.LookFrom * CAMERA_FAR, Vector3.new(0, LOOK_Y, 0))
 	camera.Parent = view
 	view.CurrentCamera = camera
+	Crate.Build(view)
 	view.Parent = content
-	local punch = Instance.new("UIScale")
-	punch.Parent = view
-	local built, glow = Crate.Build(view)
+	local flyScale = Instance.new("UIScale")
+	flyScale.Parent = view
+
+	-- The real crate on the stage.
+	local built, glow = Crate.Build(scene.Folder)
 	local pieces = flying(built)
+	local parts: { BasePart } = {}
+	for i, piece in built do
+		parts[i] = piece.Part
+	end
+	table.insert(parts, glow) -- last, so it lines up with nothing in pieces
 	-- The animal waits inside the crate, tiny and hidden by the glowing block, so it's already
 	-- downloaded and drawn when the crate bursts.
 	ModelView.Load({ options.Id })
@@ -313,11 +347,17 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	local template = ModelView.Template(options.Id)
 	if template then
 		local part = template:Clone()
-		part.Anchored = true
 		part.Size = template.Size * (0.5 / template.Size.Magnitude)
-		part.CFrame = CFrame.new()
-		part.Parent = view
+		part.Parent = scene.Folder
 		inside = part
+		table.insert(parts, part)
+	end
+	for _, part in parts do
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
 	end
 
 	local front = box(content, "Front", WHITE, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5))
@@ -376,9 +416,14 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	local bits: { Bit } = {}
 	local animal: BasePart? = nil
 	local animalSize = Vector3.one
+	local drawnSize = Vector3.zero
+	local punch = Instance.new("NumberValue") -- how big the crate looks
+	punch.Value = 1
+	local onStage = false
+	local still = false -- the crate is at rest and already placed
 	local lookFrom = Crate.LookFrom
 	local distance = CAMERA_FAR
-	local lookY = 0.3
+	local lookY = LOOK_Y
 	local rng = Random.new()
 
 	local function step(rawDt: number)
@@ -398,19 +443,26 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 		end
 		glow.Color = color:Lerp(WHITE, 0.25 + 0.3 * pulse)
 
-		if opened then
+		local origin = scene.Origin
+		if not onStage then
+			-- Still flying: nothing to move in 3D yet.
+		elseif opened then
 			local t = clock - (opened :: number)
 			-- Planks fly apart and fade.
 			if #pieces > 0 then
-				for _, p in pieces do
+				local cframes: { CFrame } = {}
+				local clear = math.clamp((t - 0.3) / 0.35, 0, 1)
+				for i, p in pieces do
 					local fall = p.Move * t + Vector3.new(0, -26 * t * t, 0)
-					p.Part.CFrame = CFrame.new(fall) * p.At * CFrame.Angles(p.Turn.X * t, p.Turn.Y * t, p.Turn.Z * t)
-					p.Part.Transparency = math.clamp((t - 0.3) / 0.35, 0, 1)
+					cframes[i] = origin * CFrame.new(fall) * p.At * CFrame.Angles(p.Turn.X * t, p.Turn.Y * t, p.Turn.Z * t)
+					parts[i].Transparency = clear
 				end
+				Workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
 				if t > 0.65 then
-					for _, p in pieces do
-						p.Part:Destroy()
+					for _, part in parts do
+						part:Destroy()
 					end
+					table.clear(parts)
 					table.clear(pieces)
 				end
 			end
@@ -430,8 +482,12 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 					y = math.max(0, math.sin(s * 3.2)) ^ 2 * 0.35 * math.min(1, s)
 				end
 				local size = animalSize * grow * Vector3.new(1 + squash * 0.6, 1 - squash, 1 + squash * 0.6)
-				a.Size = size
-				a.CFrame = CFrame.new(0, y - (animalSize.Y - size.Y) / 2, 0) * CFrame.Angles(0, yaw, 0)
+				-- Resizing is the slow part, so stop once the landing has settled.
+				if (size - drawnSize).Magnitude > 0.004 then
+					drawnSize = size
+					a.Size = size
+				end
+				a.CFrame = origin * CFrame.new(0, y - (animalSize.Y - size.Y) / 2, 0) * CFrame.Angles(0, yaw, 0)
 			end
 			distance += (CAMERA_NEAR - distance) * math.min(1, dt * 5)
 			lookY += (0.45 - lookY) * math.min(1, dt * 5) -- a little lower, clear of the title
@@ -441,16 +497,22 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 			local hop = math.abs(math.sin(clock * 19)) * 0.45 * r
 			local at = CFrame.new(rng:NextNumber(-0.12, 0.12) * r, hop, 0)
 				* CFrame.Angles(0, math.sin(clock * 31) * 0.07 * r, math.sin(clock * 38) * 0.11 * r)
-			for _, p in pieces do
-				p.Part.CFrame = at * p.At
+			if r > 0.002 or not still then
+				still = r <= 0.002
+				local cframes: { CFrame } = {}
+				for i in parts do
+					local p = pieces[i]
+					cframes[i] = origin * at * (if p then p.At else CFrame.identity)
+				end
+				Workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
 			end
-			glow.CFrame = at
 		end
-		camera.CFrame = CFrame.lookAt(lookFrom * distance, Vector3.new(0, lookY, 0))
 
 		quake *= math.exp(-7 * dt)
 		local q = if calm then 0 else quake + (if opened then 0 else rattle * 2.5)
-		content.Position = UDim2.new(0.5, rng:NextNumber(-q, q), 0.5, rng:NextNumber(-q, q))
+		local jolt = Vector2.new(rng:NextNumber(-q, q), rng:NextNumber(-q, q))
+		content.Position = UDim2.new(0.5, jolt.X * fit.Scale, 0.5, jolt.Y * fit.Scale)
+		scene:Look(lookFrom * (distance / punch.Value), Vector3.new(0, lookY, 0), jolt)
 		moveBits(bits, dt)
 	end
 	local stepConn = RunService.RenderStepped:Connect(step)
@@ -477,6 +539,8 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	local function cleanUp()
 		stepConn:Disconnect()
 		coinConn:Disconnect()
+		scene:Destroy()
+		punch:Destroy()
 		stage:Destroy()
 	end
 
@@ -489,19 +553,35 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 		local centre = from.AbsolutePosition + from.AbsoluteSize / 2 - (stage.AbsolutePosition + stage.AbsoluteSize / 2)
 		view.Position = UDim2.fromOffset(DESIGN_W / 2 + centre.X / fit.Scale, DESIGN_H / 2 + centre.Y / fit.Scale)
 	end
-	punch.Scale = 0.36
+	flyScale.Scale = 0.36
 	step(0)
 	if from then
 		from.Visible = false -- it's this one that flies out
 	end
-	TweenService:Create(stage, TweenInfo.new(0.3 * fast), { BackgroundTransparency = STEPS[1].Dim }):Play()
+	TweenService:Create(stage, TweenInfo.new(0.3 * fast), { BackgroundTransparency = 0 }):Play()
 	TweenService:Create(view, fly, { Position = UDim2.fromOffset(MIDDLE.X, MIDDLE.Y) }):Play()
-	TweenService:Create(punch, fly, { Scale = 1 }):Play()
+	TweenService:Create(flyScale, fly, { Scale = 1 }):Play()
 	pause(FLY * fast)
 	if not alive() then
 		cleanUp()
 		return false
 	end
+	-- It lands on the real stage. The flat crate stays in front for a few frames meanwhile.
+	scene:Show(gui, stage)
+	onStage = true
+	step(0)
+	fitScene()
+	step(0)
+	stage.BackgroundTransparency = 0
+	view.Position = UDim2.fromOffset(MIDDLE.X, MIDDLE.Y)
+	flyScale.Scale = 1
+	task.spawn(function()
+		for _ = 1, SWAP_FRAMES do
+			RunService.RenderStepped:Wait()
+		end
+		view:Destroy()
+		stage.BackgroundTransparency = 1
+	end)
 	Sounds.Crate("Thud")
 	quake = 8
 
@@ -515,14 +595,14 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 		local hurry = if i < 5 then fast else 1
 		targetColor = s.Color
 		beamTarget = 0.06 + i * 0.08
-		TweenService:Create(stage, TweenInfo.new(0.25), { BackgroundTransparency = s.Dim }):Play()
+		TweenService:Create(scene.Back, TweenInfo.new(0.25), { BackgroundColor3 = room(s) }):Play()
 		if i > 1 then
 			Sounds.Crate("Jump", i)
 			quake = 2 + i * 4
-			ring(content, s.Color, MIDDLE, 240 + i * 130, 0.5)
+			ring(back, s.Color, MIDDLE, 240 + i * 130, 0.5)
 			burst(bits, front, s.Color, MIDDLE, math.floor((2 + i * 3.5) * few), 380 + i * 40)
-			punch.Scale = 1.08 + i * 0.045
-			TweenService:Create(punch, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 + (i - 1) * 0.04 }):Play()
+			punch.Value = 1.08 + i * 0.045
+			TweenService:Create(punch, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Value = 1 + (i - 1) * 0.04 }):Play()
 		end
 		guess.Text = GUESS[i]
 		guess.TextColor3 = s.Color:Lerp(WHITE, 0.35)
@@ -536,8 +616,8 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 				knock = 0.4 + n * 0.35
 				quake = 2 + n * 2
 				beamShow = 0.12 + n * 0.12 -- light flashes out between the planks
-				punch.Scale = 1.03 + n * 0.03
-				TweenService:Create(punch, TweenInfo.new(KNOCK * hurry, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+				punch.Value = 1.03 + n * 0.03
+				TweenService:Create(punch, TweenInfo.new(KNOCK * hurry, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Value = 1 }):Play()
 				pause(KNOCK * hurry)
 			end
 			if skip or not alive() then
@@ -545,7 +625,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 			end
 			-- Then it swells, brighter and brighter, until it can't hold any more.
 			beamTarget = 0.26
-			TweenService:Create(punch, TweenInfo.new((s.Shake + s.Hold) * hurry, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 1.08 }):Play()
+			TweenService:Create(punch, TweenInfo.new((s.Shake + s.Hold) * hurry, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Value = 1.08 }):Play()
 		end
 		rattle = s.Force
 		Sounds.Crate("Rattle", i, s.Shake * hurry)
@@ -583,6 +663,10 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	beamTarget = 1 - final.Beams
 	beamShow = 0.8
 	quake = 2 + level * 5
+	-- From here parts is just the planks.
+	while #parts > #pieces do
+		table.remove(parts)
+	end
 	glow:Destroy()
 	if inside then
 		-- Small and big animals fill the stage alike.
@@ -590,15 +674,15 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 		animal = inside
 	end
 	opened = clock
-	punch.Scale = 1
+	punch.Value = 1
 	step(0)
 	Sounds.Crate("Open", level)
 	-- Common and Uncommon get a soft glint: the full flash belongs to the rare ones.
 	flash.BackgroundTransparency = if calm then 0.7 else ({ 0.75, 0.6, 0.3, 0.15, 0.1 })[level]
 	flash.BackgroundColor3 = final.Color:Lerp(WHITE, 0.7)
 	TweenService:Create(flash, TweenInfo.new(0.15 + level * 0.06, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()
-	ring(content, WHITE, MIDDLE, 360 + level * 80, 0.55)
-	ring(content, final.Color, MIDDLE, 400 + level * 120, 0.8)
+	ring(back, WHITE, MIDDLE, 360 + level * 80, 0.55)
+	ring(back, final.Color, MIDDLE, 400 + level * 120, 0.8)
 	burst(bits, front, final.Color, MIDDLE, math.floor(final.Confetti * few), 460 + level * 105)
 
 	slamTitle(front, string.upper(options.Rarity) .. (if level > 1 then "!" else ""), final.Title, final.Color)
@@ -676,9 +760,22 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 		cleanUp()
 		return false
 	end
-	local out = TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.In)
-	TweenService:Create(fit, out, { Scale = fit.Scale * 0.5 }):Play()
-	TweenService:Create(stage, out, { BackgroundTransparency = 1 }):Play()
+	-- Curtain down over the stage, back to the zoo and its menu behind it, and curtain up.
+	stage.BackgroundColor3 = scene.Back.BackgroundColor3
+	TweenService:Create(stage, TweenInfo.new(0.1), { BackgroundTransparency = 0 }):Play()
+	TweenService:Create(fit, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = fit.Scale * 0.5 }):Play()
+	task.wait(0.16)
+	content.Visible = false
+	stepConn:Disconnect()
+	scene:Hide()
+	for _ = 1, SWAP_FRAMES do
+		RunService.RenderStepped:Wait()
+	end
+	if not alive() then
+		cleanUp()
+		return false
+	end
+	TweenService:Create(stage, TweenInfo.new(0.16), { BackgroundTransparency = 1 }):Play()
 	task.wait(0.16)
 	cleanUp()
 	return true

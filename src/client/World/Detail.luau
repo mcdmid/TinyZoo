@@ -126,6 +126,9 @@ function Detail.Start(hub: boolean)
 		local meter = FrameRate.New(if UserInputService.TouchEnabled then 1 else top, top)
 		apply(meter.Level, false)
 		RunService.RenderStepped:Connect(function(dt)
+			if Workspace:GetAttribute("RevealStage") then
+				return -- a crate is opening with the zoo out of sight: that says nothing about the zoo
+			end
 			if FrameRate.Feed(meter, dt) then
 				apply(meter.Level, true)
 			end
