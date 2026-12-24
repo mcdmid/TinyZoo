@@ -19,6 +19,8 @@ local StoreVideo = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild
 local Film = {}
 
 local WARM_UP = 150 -- seconds for visitors to fill the zoo
+local TEST_WARM_UP = 40
+local BREAK = 20 -- seconds of pink halfway, to start a new recording
 local SLATE = 0.5 -- seconds of pink before each shot
 local PINK = Color3.fromRGB(255, 0, 255)
 
@@ -270,13 +272,14 @@ local function travel()
 end
 
 local function zoo()
+	local test = StoreVideo.Mode() == "Test"
 	local text = Workspace:GetAttribute("FilmPlan")
 	while type(text) ~= "string" do
 		task.wait(0.5)
 		text = Workspace:GetAttribute("FilmPlan")
 	end
 	local plan = HttpService:JSONDecode(text :: string)
-	for left = WARM_UP, 1, -1 do
+	for left = if test then TEST_WARM_UP else WARM_UP, 1, -1 do
 		slate.Text = ("Filling the zoo with visitors: %d"):format(left)
 		task.wait(1)
 	end
@@ -285,9 +288,18 @@ local function zoo()
 	local plot = building(plan)
 	if plot then
 		crate(plot, plan.Pen)
-		for take = 1, 3 do
+		for take = 1, if test then 1 else 3 do
 			follow("5 panda " .. take, StoreVideo.Star, 4, 40, 2, 6)
 		end
+	end
+	if test then
+		follow("7 T-rex 1", "TRex", 4, 40, 2, 7)
+		travel()
+		return
+	end
+	for left = BREAK, 1, -1 do
+		slate.Text = ("Halfway: start a new recording. %d"):format(left)
+		task.wait(1)
 	end
 	glide("6 visitors A", 6, { At = v(32, 32, 10), Look = v(2, 3, -45), Fov = 42 }, { At = v(20, 19, -8), Look = v(-2, 4, -42), Fov = 42 })
 	glide("6 visitors B", 6, { At = v(0, 23, -72), Look = v(0, 4, -28), Fov = 42 }, { At = v(0, 18, -60), Look = v(0, 4, -20), Fov = 42 })

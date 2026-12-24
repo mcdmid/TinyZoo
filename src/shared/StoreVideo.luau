@@ -1,7 +1,8 @@
 --!strict
 -- Filming the store page's gameplay video (Cam, 24 Dec). Studio only, and off unless someone
 -- types this in Studio's command bar before pressing Play:
---     workspace:SetAttribute("StoreVideo", "Zoo")      -- or "Island" for Zoo Island
+--     workspace:SetAttribute("StoreVideo", "Zoo")      -- or "Island" for Zoo Island,
+--                                                    or "Test" for a quick try in the zoo
 -- and turns it off again afterwards with:
 --     workspace:SetAttribute("StoreVideo", nil)
 --
@@ -17,13 +18,13 @@ local StoreVideo = {}
 -- The animal the filmed crate holds.
 StoreVideo.Star = "GiantPanda"
 
--- "" (off), "Zoo" or "Island". Always "" in the live game.
+-- "" (off), "Zoo", "Test" (a few of the zoo shots, sooner) or "Island". Always "" in the live game.
 function StoreVideo.Mode(): string
 	if not RunService:IsStudio() then
 		return ""
 	end
 	local mode = Workspace:GetAttribute("StoreVideo")
-	return if mode == "Zoo" or mode == "Island" then mode :: string else ""
+	return if mode == "Zoo" or mode == "Test" or mode == "Island" then mode :: string else ""
 end
 
 function StoreVideo.On(): boolean
