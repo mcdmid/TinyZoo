@@ -38,6 +38,9 @@ export type Options = {
 
 -- Timings (seconds). Cam's sounds are made to these: change them together.
 local FLY = 0.45
+-- Every crate starts the same way (Cam, 24 Dec: even a Common needs a build-up): it sits still,
+-- something inside knocks, knocks again harder, and then the rattling starts.
+local REST, KNOCK = 0.2, 0.3
 local LEAP = 0.7 -- the animal jumps out and lands
 local HOLD = 2 -- then it stays at least this long, whatever is tapped (Cam, 24 Dec)
 local MAX_WAIT = 6 -- on a slow connection the crate keeps rattling this long for its animal to download
@@ -54,7 +57,7 @@ type Step = {
 	Title: number, -- size of the rarity's name
 }
 local STEPS: { Step } = {
-	{ Rarity = "Common", Color = Color3.fromRGB(214, 222, 198), Shake = 0.3, Hold = 0.1, Force = 0.3, Extra = 0, Confetti = 10, Dim = 0.2, Beams = 0.9, Title = 46 },
+	{ Rarity = "Common", Color = Color3.fromRGB(214, 222, 198), Shake = 0.42, Hold = 0.18, Force = 0.45, Extra = 0, Confetti = 10, Dim = 0.2, Beams = 0.9, Title = 46 },
 	{ Rarity = "Uncommon", Color = Color3.fromRGB(122, 218, 98), Shake = 0.35, Hold = 0.12, Force = 0.4, Extra = 0, Confetti = 16, Dim = 0.17, Beams = 0.8, Title = 52 },
 	{ Rarity = "Rare", Color = Color3.fromRGB(86, 164, 255), Shake = 0.6, Hold = 0.2, Force = 0.5, Extra = 0, Confetti = 22, Dim = 0.14, Beams = 0.72, Title = 60 },
 	{ Rarity = "Epic", Color = Color3.fromRGB(190, 104, 255), Shake = 0.8, Hold = 0.25, Force = 0.8, Extra = 0, Confetti = 40, Dim = 0.09, Beams = 0.6, Title = 74 },
@@ -366,6 +369,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	local color, targetColor = STEPS[1].Color, STEPS[1].Color
 	local beamShow, beamTarget = 0, 0
 	local rattle = 0 -- how hard the crate is rattling
+	local knock = 0 -- a single knock from inside, dying away
 	local quake = 0 -- screen shake, dying away
 	local clock = 0
 	local opened: number? = nil -- clock when it burst
@@ -432,7 +436,8 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 			distance += (CAMERA_NEAR - distance) * math.min(1, dt * 5)
 			lookY += (0.45 - lookY) * math.min(1, dt * 5) -- a little lower, clear of the title
 		else
-			local r = if calm then rattle * 0.3 else rattle
+			knock *= math.exp(-9 * dt)
+			local r = (rattle + knock) * (if calm then 0.3 else 1)
 			local hop = math.abs(math.sin(clock * 19)) * 0.45 * r
 			local at = CFrame.new(rng:NextNumber(-0.12, 0.12) * r, hop, 0)
 				* CFrame.Angles(0, math.sin(clock * 31) * 0.07 * r, math.sin(clock * 38) * 0.11 * r)
@@ -521,11 +526,34 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 		end
 		guess.Text = GUESS[i]
 		guess.TextColor3 = s.Color:Lerp(WHITE, 0.35)
+		if i == 1 then
+			pause(REST * hurry)
+			for n = 1, 2 do
+				if skip or not alive() then
+					break
+				end
+				Sounds.Crate("Thud")
+				knock = 0.4 + n * 0.35
+				quake = 2 + n * 2
+				beamShow = 0.12 + n * 0.12 -- light flashes out between the planks
+				punch.Scale = 1.03 + n * 0.03
+				TweenService:Create(punch, TweenInfo.new(KNOCK * hurry, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+				pause(KNOCK * hurry)
+			end
+			if skip or not alive() then
+				break
+			end
+			-- Then it swells, brighter and brighter, until it can't hold any more.
+			beamTarget = 0.26
+			TweenService:Create(punch, TweenInfo.new((s.Shake + s.Hold) * hurry, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 1.08 }):Play()
+		end
 		rattle = s.Force
 		Sounds.Crate("Rattle", i, s.Shake * hurry)
 		pause(s.Shake * hurry)
 		rattle = 0
-		beamTarget *= 0.35
+		if i > 1 then
+			beamTarget *= 0.35
+		end
 		if i == 5 and not skip then
 			Sounds.Crate("Breath")
 		end
