@@ -116,7 +116,7 @@ FilmZoo.Dress = dress
 
 function FilmZoo.Fill(data: any): any
 	data.Coins = 250_000
-	data.ZooCode, data.Likes = "BK7RT", 24 -- the travel menu's own example code
+	data.ZooCode = "BK7RT" -- no likes: a made-up count would look like real popularity. The code is the travel menu's own example code
 	data.Settings.MusicVol = 0 -- the music is added in the edit
 	data.MetKeeper, data.TicketOffice, data.UsedBuild = true, true, true
 	data.UnlockedZones = { "Garden" }
@@ -325,18 +325,18 @@ function FilmZoo.Fill(data: any): any
 end
 
 -- Zoo Island's billboards while filming: this showcase zoo, photographed from different spots
--- under made-up names. Not real players' zoos.
+-- named after the game's own characters (not players), with no likes.
 local PHOTOS: { { any } } = {
 	{ "Nikki", Vector3.new(-26, 30, 22), Vector3.new(4, 3, -42) },
-	{ "Clover", Vector3.new(30, 34, 8), Vector3.new(2, 3, -45) },
-	{ "Maple", Vector3.new(-122, 40, 14), Vector3.new(-80, 3, -38) },
-	{ "Sunny", Vector3.new(122, 40, 14), Vector3.new(78, 3, -40) },
-	{ "Biscuit", Vector3.new(0, 44, -62), Vector3.new(0, 3, -112) },
-	{ "Pepper", Vector3.new(-120, 40, -62), Vector3.new(-80, 3, -106) },
-	{ "Mochi", Vector3.new(120, 40, -62), Vector3.new(80, 3, -106) },
-	{ "Peach", Vector3.new(-40, 30, -62), Vector3.new(-80, 3, -20) },
-	{ "Willow", Vector3.new(40, 30, -62), Vector3.new(84, 3, -20) },
-	{ "Olive", Vector3.new(0, 30, 24), Vector3.new(0, 3, -30) },
+	{ "Puffbun", Vector3.new(30, 34, 8), Vector3.new(2, 3, -45) },
+	{ "Red Panda", Vector3.new(-122, 40, 14), Vector3.new(-80, 3, -38) },
+	{ "Whale Shark", Vector3.new(122, 40, 14), Vector3.new(78, 3, -40) },
+	{ "Unicorn", Vector3.new(0, 44, -62), Vector3.new(0, 3, -112) },
+	{ "Lion", Vector3.new(-120, 40, -62), Vector3.new(-80, 3, -106) },
+	{ "Giant Panda", Vector3.new(120, 40, -62), Vector3.new(80, 3, -106) },
+	{ "Peacock", Vector3.new(-40, 30, -62), Vector3.new(-80, 3, -20) },
+	{ "Axolotl", Vector3.new(40, 30, -62), Vector3.new(84, 3, -20) },
+	{ "T-Rex", Vector3.new(0, 30, 24), Vector3.new(0, 3, -30) },
 }
 
 -- base: a blank save to fill.
@@ -354,7 +354,6 @@ function FilmZoo.Cards(base: any): { ZooCard.Card }
 		local from: Vector3, to: Vector3 = photo[2], photo[3]
 		local look = (to - from).Unit
 		data.Photo = { from.X, from.Y, from.Z, look.X, look.Y, look.Z }
-		data.Likes = 4 + (i * 7) % 19
 		table.insert(list, ZooCard.FromData(data, -i, photo[1], centres, turns))
 	end
 	return list
