@@ -30,6 +30,7 @@ local cardsByUser: { [number]: ZooCard.Card } = {}
 local function makeGui(part: BasePart): Board
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "Picture"
+	gui.ResetOnSpawn = false -- or the picture is gone for good once the character spawns
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	gui.PixelsPerStud = 32
@@ -87,7 +88,33 @@ local function setLive(board: Board, live: boolean)
 	end
 end
 
+local function addBoard(part: Instance)
+	if part.Name ~= "Picture" or not part:IsA("BasePart") then
+		return
+	end
+	for _, board in boards do
+		if board.Part == part then
+			return
+		end
+	end
+	local board = makeGui(part)
+	local u = part:GetAttribute("U")
+	board.Card = if type(u) == "number" then cardsByUser[u] else nil
+	board.Live = true
+	setLive(board, false)
+	table.insert(boards, board)
+end
+
+local arrivals: RBXScriptConnection? = nil -- billboards that reach this device late
+local round = 0
+
 local function rebuild()
+	round += 1
+	local mine = round
+	if arrivals then
+		arrivals:Disconnect()
+		arrivals = nil
+	end
 	for _, board in boards do
 		board.Gui:Destroy()
 	end
@@ -95,6 +122,9 @@ local function rebuild()
 	local ok, list = pcall(function()
 		return hubRemote:InvokeServer("Cards")
 	end)
+	if mine ~= round then
+		return -- a newer list came in meanwhile
+	end
 	cardsByUser = {}
 	if ok and type(list) == "table" then
 		for _, card in list do
@@ -105,19 +135,12 @@ local function rebuild()
 	end
 	local island = Workspace:WaitForChild("ZooIsland", 30)
 	local folder = island and island:WaitForChild("Billboards", 10)
-	if not folder then
+	if not folder or mine ~= round then
 		return
 	end
-	for _, model in folder:GetChildren() do
-		local part = model:FindFirstChild("Picture")
-		if part and part:IsA("BasePart") then
-			local board = makeGui(part)
-			local u = part:GetAttribute("U")
-			board.Card = if type(u) == "number" then cardsByUser[u] else nil
-			board.Live = true
-			setLive(board, false)
-			table.insert(boards, board)
-		end
+	arrivals = folder.DescendantAdded:Connect(addBoard)
+	for _, part in folder:GetDescendants() do
+		addBoard(part)
 	end
 end
 
