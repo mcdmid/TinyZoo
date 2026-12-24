@@ -15,6 +15,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local StoreVideo = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("StoreVideo"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
@@ -32,9 +33,16 @@ local KEEP: { [string]: boolean } = {
 	TouchGui = true, -- the phone controls: only their pictures are hidden
 	PreviewWarm = true, -- can't be seen; keeps the menu pictures loaded
 	FlyingHome = true, -- covers the screen while flying
+	Picture = true, -- Zoo Island's billboard pictures: part of the island, not buttons
 	PhotoFinder = true, -- the billboard photo's viewfinder and buttons
 	PhotoControls = true,
 }
+-- Filming the store video (Studio only, World/Film): the menus that are in a shot.
+if StoreVideo.On() then
+	for _, name in { "FilmSlate", "GachaMenu", "TravelMenu" } do
+		KEEP[name] = true
+	end
+end
 -- Floating labels in the world that tell the player what to do.
 local WORLD_LABELS: { [string]: boolean } = { BuildHereSign = true, Sign = true, KeeperLabel = true }
 

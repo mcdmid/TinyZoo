@@ -13,6 +13,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Airplane = require(Shared:WaitForChild("Airplane"))
 local ZooCard = require(Shared:WaitForChild("ZooCard"))
+local StoreVideo = require(Shared:WaitForChild("StoreVideo"))
+local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local VisitService = require(script.Parent:WaitForChild("VisitService"))
 local IslandKit = require(script.Parent:WaitForChild("IslandKit"))
 local EarlyArrivals = require(script.Parent:WaitForChild("EarlyArrivals"))
@@ -279,6 +281,10 @@ end
 
 -- A sample zoo for Studio previews (no saved zoos to show yet).
 local function demoCards(): { ZooCard.Card }
+	if StoreVideo.On() then
+		local FilmZoo = require(script.Parent.Parent:WaitForChild("StudioTools"):WaitForChild("FilmZoo")) :: any
+		return FilmZoo.Cards(PlayerData.Blank())
+	end
 	local out = {}
 	for i = 1, 6 do
 		table.insert(out, {

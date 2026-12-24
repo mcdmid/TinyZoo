@@ -17,6 +17,7 @@ local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local Luck = require(Shared:WaitForChild("Luck"))
 local Economy = require(Shared:WaitForChild("Economy"))
+local StoreVideo = require(Shared:WaitForChild("StoreVideo"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
 local AnimalService = require(script.Parent:WaitForChild("AnimalService"))
@@ -49,6 +50,16 @@ local function roll(zone: string, luck: number): AnimalCatalog.Animal?
 	local pool = byZone[zone]
 	if not pool then
 		return nil
+	end
+	if StoreVideo.On() then
+		-- Filming the store video (Studio only): the crate holds its star.
+		for _, list in pool do
+			for _, animal in list do
+				if animal.Id == StoreVideo.Star then
+					return animal
+				end
+			end
+		end
 	end
 	local weights = Luck.Weights(luck)
 	-- Only rarities this zone actually has.

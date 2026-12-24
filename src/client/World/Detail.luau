@@ -18,6 +18,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local StoreVideo = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("StoreVideo"))
 local FrameRate = require(script.Parent:WaitForChild("FrameRate"))
 
 local Detail = {}
@@ -125,6 +126,9 @@ function Detail.Start(hub: boolean)
 		end
 		local meter = FrameRate.New(if UserInputService.TouchEnabled then 1 else top, top)
 		apply(meter.Level, false)
+		if StoreVideo.On() then
+			return -- recording slows the game down, but the scenery stays in the picture
+		end
 		RunService.RenderStepped:Connect(function(dt)
 			if Workspace:GetAttribute("RevealStage") then
 				return -- a crate is opening with the zoo out of sight: that says nothing about the zoo

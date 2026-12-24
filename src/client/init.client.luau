@@ -30,6 +30,9 @@ require(UI:WaitForChild("SettingsButton")).Start()
 require(UI:WaitForChild("TravelMenu")).Start()
 require(UI:WaitForChild("Passport")).Start()
 
+-- Studio only: films the store page video (shared/StoreVideo); does nothing otherwise.
+require(World:WaitForChild("Film")).Start(hub)
+
 if hub then
 	require(World:WaitForChild("Billboards")).Start()
 	-- Server messages (e.g. "that zoo is closed") show as toasts.
