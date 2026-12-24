@@ -949,7 +949,7 @@ function VisitorService.Start()
 			local cap = Economy.VisitorCap(enclosures, #data.Areas)
 			cap = math.max(4, math.floor(cap * (word.CapAtZero + (1 - word.CapAtZero) * h) + 0.5))
 			if StoreVideo.On() then
-				cap = math.min(cap, 28) -- filming (Studio only): busy, but not walking through each other
+				cap = math.min(cap, 32) -- filming (Studio only): busy, but not walking through each other
 			end
 			if owner and owner:GetAttribute("VisitorCap") ~= cap then
 				owner:SetAttribute("VisitorCap", cap)

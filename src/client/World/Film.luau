@@ -100,15 +100,47 @@ local function run(seconds: number, step: (number) -> ())
 	end
 end
 
+-- Studio drops to 15 frames a second, mutes the game and leaves 3D pictures in menus blank while
+-- another window is in front (found on the first full recording). Waits behind the pink until
+-- it's running smoothly again, saying what to do.
+local SMOOTH = 40
+local function framesPerSecond(seconds: number): number
+	local started, frames = os.clock(), 0
+	while os.clock() - started < seconds do
+		RunService.RenderStepped:Wait()
+		frames += 1
+	end
+	return frames / (os.clock() - started)
+end
+
+local function waitUntilSmooth()
+	local name = slate.Text
+	local started = os.clock()
+	local fps = framesPerSecond(0.5)
+	while fps < SMOOTH and os.clock() - started < 120 do
+		slate.Text = ("Click this window: only %d frames a second"):format(fps)
+		fps = framesPerSecond(1)
+	end
+	slate.Text = name
+end
+
 -- Plays one shot. settle: seconds to sit on the first picture behind the pink, so it's loaded.
 local function shot(name: string, settle: number, first: Pose, play: () -> ())
 	slate.Text = name
 	slate.Visible = true
 	pose = first
-	task.wait(math.max(SLATE, settle))
+	task.wait(math.max(SLATE, settle) - 0.5)
+	waitUntilSmooth()
+	task.wait(0.2)
 	slate.Visible = false
 	local started = os.clock()
-	local playing, touching, checks = true, 0, 0
+	local playing, touching, checks, frames = true, 0, 0, 0
+	task.spawn(function()
+		while playing do
+			RunService.RenderStepped:Wait()
+			frames += 1
+		end
+	end)
 	task.spawn(function()
 		while playing do
 			touching += overlaps()
@@ -121,7 +153,12 @@ local function shot(name: string, settle: number, first: Pose, play: () -> ())
 	if not ok then
 		warn(("[Film] %s: %s"):format(name, tostring(err)))
 	end
-	print(("[Film] %s: %.2f s, visitors overlapping %.1f (0 is best)"):format(name, os.clock() - started, touching / math.max(1, checks)))
+	local took = os.clock() - started
+	local fps = frames / took
+	print(("[Film] %s: %.2f s, visitors overlapping %.1f (0 is best), %d frames a second"):format(name, took, touching / math.max(1, checks), fps))
+	if fps < SMOOTH then
+		warn(("[Film] %s is choppy: film it again"):format(name))
+	end
 	slate.Visible = true
 end
 
@@ -375,12 +412,9 @@ local function zoo()
 	end
 	for take = 1, takes do
 		follow("7 T-rex " .. take, "TRex", 4, 40, 7, 12)
-		follow("7 unicorn " .. take, "Unicorn", 4, 40, 5, 9)
+		follow("7 unicorn " .. take, "Unicorn", 4, 40, 2, 6)
 	end
 	glide("7 reef A", 5, { At = v(50, 25, -31), Look = v(61, 5, -48), Fov = 40 }, { At = v(56, 21, -33), Look = v(62, 5, -49), Fov = 40 })
-	for take = 1, math.min(takes, 2) do
-		follow("7 reef B" .. take, "WhaleShark", 4, 42, 12, 17)
-	end
 	travel()
 	glide("9 ending", 7, { At = v(-5, 23, 6), Look = v(6, 4, -46), Fov = 42 }, { At = v(-46, 50, 50), Look = v(2, 6, -40), Fov = 44 })
 end
@@ -396,7 +430,7 @@ local function island()
 		local a = math.rad(degrees)
 		return v(math.cos(a) * r, y, math.sin(a) * r)
 	end
-	glide("8 island wide", 5, { At = v(70, 48, 98), Look = v(0, 6, -4), Fov = 42 }, { At = v(48, 36, 84), Look = v(0, 7, -8), Fov = 42 }, 4)
+	glide("8 island wide", 5, { At = v(30, 44, 62), Look = v(0, 6, -16), Fov = 46 }, { At = v(16, 33, 48), Look = v(0, 7, -22), Fov = 46 }, 6)
 	for i, from in { 200, 20, 110 } do
 		local name = "8 billboards " .. i
 		local a: Pose = { At = ring(from, 26, 14), Look = ring(from, 62, 12), Fov = 46 }
