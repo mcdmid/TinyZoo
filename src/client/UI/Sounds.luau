@@ -4,6 +4,7 @@
 -- to notes of a major pentatonic scale and softened with an equaliser that rolls off the
 -- harsh top end, so it sounds like a little marimba or music box. No uploaded audio needed.
 
+local ContentProvider = game:GetService("ContentProvider")
 local SoundService = game:GetService("SoundService")
 
 local Sounds = {}
@@ -43,23 +44,68 @@ end
 -- Cam's own recordings go here: "rbxassetid://..." against a moment, and it plays instead of the
 -- built-in stand-in. The lengths are what the gacha reveal is timed to (GachaReveal.luau).
 local FILES: { [string]: string } = {
-	ReelTick = "", -- under 0.1 s: a card passes the pointer
-	CrateUp = "", -- 0.5 s: the reel lands on a crate and it flies up (every roll)
-	CrateThud = "", -- 0.2 s
-	CrateRattle = "", -- 0.6 s, looped; faster the rarer it gets
-	JumpUncommon = "", -- 0.3 s: grey turns green
-	JumpRare = "", -- 0.3 s: green turns blue
-	JumpEpic = "", -- 0.4 s: blue turns purple
-	JumpLegendary = "", -- 0.6 s: purple turns gold
-	Breath = "", -- 0.45 s: just before a gold crate opens
-	OpenCommon = "", -- 0.3 s
-	OpenUncommon = "", -- 0.5 s
-	OpenRare = "", -- about 1 s
-	OpenEpic = "", -- about 1.5 s
-	OpenLegendary = "", -- about 3 s
-	Shower = "", -- about 2 s: stars and confetti raining down
-	New = "", -- 0.2 s: the NEW! sticker
+	ReelTick = "rbxassetid://126384277291842", -- under 0.1 s: a card passes the pointer
+	CrateUp = "rbxassetid://107270151512946", -- 0.5 s: the reel lands on a crate and it flies up (every roll)
+	CrateThud = "rbxassetid://117976306419027", -- 0.2 s
+	CrateRattle = "rbxassetid://120481149789279", -- 0.6 s, looped; faster the rarer it gets
+	JumpUncommon = "rbxassetid://93461691342773", -- 0.3 s: grey turns green
+	JumpRare = "rbxassetid://91722790141316", -- 0.3 s: green turns blue
+	JumpEpic = "rbxassetid://85893987760051", -- 0.4 s: blue turns purple
+	JumpLegendary = "rbxassetid://111803502393800", -- 0.6 s: purple turns gold
+	Breath = "rbxassetid://136854966512912", -- 0.45 s: just before a gold crate opens
+	OpenCommon = "rbxassetid://135959361143287", -- 0.3 s
+	OpenUncommon = "rbxassetid://103215790798635", -- 0.5 s
+	OpenRare = "rbxassetid://106400098866956", -- about 1 s
+	OpenEpic = "rbxassetid://96543176323105", -- about 1.5 s
+	OpenLegendary = "rbxassetid://124089309849519", -- about 3 s
+	Shower = "rbxassetid://99717320929815", -- about 2 s: stars and confetti raining down
+	New = "rbxassetid://139752780744973", -- 0.2 s: the NEW! sticker
 }
+
+-- Zookeeper Nikki's mumble speech (Cam, 23 Dec): eight short syllables, "rbxassetid://...".
+-- Dialogue strings them together while her words appear. Empty ones are left out.
+local NIKKI: { string } = {
+	"rbxassetid://91860847050544",
+	"rbxassetid://98249795559787",
+	"rbxassetid://102186766546694",
+	"rbxassetid://107383066533337",
+	"rbxassetid://113963895848680",
+	"rbxassetid://129818421067727",
+	"rbxassetid://84448267478891",
+	"rbxassetid://79635739048259",
+}
+local syllableSeconds: { [string]: number } = {} -- how long each one is, once downloaded
+local NIKKI_VOLUME = 0.2 -- under the music (Config.Music.Volume is 0.35)
+
+local building: { Sound } = {} -- the crate's rattle and held breath, cut short when it opens
+
+-- Downloads every recording up front, so none of them plays late the first time.
+function Sounds.Load()
+	local list: { Instance } = {}
+	local function add(id: string)
+		if id ~= "" then
+			local s = Instance.new("Sound")
+			s.SoundId = id
+			table.insert(list, s)
+		end
+	end
+	for _, id in FILES do
+		add(id)
+	end
+	for _, id in NIKKI do
+		add(id)
+	end
+	if #list > 0 then
+		task.spawn(function()
+			pcall(function()
+				ContentProvider:PreloadAsync(list)
+			end)
+			for _, s in list do
+				syllableSeconds[(s :: Sound).SoundId] = (s :: Sound).TimeLength
+			end
+		end)
+	end
+end
 
 -- Plays Cam's sound for a moment, if there is one. loopFor = keep repeating for this long.
 local function playFile(name: string, speed: number?, loopFor: number?): boolean
@@ -76,6 +122,9 @@ local function playFile(name: string, speed: number?, loopFor: number?): boolean
 	s.Looped = loopFor ~= nil
 	s.Parent = SoundService
 	s:Play()
+	if name == "CrateRattle" or name == "Breath" then
+		table.insert(building, s)
+	end
 	task.delay(loopFor or 8, function()
 		s:Destroy()
 	end)
@@ -115,6 +164,12 @@ end
 local RARITY = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 function Sounds.Crate(moment: string, level: number?, seconds: number?)
 	local n = level or 1
+	if moment == "Open" then
+		for _, s in building do
+			s:Destroy()
+		end
+		table.clear(building)
+	end
 	local name = if moment == "Jump" or moment == "Open" then moment .. RARITY[n] else "Crate" .. moment
 	if moment == "Breath" or moment == "Shower" or moment == "New" then
 		name = moment
@@ -152,6 +207,35 @@ function Sounds.Crate(moment: string, level: number?, seconds: number?)
 	elseif moment == "New" then
 		run({ 12, 19 }, 0.07, 0.24, 0.7, 14)
 	end
+end
+
+-- One of Nikki's syllables, a touch higher or lower each time and never the same one twice running.
+-- Returns how long to wait before the next, so they run together like the sample Cam liked.
+local lastSyllable = 0
+function Sounds.Mumble(): number
+	local level = Players.LocalPlayer:GetAttribute("SfxVol")
+	local scale = if type(level) == "number" then level else 1
+	local ready: { number } = {}
+	for i, id in NIKKI do
+		if id ~= "" and i ~= lastSyllable then
+			table.insert(ready, i)
+		end
+	end
+	if #ready == 0 or scale <= 0 then
+		return 0.12
+	end
+	lastSyllable = ready[math.random(#ready)]
+	local s = Instance.new("Sound")
+	s.SoundId = NIKKI[lastSyllable]
+	s.Volume = NIKKI_VOLUME * scale * LOUDNESS
+	s.PlaybackSpeed = 0.94 + math.random() * 0.12
+	s.Parent = SoundService
+	s:Play()
+	task.delay(2, function()
+		s:Destroy()
+	end)
+	local seconds = syllableSeconds[s.SoundId] or 0
+	return (if seconds > 0 then seconds else 0.13) / s.PlaybackSpeed * 0.93
 end
 
 -- An animal pops into its enclosure: a soft low "bloop" that bends up.

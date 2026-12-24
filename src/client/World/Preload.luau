@@ -7,7 +7,9 @@ local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AnimalCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("AnimalCatalog"))
-local ModelView = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("ModelView"))
+local UI = script.Parent.Parent:WaitForChild("UI")
+local ModelView = require(UI:WaitForChild("ModelView"))
+local Sounds = require(UI:WaitForChild("Sounds"))
 
 local Preload = {}
 
@@ -37,6 +39,7 @@ local function load(list: { Instance })
 end
 
 function Preload.Start()
+	Sounds.Load()
 	task.spawn(function()
 		local assets = ReplicatedStorage:WaitForChild("Assets", 30)
 		if not assets then
