@@ -100,10 +100,10 @@ local function run(seconds: number, step: (number) -> ())
 	end
 end
 
--- Studio drops to 15 frames a second, mutes the game and leaves 3D pictures in menus blank while
--- another window is in front (found on the first full recording). Waits behind the pink until
--- it's running smoothly again, saying what to do.
-local SMOOTH = 40
+-- While another window is in front, Studio only draws a quarter of its frames (15 a second
+-- instead of 60) and mutes the game: that spoiled the first full recording. Waits behind the
+-- pink until it's running smoothly again, saying what to do.
+local SMOOTH = 30
 local function framesPerSecond(seconds: number): number
 	local started, frames = os.clock(), 0
 	while os.clock() - started < seconds do
@@ -169,6 +169,46 @@ local function glide(name: string, seconds: number, a: Pose, b: Pose, settle: nu
 			pose = between(a, b, t / seconds)
 		end)
 	end)
+end
+
+-- For trying out the recorder before a full run (StoreVideo = "Check"): moving game picture, a
+-- pink band with a crate card and the real frame rate, and a sound twice a second. It never
+-- ends. check_clip.py, next to the recording steps, tells whether all of it got into the file.
+local function check()
+	local a: Pose = { At = v(-34, 38, 34), Look = v(4, 3, -40), Fov = 42 }
+	local b: Pose = { At = v(-19, 25, 14), Look = v(7, 3, -46), Fov = 42 }
+	slate.AnchorPoint = Vector2.new(0, 1)
+	slate.Position = UDim2.fromScale(0, 1)
+	slate.Size = UDim2.fromScale(1, 0.25)
+	slate.Text = "Recorder check"
+	local UI = script.Parent.Parent:WaitForChild("UI")
+	local Crate = require(UI:WaitForChild("Crate")) :: any
+	local Sounds = require(UI:WaitForChild("Sounds")) :: any
+	local card = Instance.new("Frame")
+	card.BackgroundTransparency = 1
+	card.Size = UDim2.fromScale(1, 1)
+	card.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	card.Parent = slate
+	Crate.View(card)
+	task.spawn(function()
+		while true do
+			slate.Text = ("Recorder check: Studio draws %d frames a second"):format(framesPerSecond(1))
+		end
+	end)
+	task.spawn(function()
+		while true do
+			Sounds.Build("PlaceDecor")
+			task.wait(0.5)
+		end
+	end)
+	while true do
+		run(5, function(t)
+			pose = between(a, b, t / 5)
+		end)
+		run(5, function(t)
+			pose = between(b, a, t / 5)
+		end)
+	end
 end
 
 -- Animal close-ups ------------------------------------------------------------
@@ -500,7 +540,9 @@ function Film.Start(hub: boolean)
 			end
 		end)
 
-		if hub then
+		if StoreVideo.Mode() == "Check" then
+			check() -- until Stop is pressed
+		elseif hub then
 			island()
 		else
 			zoo()
