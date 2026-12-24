@@ -31,6 +31,7 @@ export type Scene = {
 	-- Shows the stage. gui is the reveal's own screen and stage its frame in it.
 	Show: (self: Scene, gui: ScreenGui, stage: GuiObject) -> (),
 	-- Sizes the picture so one design pixel is `scale` real ones, with its middle at `centre`.
+	-- centre counts from the corner of a ScreenGui that ignores the top bar, not from below the bar.
 	Fit: (self: Scene, scale: number, centre: Vector2) -> (),
 	-- Points the camera: from and at are relative to the middle of the stage, shift is in design pixels.
 	Look: (self: Scene, from: Vector3, at: Vector3, shift: Vector2) -> (),

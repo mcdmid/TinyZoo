@@ -281,7 +281,9 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	-- The stage the crate opens on. It starts showing when the crate lands.
 	local scene = RevealScene.New(VIEW_H, VIEW_ANGLE, room(STEPS[1]))
 	local function fitScene()
-		scene:Fit(fit.Scale, stage.AbsolutePosition + stage.AbsoluteSize / 2)
+		-- Measured from this gui's own corner, as the camera does. AbsolutePosition alone starts below
+		-- Roblox's top bar, which put the crate and the animal too high (Cam, 24 Dec).
+		scene:Fit(fit.Scale, stage.AbsolutePosition - gui.AbsolutePosition + stage.AbsoluteSize / 2)
 	end
 	stage:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		refit()
@@ -371,7 +373,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	flash.ZIndex = 9
 
 	-- What it could be so far, under the crate: see GUESS
-	local guess = Theme.Label(content, "", UDim2.fromOffset(400, 40), UDim2.fromOffset(MIDDLE.X - 200, 396))
+	local guess = Theme.Label(content, "", UDim2.fromOffset(400, 40), UDim2.fromOffset(MIDDLE.X - 200, 408))
 	guess.ZIndex = 4
 	guess.TextStrokeColor3 = BACKDROP
 	guess.TextStrokeTransparency = 0.4
@@ -696,7 +698,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	burst(bits, front, final.Color, MIDDLE, math.floor(final.Confetti * few), 460 + level * 105)
 
 	slamTitle(front, string.upper(options.Rarity) .. (if level > 1 then "!" else ""), final.Title, final.Color)
-	local name = Theme.Label(front, options.Name, UDim2.fromOffset(DESIGN_W - 80, 46), UDim2.fromOffset(40, 390))
+	local name = Theme.Label(front, options.Name, UDim2.fromOffset(DESIGN_W - 80, 46), UDim2.fromOffset(40, 400))
 	name.TextColor3 = WHITE
 	name.ZIndex = 6
 	local nameEdge = Instance.new("UIStroke")
@@ -745,7 +747,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	end)
 
 	local function footer(text: string)
-		local label = Theme.Label(front, text, UDim2.fromOffset(DESIGN_W - 80, 26), UDim2.fromOffset(40, 440))
+		local label = Theme.Label(front, text, UDim2.fromOffset(DESIGN_W - 80, 26), UDim2.fromOffset(40, 446))
 		label.TextColor3 = WHITE
 		label.TextTransparency = 1
 		label.ZIndex = 6
