@@ -9,12 +9,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local StoreVideo = require(Shared:WaitForChild("StoreVideo"))
 local ZooCard = require(Shared:WaitForChild("ZooCard"))
 
 local Billboards = {}
 
 local LIVE = 3 -- how many billboards draw their zoo at once
 local LIVE_RANGE = 70 -- and only within this many studs
+if StoreVideo.On() then -- filming the store video (Studio only): the wide shot shows them all
+	LIVE, LIVE_RANGE = math.huge, math.huge
+end
 
 local hubRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Hub") :: RemoteFunction
 
