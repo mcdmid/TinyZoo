@@ -21,6 +21,7 @@ local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local Luck = require(Shared:WaitForChild("Luck"))
 local Economy = require(Shared:WaitForChild("Economy"))
+local StoreVideo = require(Shared:WaitForChild("StoreVideo"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
@@ -553,7 +554,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 			New = won.New,
 			From = crateAt(WIN_INDEX).Frame,
 			Quick = auto,
-			AutoClose = (auto and not won.Full) or won.Sold ~= nil,
+			AutoClose = (auto and not won.Full) or won.Sold ~= nil or StoreVideo.On(),
 			Note = if won.Sold then ("Released  ·  +%s coins"):format(Economy.Format(won.Sold :: number)) else nil,
 			Hint = ("%s to %s"):format(Theme.Verb(), if won.Full then "choose who stays" else "move them in!"),
 		})
@@ -649,6 +650,15 @@ function GachaMenu.Open(plot: number, penId: string?)
 			task.spawn(startSpin)
 		end
 	end)
+
+	-- Filming the store video (Studio only): World/Film presses Spin.
+	if StoreVideo.On() then
+		popup.Gui:GetAttributeChangedSignal("FilmSpin"):Connect(function()
+			if state == "Ready" then
+				task.spawn(startSpin)
+			end
+		end)
+	end
 
 	-- Auto-roll (Robux game pass, Cam 16 Dec): a toggle at the top. On, it spins again and
 	-- again: new animals move straight in, ticked rarities are released, and it pauses when

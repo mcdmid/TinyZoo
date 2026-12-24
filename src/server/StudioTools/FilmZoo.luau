@@ -1,12 +1,14 @@
 --!strict
 -- The showcase zoo for the store page video (Cam, 24 Dec). Studio only: it's used while
--- Config.Dev.StoreVideo is on (PlayerData), lives in memory and is never saved.
+-- shared/StoreVideo is on (PlayerData), lives in memory and is never saved.
 --
 -- It's a zoo any player could build: every path, enclosure and decoration goes through the
 -- game's own rules (ZooLand, DecorKit), and anything they'd refuse is left out with a warning.
 -- The Bamboo Grove isn't built here: the video builds it on camera (BambooAt).
 
+local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
@@ -14,13 +16,17 @@ local Amenities = require(Shared:WaitForChild("Amenities"))
 local DecorKit = require(Shared:WaitForChild("DecorKit"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
+local ZooCard = require(Shared:WaitForChild("ZooCard"))
 local ZooLand = require(Shared:WaitForChild("ZooLand"))
+local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 
 local FilmZoo = {}
 
 -- Where the video places the Bamboo Grove (corner cell and sign side), east of the garden.
 FilmZoo.BambooAt = { X = 10, Z = -5, T = 1 }
 FilmZoo.Bamboo = "BambooForest_Enclosure"
+-- The path tiles it lays on camera first, beside that spot, from the avenue inwards.
+FilmZoo.Lane = { { 9, -5 }, { 9, -4 }, { 9, -3 }, { 9, -2 }, { 9, -1 } }
 
 local AREAS = { "Starter", "North", "West", "East", "NorthWest", "NorthEast" }
 
@@ -110,6 +116,8 @@ FilmZoo.Dress = dress
 
 function FilmZoo.Fill(data: any): any
 	data.Coins = 250_000
+	data.ZooCode, data.Likes = "BK7RT", 24 -- the travel menu's own example code
+	data.Settings.MusicVol = 0 -- the music is added in the edit
 	data.MetKeeper, data.TicketOffice, data.UsedBuild = true, true, true
 	data.UnlockedZones = { "Garden" }
 	data.Areas = table.clone(AREAS)
@@ -164,7 +172,7 @@ function FilmZoo.Fill(data: any): any
 	-- The two lawns either side of the entrance.
 	path(9, 24, 1, 1, "Stepping")
 	path(-25, -10, 1, 1, "Stepping")
-	path(8, 9, -5, 1, "Stepping")
+	path(8, 9, 1, 1, "Stepping") -- the video lays the rest on camera (Lane)
 	path(-10, -9, -5, 1, "Stepping")
 
 	local function building(k: string, x: number, z: number, turn: number)
@@ -228,16 +236,20 @@ function FilmZoo.Fill(data: any): any
 	end
 	-- Lamps down both sides.
 	for _, x in { -76.5, -49, -40, 40, 49, 76.5, 111.5, -111.5 } do
-		decor("Lamp", x, -26.2, 0, true)
+		if x ~= 49 then -- it would stand in front of the Bamboo Grove
+			decor("Lamp", x, -26.2, 0, true)
+		end
 		decor("Lamp", x, -96.2, 0, true)
 		decor("Lamp", x, -103.8, 0, true)
 	end
 	-- Blossom and colour in the gaps beside the enclosures.
 	for _, side in { -1, 1 } do
-		decor("Dec_BlossomTree", side * 44.5, -19, 0, true)
+		-- East of the garden, they leave room for the path the video lays.
+		local gap = if side == 1 then 42 else 44.5
+		decor("Dec_BlossomTree", side * gap, -17, 0, true)
 		decor("Dec_BlossomTree", side * 44.5, -56, 90, true)
-		decor("Dec_TulipPlanter", side * 44.5, -9, 0, true)
-		decor("Dec_BlossomLantern", side * 48, -14, 0, true)
+		decor("Dec_TulipPlanter", side * gap, -9, 0, true)
+		decor("Dec_BlossomLantern", side * (gap + 0.5), -4, 0, true)
 		decor("Dec_AutumnMaple", side * 116, -55, 0, true)
 		decor("Dec_BlossomTree", side * 116, -8, 0, true)
 		decor("Dec_FloweringBush", side * 78, -54, 0, true)
@@ -295,14 +307,57 @@ function FilmZoo.Fill(data: any): any
 		end
 		-- Nothing in the way of the Bamboo Grove, or on the paths.
 		local b = FilmZoo.BambooAt
-		if cx >= b.X - 1 and cx <= b.X + 5 and cz >= b.Z - 1 and cz <= b.Z + 5 then
+		if cx >= b.X - 2 and cx <= b.X + 5 and cz >= b.Z - 1 and cz <= b.Z + 5 then
 			open = false
 		end
 		if open and ZooLand.StarterCells[ZooLand.Key(cx, cz)] ~= "Path" then
 			decor(scatter[rng:NextInteger(1, #scatter)], math.floor(x), math.floor(z), 90 * rng:NextInteger(0, 3), true)
 		end
 	end
+	-- What the camera script (client/World/Film) builds itself.
+	Workspace:SetAttribute("FilmPlan", HttpService:JSONEncode({
+		Pen = FilmZoo.Bamboo,
+		At = FilmZoo.BambooAt,
+		Lane = FilmZoo.Lane,
+		Dress = dress("BambooForest", 9),
+	}))
 	return data
+end
+
+-- Zoo Island's billboards while filming: this showcase zoo, photographed from different spots
+-- under made-up names. Not real players' zoos.
+local PHOTOS: { { any } } = {
+	{ "Nikki", Vector3.new(-26, 30, 22), Vector3.new(4, 3, -42) },
+	{ "Clover", Vector3.new(30, 34, 8), Vector3.new(2, 3, -45) },
+	{ "Maple", Vector3.new(-122, 40, 14), Vector3.new(-80, 3, -38) },
+	{ "Sunny", Vector3.new(122, 40, 14), Vector3.new(78, 3, -40) },
+	{ "Biscuit", Vector3.new(0, 44, -62), Vector3.new(0, 3, -112) },
+	{ "Pepper", Vector3.new(-120, 40, -62), Vector3.new(-80, 3, -106) },
+	{ "Mochi", Vector3.new(120, 40, -62), Vector3.new(80, 3, -106) },
+	{ "Peach", Vector3.new(-40, 30, -62), Vector3.new(-80, 3, -20) },
+	{ "Willow", Vector3.new(40, 30, -62), Vector3.new(84, 3, -20) },
+	{ "Olive", Vector3.new(0, 30, 24), Vector3.new(0, 3, -30) },
+}
+
+-- base: a blank save to fill.
+function FilmZoo.Cards(base: any): { ZooCard.Card }
+	local data = FilmZoo.Fill(base)
+	local centres, turns = table.clone(ZooPlots.Centres), table.clone(ZooPlots.Turns)
+	for key, saved in data.Plots do
+		if saved.At then
+			local n = tonumber(key) :: number
+			centres[n], turns[n] = ZooLand.PlotCentre(saved.At), saved.At.T
+		end
+	end
+	local list = {}
+	for i, photo in PHOTOS do
+		local from: Vector3, to: Vector3 = photo[2], photo[3]
+		local look = (to - from).Unit
+		data.Photo = { from.X, from.Y, from.Z, look.X, look.Y, look.Z }
+		data.Likes = 4 + (i * 7) % 19
+		table.insert(list, ZooCard.FromData(data, -i, photo[1], centres, turns))
+	end
+	return list
 end
 
 return FilmZoo

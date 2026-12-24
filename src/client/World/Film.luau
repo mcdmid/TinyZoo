@@ -1,0 +1,398 @@
+--!strict
+-- Films the store page's gameplay video (Cam, 24 Dec), Studio only: see shared/StoreVideo for
+-- how to turn it on. Everything in shot is the real game (the real building, crates, animals
+-- and visitors); this only moves the camera, presses the buttons and hides the rest of the UI.
+--
+-- It waits for the zoo to fill with visitors, then plays every shot, a few of them more than
+-- once so there's a choice. Before each shot the screen goes pink with the shot's name on it:
+-- that's where to cut the recording. Clicking or typing isn't needed at any point.
+
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+local Workspace = game:GetService("Workspace")
+
+local StoreVideo = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("StoreVideo"))
+
+local Film = {}
+
+local WARM_UP = 150 -- seconds for visitors to fill the zoo
+local SLATE = 0.5 -- seconds of pink before each shot
+local PINK = Color3.fromRGB(255, 0, 255)
+
+type Pose = { At: Vector3, Look: Vector3, Fov: number }
+
+local pose: Pose = { At = Vector3.new(-34, 38, 34), Look = Vector3.new(4, 3, -40), Fov = 42 }
+local slate: TextLabel
+local seat = CFrame.new(0, -20, -50) -- where the player's character waits, under the zoo
+
+local function v(x: number, y: number, z: number): Vector3
+	return Vector3.new(x, y, z)
+end
+
+-- Eases in and out a little, but never quite stops, so shots can be cut anywhere.
+local function ease(t: number): number
+	return t + (t * t * (3 - 2 * t) - t) * 0.6
+end
+
+-- A straight move from one pose to another.
+local function between(a: Pose, b: Pose, t: number): Pose
+	local k = ease(math.clamp(t, 0, 1))
+	return { At = a.At:Lerp(b.At, k), Look = a.Look:Lerp(b.Look, k), Fov = a.Fov + (b.Fov - a.Fov) * k }
+end
+
+-- Runs step(seconds into it) every frame for this long.
+local function run(seconds: number, step: (number) -> ())
+	local t = 0
+	while t < seconds do
+		t += RunService.RenderStepped:Wait()
+		step(math.min(t, seconds))
+	end
+end
+
+-- Plays one shot. settle: seconds to sit on the first picture behind the pink, so it's loaded.
+local function shot(name: string, settle: number, first: Pose, play: () -> ())
+	slate.Text = name
+	slate.Visible = true
+	pose = first
+	task.wait(math.max(SLATE, settle))
+	slate.Visible = false
+	local started = os.clock()
+	local ok, err = pcall(play)
+	if not ok then
+		warn(("[Film] %s: %s"):format(name, tostring(err)))
+	end
+	print(("[Film] %s: %.2f s"):format(name, os.clock() - started))
+	slate.Visible = true
+end
+
+local function glide(name: string, seconds: number, a: Pose, b: Pose, settle: number?)
+	shot(name, settle or 1.5, a, function()
+		run(seconds, function(t)
+			pose = between(a, b, t / seconds)
+		end)
+	end)
+end
+
+-- Animal close-ups ------------------------------------------------------------
+
+local function findAnimal(id: string): BasePart?
+	local root = Workspace:FindFirstChild("ZooAnimals")
+	if root then
+		for _, pen in root:GetChildren() do
+			local part = pen:FindFirstChild(id)
+			if part and part:IsA("BasePart") then
+				return part
+			end
+		end
+	end
+	return nil
+end
+
+-- What could stand between the camera and an animal. Decor can't be found with raycasts, so
+-- this checks the parts' boxes.
+local function nearby(at: Vector3, but: BasePart): { BasePart }
+	local list = {}
+	for _, d in Workspace:GetDescendants() do
+		if d:IsA("BasePart") and d ~= but and d.Transparency < 0.9 and (d.Position - at).Magnitude < 40 then
+			if d.Size.X < 60 and d.Size.Z < 60 then -- not the ground or the sea
+				table.insert(list, d)
+			end
+		end
+	end
+	return list
+end
+
+local function blocked(part: BasePart, from: Vector3, to: Vector3): boolean
+	local a = part.CFrame:PointToObjectSpace(from)
+	local d = part.CFrame:PointToObjectSpace(to) - a
+	local half = part.Size / 2
+	local near, far = 0, 1
+	for _, axis in { { a.X, d.X, half.X }, { a.Y, d.Y, half.Y }, { a.Z, d.Z, half.Z } } do
+		local p, q, h = axis[1], axis[2], axis[3]
+		if math.abs(q) < 1e-6 then
+			if math.abs(p) > h then
+				return false
+			end
+		else
+			local t1, t2 = (-h - p) / q, (h - p) / q
+			near = math.max(near, math.min(t1, t2))
+			far = math.min(far, math.max(t1, t2))
+			if near > far then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- The clearest spot to film an animal from, in front of it.
+local function bestView(animal: BasePart, low: number, high: number): Vector3
+	local size = math.max(animal.Size.X, animal.Size.Y, animal.Size.Z)
+	local at = animal.Position
+	local front = -animal.CFrame.LookVector -- the models face backwards (Config.ModelFacingYaw)
+	local heading = math.atan2(front.X, front.Z)
+	local parts = nearby(at, animal)
+	local across = Vector3.new(front.Z, 0, -front.X) * size * 0.4
+	local targets = { at, at + across, at - across, at + Vector3.new(0, size * 0.4, 0) }
+	local best, bestScore = at + front * 14 + Vector3.new(0, 5, 0), -math.huge
+	for turn = -60, 60, 15 do
+		for _, reach in { 9, 12, 15, 18 } do
+			for _, height in { low, (low + high) / 2, high } do
+				local yaw = heading + math.rad(turn)
+				local from = at + Vector3.new(math.sin(yaw), 0, math.cos(yaw)) * (reach + size / 2) + Vector3.new(0, height, 0)
+				local hits = 0
+				for _, part in parts do
+					for _, to in targets do
+						if blocked(part, from, to) then
+							hits += 1
+						end
+					end
+				end
+				-- A three-quarter view beats head-on, and closer beats further.
+				local score = -hits * 2 - math.abs(math.abs(turn) - 25) / 40 - math.abs(reach - 11) / 8
+				if score > bestScore then
+					best, bestScore = from, score
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- Follows a live animal while the camera drifts slowly round it.
+local function follow(name: string, id: string, seconds: number, fov: number, low: number, high: number)
+	local animal = findAnimal(id)
+	if not animal then
+		warn("[Film] No " .. id .. " to film")
+		return
+	end
+	local first: Pose = { At = bestView(animal, low, high), Look = animal.Position, Fov = fov }
+	shot(name, 1.5, first, function()
+		local from = if (animal.Position - first.Look).Magnitude > 2 then bestView(animal, low, high) else first.At
+		local look = animal.Position
+		local side = (look - from).Unit:Cross(Vector3.yAxis)
+		run(seconds, function(t)
+			look = look:Lerp(animal.Position, 0.06)
+			pose = { At = from + side * (t / seconds - 0.5) * 2 + (look - from).Unit * t * 0.4, Look = look, Fov = fov }
+		end)
+	end)
+end
+
+-- The shots -------------------------------------------------------------------
+
+local function opening()
+	glide("1 opening", 6, { At = v(-34, 38, 34), Look = v(4, 3, -40), Fov = 42 }, { At = v(-19, 25, 14), Look = v(7, 3, -46), Fov = 42 })
+end
+
+-- Lays a path, places the Bamboo Grove and dresses it, through the same requests the build
+-- menu sends. Returns the enclosure's plot number.
+local function building(plan: any): number?
+	local remotes = ReplicatedStorage:WaitForChild("Remotes")
+	local build = remotes:WaitForChild("ZooBuild") :: RemoteFunction
+	local upgrades = remotes:WaitForChild("Upgrades") :: RemoteFunction
+	local a: Pose = { At = v(38, 30, -50), Look = v(60, 4, -13), Fov = 40 }
+	local b: Pose = { At = v(43, 23, -41), Look = v(60, 5, -13), Fov = 40 }
+	local plot: number? = nil
+	shot("2 building", 2, a, function()
+		task.spawn(function()
+			task.wait(0.5)
+			for _, cell in plan.Lane do
+				local ok, why = build:InvokeServer("Paths", { cell }, "Stone", 0)
+				if not ok then
+					warn("[Film] Path: " .. tostring(why))
+				end
+				task.wait(0.08)
+			end
+			task.wait(0.2)
+			local ok, why, n = build:InvokeServer("Enclosure", plan.Pen, plan.At.X, plan.At.Z, plan.At.T)
+			if not ok then
+				warn("[Film] Enclosure: " .. tostring(why))
+				return
+			end
+			plot = n
+			task.wait(0.9)
+			for _, item in plan.Dress do
+				local placed, reason = upgrades:InvokeServer("Place", n, item.P, item.X, item.Z, item.T)
+				if not placed then
+					warn(("[Film] %s: %s"):format(item.P, tostring(reason)))
+				end
+				task.wait(0.1)
+			end
+		end)
+		run(8, function(t)
+			pose = between(a, b, t / 8)
+		end)
+	end)
+	return plot
+end
+
+local function crate(plot: number, penId: string)
+	local UI = script.Parent.Parent:WaitForChild("UI")
+	local GachaMenu = require(UI:WaitForChild("GachaMenu")) :: any
+	local gui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local a: Pose = { At = v(47, 17, -31), Look = v(62, 6, -13), Fov = 40 }
+	shot("3 crate", 1.5, a, function()
+		GachaMenu.Open(plot, penId)
+		local popup = gui:WaitForChild("GachaMenu", 5)
+		assert(popup, "the crate menu didn't open")
+		task.wait(1.2)
+		popup:SetAttribute("FilmSpin", true)
+		local waited = 0
+		while popup.Parent and waited < 40 do
+			waited += task.wait()
+		end
+		run(3, function(t) -- the panda bounces in
+			pose = between(a, { At = v(50, 14, -27), Look = v(62, 6, -13), Fov = 40 }, t / 3)
+		end)
+	end)
+end
+
+local function travel()
+	local UI = script.Parent.Parent:WaitForChild("UI")
+	local TravelMenu = require(UI:WaitForChild("TravelMenu")) :: any
+	local a: Pose = { At = v(4, 17, 76), Look = v(31, 9, 49), Fov = 40 }
+	local b: Pose = { At = v(12, 14, 70), Look = v(31, 9, 49), Fov = 40 }
+	shot("8 airplane", 2, a, function()
+		task.delay(2, function()
+			TravelMenu.Open()
+		end)
+		run(5, function(t)
+			pose = between(a, b, t / 5)
+		end)
+		local menu = Players.LocalPlayer:WaitForChild("PlayerGui"):FindFirstChild("TravelMenu")
+		if menu then
+			menu:Destroy()
+		end
+	end)
+end
+
+local function zoo()
+	local text = Workspace:GetAttribute("FilmPlan")
+	while type(text) ~= "string" do
+		task.wait(0.5)
+		text = Workspace:GetAttribute("FilmPlan")
+	end
+	local plan = HttpService:JSONDecode(text :: string)
+	for left = WARM_UP, 1, -1 do
+		slate.Text = ("Filling the zoo with visitors: %d"):format(left)
+		task.wait(1)
+	end
+
+	opening()
+	local plot = building(plan)
+	if plot then
+		crate(plot, plan.Pen)
+		for take = 1, 3 do
+			follow("5 panda " .. take, StoreVideo.Star, 4, 40, 2, 6)
+		end
+	end
+	glide("6 visitors A", 6, { At = v(32, 32, 10), Look = v(2, 3, -45), Fov = 42 }, { At = v(20, 19, -8), Look = v(-2, 4, -42), Fov = 42 })
+	glide("6 visitors B", 6, { At = v(0, 23, -72), Look = v(0, 4, -28), Fov = 42 }, { At = v(0, 18, -60), Look = v(0, 4, -20), Fov = 42 })
+	for take = 1, 3 do
+		follow("7 T-rex " .. take, "TRex", 4, 40, 2, 7)
+		follow("7 unicorn " .. take, "Unicorn", 4, 40, 2, 7)
+	end
+	glide("7 reef A", 5, { At = v(50, 25, -31), Look = v(61, 5, -48), Fov = 40 }, { At = v(56, 21, -33), Look = v(62, 5, -49), Fov = 40 })
+	for take = 1, 2 do
+		follow("7 reef B" .. take, "WhaleShark", 4, 42, 9, 14)
+	end
+	travel()
+	glide("9 ending", 7, { At = v(-12, 22, 8), Look = v(6, 4, -46), Fov = 42 }, { At = v(-46, 50, 50), Look = v(2, 6, -40), Fov = 44 })
+end
+
+local function island()
+	seat = CFrame.new(0, -20, 0)
+	for left = 25, 1, -1 do
+		slate.Text = ("Loading the island: %d"):format(left)
+		task.wait(1)
+	end
+	-- The billboards stand in a ring 62 studs out, one every 36 degrees, facing the middle.
+	local function ring(degrees: number, r: number, y: number): Vector3
+		local a = math.rad(degrees)
+		return v(math.cos(a) * r, y, math.sin(a) * r)
+	end
+	glide("8 island wide", 5, { At = v(70, 48, 98), Look = v(0, 6, -4), Fov = 42 }, { At = v(48, 36, 84), Look = v(0, 7, -8), Fov = 42 }, 4)
+	for i, from in { 200, 20, 110 } do
+		local name = "8 billboards " .. i
+		local a: Pose = { At = ring(from, 26, 14), Look = ring(from, 62, 12), Fov = 46 }
+		shot(name, 6, a, function()
+			run(5, function(t)
+				local k = ease(t / 5)
+				pose = { At = ring(from + 30 * k, 26, 14), Look = ring(from + 34 * k, 62, 12), Fov = 46 }
+			end)
+		end)
+	end
+	glide("8 billboard close", 4, { At = ring(216, 34, 13), Look = ring(216, 62, 13), Fov = 40 }, { At = ring(216, 42, 13), Look = ring(216, 62, 13), Fov = 40 }, 6)
+end
+
+function Film.Start(hub: boolean)
+	if not StoreVideo.On() then
+		return
+	end
+	local player = Players.LocalPlayer
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "FilmSlate"
+	gui.IgnoreGuiInset = true
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 1000
+	slate = Instance.new("TextLabel")
+	slate.Size = UDim2.fromScale(1, 1)
+	slate.BackgroundColor3 = PINK
+	slate.BorderSizePixel = 0
+	slate.Font = Enum.Font.FredokaOne
+	slate.TextSize = 48
+	slate.TextColor3 = Color3.new(1, 1, 1)
+	slate.Text = "Getting ready"
+	slate.Parent = gui
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	task.spawn(function()
+		while not player.Character do
+			task.wait(0.2)
+		end
+		task.wait(3) -- every screen has been made by now
+		local HideUi = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("HideUi")) :: any
+		HideUi.Hide(true)
+		pcall(function()
+			StarterGui:SetCore("TopbarEnabled", false)
+		end)
+
+		-- After everything else has moved the camera; a crate opening keeps its own.
+		RunService:BindToRenderStep("Film", Enum.RenderPriority.Last.Value, function()
+			local camera = Workspace.CurrentCamera
+			if not camera or Workspace:GetAttribute("RevealStage") then
+				return
+			end
+			camera.CameraType = Enum.CameraType.Scriptable
+			camera.FieldOfView = pose.Fov
+			camera.CFrame = CFrame.lookAt(pose.At, pose.Look)
+			camera.Focus = CFrame.new(pose.Look)
+		end)
+		-- The player's character waits out of sight, in the middle so the whole zoo stays loaded.
+		task.spawn(function()
+			while true do
+				local character = player.Character
+				local root = character and character:FindFirstChild("HumanoidRootPart")
+				if character and root and root:IsA("BasePart") then
+					root.Anchored = true
+					character:PivotTo(seat)
+				end
+				task.wait(1)
+			end
+		end)
+
+		if hub then
+			island()
+		else
+			zoo()
+		end
+		slate.Text = "Done"
+		slate.Visible = true
+		print("[Film] Done")
+	end)
+end
+
+return Film

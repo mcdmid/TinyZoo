@@ -36,6 +36,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local StoreVideo = require(Shared:WaitForChild("StoreVideo"))
 local ZooCard = require(Shared:WaitForChild("ZooCard"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local Airplane = require(Shared:WaitForChild("Airplane"))
@@ -783,7 +784,7 @@ local function info(player: Player): (boolean, any)
 		Token = hasToken(player),
 		Liked = data ~= nil and data.Liked[key] == week(),
 		Likes = if h then h.Data.Likes else (if data then data.Likes else 0),
-		Studio = RunService:IsStudio(),
+		Studio = RunService:IsStudio() and not StoreVideo.On(),
 		Gate = if data then data.Gate else "Open",
 	}
 end
@@ -1107,6 +1108,9 @@ local function parkAirplane()
 end
 
 local function openStores()
+	if StoreVideo.On() then
+		return -- filming the store video: no cards, codes, likes or gifts are read or written
+	end
 	pcall(function()
 		gifts = DataStoreService:GetDataStore("ZooGifts_v1")
 		codes = DataStoreService:GetDataStore("ZooCodes_v1")

@@ -11,10 +11,14 @@ local Workspace = game:GetService("Workspace")
 
 local Services = script:WaitForChild("Services")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local StoreVideo = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("StoreVideo"))
 
 -- Returns the server's mode, and on a TOUR (an offline keeper's zoo) whose zoo it shows.
 local function detectMode(): (string, number?)
 	if RunService:IsStudio() then
+		if StoreVideo.On() then
+			return if StoreVideo.Mode() == "Island" then "Hub" else "Zoo", nil
+		end
 		if Config.Dev.HubInStudio then
 			return "Hub", nil
 		end

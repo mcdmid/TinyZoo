@@ -12,6 +12,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 local PenCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PenCatalog"))
 local ZooAreas = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ZooAreas"))
 local AnimalCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("AnimalCatalog"))
+local StoreVideo = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("StoreVideo"))
 local EconomyLog = require(script.Parent:WaitForChild("EconomyLog"))
 
 -- Collection book: the animal ids in each zone, e.g. zoneIds["01_Garden"] = { "Puffbun", ... }.
@@ -441,6 +442,11 @@ local function load(player: Player)
 		data.VipUntil = 0
 	else
 		data = defaultData()
+		if StoreVideo.On() then
+			-- Filming the store video: the showcase zoo, in memory only.
+			local FilmZoo = require(script.Parent.Parent:WaitForChild("StudioTools"):WaitForChild("FilmZoo")) :: any
+			data = FilmZoo.Fill(data)
+		end
 	end
 	if player.Parent == nil then
 		-- They left while loading: let go of the lock straight away.
@@ -505,6 +511,11 @@ local function save(player: Player)
 end
 
 -- Public API -----------------------------------------------------------------
+
+-- A brand-new save, not tied to anyone.
+function PlayerData.Blank(): Data
+	return defaultData()
+end
 
 -- Reads another player's save without loading it as theirs (tour servers show an offline
 -- keeper's zoo from it). The copy is never saved. nil if there's no save or it can't be read.
@@ -680,10 +691,14 @@ function PlayerData.Start()
 			mirror(player)
 		end
 	end)
-	local ok, result = pcall(function()
-		return DataStoreService:GetDataStore(Config.DataStoreName)
+	-- Filming the store video never opens a save (see shared/StoreVideo).
+	local filming = StoreVideo.On()
+	local ok, result = pcall(function(): DataStore?
+		return if filming then nil else DataStoreService:GetDataStore(Config.DataStoreName)
 	end)
-	if ok then
+	if filming then
+		print("[PlayerData] Filming: the showcase zoo is in memory only, and nothing is saved.")
+	elseif ok then
 		store = result
 		local okBackup, backup = pcall(function()
 			return DataStoreService:GetDataStore(BACKUP_STORE)
