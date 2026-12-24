@@ -78,19 +78,21 @@ local syllableSeconds: { [string]: number } = {} -- how long each one is, once d
 local NIKKI_VOLUME = 0.2 -- under the music (Config.Music.Volume is 0.35)
 
 -- Building the zoo (Cam, 24 Dec: as close to Animal Crossing as possible, and an enclosure should
--- land heavy and satisfying). Volume keeps the enclosure clearly the heaviest. Vary is how far the
--- pitch wanders. Calls closer together than Gap seconds play once, unless Run says how many can
--- wait their turn: a long path patters along instead of piling up.
-type BuildSound = { Id: string, Volume: number, Vary: number, Gap: number, Run: number? }
+-- land heavy and satisfying). The files are already balanced against each other, the enclosure
+-- loudest, so they share one volume. Vary is how far the pitch wanders. Calls closer together than
+-- Gap seconds play once, unless Run says how many can wait their turn: a long path patters along
+-- instead of piling up.
+type BuildSound = { Id: string, Vary: number, Gap: number, Run: number? }
+local BUILD_VOLUME = 0.6
 local BUILD: { [string]: BuildSound } = {
-	PlaceEnclosure = { Id = "", Volume = 0.85, Vary = 0, Gap = 1 }, -- 1 s
-	PlaceBuilding = { Id = "", Volume = 0.6, Vary = 0.02, Gap = 0.1 }, -- 0.55 s
-	PlaceDecor = { Id = "", Volume = 0.45, Vary = 0.04, Gap = 0.05 }, -- 0.28 s
-	PlacePath = { Id = "", Volume = 0.35, Vary = 0.08, Gap = 0.07, Run = 6 }, -- 0.13 s, one a tile
-	PickUp = { Id = "", Volume = 0.35, Vary = 0.02, Gap = 0.05 }, -- 0.26 s
-	Turn = { Id = "", Volume = 0.35, Vary = 0.03, Gap = 0.03 }, -- 0.11 s
-	Remove = { Id = "", Volume = 0.4, Vary = 0.03, Gap = 0.2 }, -- 0.38 s
-	CantPlace = { Id = "", Volume = 0.35, Vary = 0, Gap = 0.35 }, -- 0.27 s
+	PlaceEnclosure = { Id = "rbxassetid://131993601507898", Vary = 0, Gap = 1 }, -- 1 s
+	PlaceBuilding = { Id = "rbxassetid://115669002650469", Vary = 0, Gap = 0.1 }, -- 0.55 s
+	PlaceDecor = { Id = "rbxassetid://118027442386358", Vary = 0.06, Gap = 0.05 }, -- 0.28 s
+	PlacePath = { Id = "rbxassetid://121823061943537", Vary = 0.06, Gap = 0.07, Run = 6 }, -- 0.13 s, one a tile
+	PickUp = { Id = "rbxassetid://92939990174659", Vary = 0, Gap = 0.05 }, -- 0.26 s
+	Turn = { Id = "rbxassetid://79914087840144", Vary = 0.06, Gap = 0.03 }, -- 0.11 s
+	Remove = { Id = "rbxassetid://94785456312779", Vary = 0, Gap = 0.2 }, -- 0.38 s
+	CantPlace = { Id = "rbxassetid://113533535053362", Vary = 0, Gap = 0.35 }, -- 0.27 s
 }
 
 local building: { Sound } = {} -- the crate's rattle and held breath, cut short when it opens
@@ -274,7 +276,7 @@ function Sounds.Build(name: string, count: number?)
 		end
 		local s = Instance.new("Sound")
 		s.SoundId = sound.Id
-		s.Volume = sound.Volume * scale * LOUDNESS
+		s.Volume = BUILD_VOLUME * scale * LOUDNESS
 		s.PlaybackSpeed = 1 + (math.random() * 2 - 1) * sound.Vary
 		s.Parent = SoundService
 		s:Play()
