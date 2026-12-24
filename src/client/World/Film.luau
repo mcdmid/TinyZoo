@@ -19,7 +19,7 @@ local StoreVideo = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild
 local Film = {}
 
 local WARM_UP = 150 -- seconds for visitors to fill the zoo
-local TEST_WARM_UP = 40
+local TEST_WARM_UP = 100 -- sooner than this they are all still at the first few enclosures
 local BREAK = 20 -- seconds of pink halfway, to start a new recording
 local SLATE = 0.5 -- seconds of pink before each shot
 local PINK = Color3.fromRGB(255, 0, 255)
@@ -186,7 +186,8 @@ local function blocked(part: BasePart, from: Vector3, to: Vector3): boolean
 	return true
 end
 
--- The clearest spot to film an animal from, in front of it.
+-- The clearest spot to film an animal from, in front of it. low and high: how far above its
+-- middle to look from; over the visitors' heads, so nobody walks in front of the camera.
 local function bestView(animal: BasePart, low: number, high: number): Vector3
 	local size = math.max(animal.Size.X, animal.Size.Y, animal.Size.Z)
 	local at = animal.Position
@@ -197,7 +198,7 @@ local function bestView(animal: BasePart, low: number, high: number): Vector3
 	local targets = { at, at + across, at - across, at + Vector3.new(0, size * 0.4, 0) }
 	local best, bestScore = at + front * 14 + Vector3.new(0, 5, 0), -math.huge
 	for turn = -60, 60, 15 do
-		for _, reach in { 9, 12, 15, 18 } do
+		for _, reach in { 10, 13, 16, 19 } do
 			for _, height in { low, (low + high) / 2, high } do
 				local yaw = heading + math.rad(turn)
 				local from = at + Vector3.new(math.sin(yaw), 0, math.cos(yaw)) * (reach + size / 2) + Vector3.new(0, height, 0)
@@ -210,7 +211,7 @@ local function bestView(animal: BasePart, low: number, high: number): Vector3
 					end
 				end
 				-- A three-quarter view beats head-on, and closer beats further.
-				local score = -hits * 2 - math.abs(math.abs(turn) - 25) / 40 - math.abs(reach - 11) / 8
+				local score = -hits * 2 - math.abs(math.abs(turn) - 25) / 40 - math.abs(reach - 13) / 8
 				if score > bestScore then
 					best, bestScore = from, score
 				end
@@ -227,14 +228,26 @@ local function follow(name: string, id: string, seconds: number, fov: number, lo
 		warn("[Film] No " .. id .. " to film")
 		return
 	end
+	-- Behind the pink: wait for it to set off walking, so it doesn't just stand there.
+	slate.Text = name
+	slate.Visible = true
+	for _ = 1, 40 do
+		local was = animal.Position
+		task.wait(0.3)
+		if (animal.Position - was).Magnitude > 0.3 then
+			break
+		end
+	end
 	local first: Pose = { At = bestView(animal, low, high), Look = animal.Position, Fov = fov }
-	shot(name, 1.5, first, function()
+	shot(name, 0.6, first, function()
 		local from = if (animal.Position - first.Look).Magnitude > 2 then bestView(animal, low, high) else first.At
 		local look = animal.Position
+		local start = look
 		local side = (look - from).Unit:Cross(Vector3.yAxis)
 		run(seconds, function(t)
 			look = look:Lerp(animal.Position, 0.06)
-			pose = { At = from + side * (t / seconds - 0.5) * 2 + (look - from).Unit * t * 0.4, Look = look, Fov = fov }
+			local along = (look - start) * Vector3.new(0.8, 0, 0.8) -- keep pace, so it never fills the picture
+			pose = { At = from + along + side * (t / seconds - 0.5) * 2, Look = look, Fov = fov }
 		end)
 	end)
 end
@@ -345,8 +358,8 @@ local function zoo()
 	local plot = building(plan)
 	if plot then
 		crate(plot, plan.Pen)
-		for take = 1, if test then 1 else 3 do
-			follow("5 panda " .. take, StoreVideo.Star, 4, 40, 2, 6)
+		for take = 1, if test then 1 else 4 do
+			follow("5 panda " .. take, StoreVideo.Star, 4, 38, 7, 11)
 		end
 	end
 	if not test then
@@ -358,18 +371,18 @@ local function zoo()
 	local takes = if test then 1 else 3
 	for take = 1, takes do
 		glide("6 visitors A" .. take, 6, { At = v(32, 32, 10), Look = v(2, 3, -45), Fov = 42 }, { At = v(20, 19, -8), Look = v(-2, 4, -42), Fov = 42 })
-		glide("6 visitors B" .. take, 6, { At = v(0, 23, -72), Look = v(0, 4, -28), Fov = 42 }, { At = v(0, 18, -60), Look = v(0, 4, -20), Fov = 42 })
+		glide("6 visitors B" .. take, 6, { At = v(0, 23, -48), Look = v(0, 4, -6), Fov = 42 }, { At = v(0, 18, -38), Look = v(0, 4, 0), Fov = 42 })
 	end
 	for take = 1, takes do
-		follow("7 T-rex " .. take, "TRex", 4, 40, 2, 7)
-		follow("7 unicorn " .. take, "Unicorn", 4, 40, 2, 7)
+		follow("7 T-rex " .. take, "TRex", 4, 40, 7, 12)
+		follow("7 unicorn " .. take, "Unicorn", 4, 40, 5, 9)
 	end
 	glide("7 reef A", 5, { At = v(50, 25, -31), Look = v(61, 5, -48), Fov = 40 }, { At = v(56, 21, -33), Look = v(62, 5, -49), Fov = 40 })
 	for take = 1, math.min(takes, 2) do
-		follow("7 reef B" .. take, "WhaleShark", 4, 42, 9, 14)
+		follow("7 reef B" .. take, "WhaleShark", 4, 42, 12, 17)
 	end
 	travel()
-	glide("9 ending", 7, { At = v(-12, 22, 8), Look = v(6, 4, -46), Fov = 42 }, { At = v(-46, 50, 50), Look = v(2, 6, -40), Fov = 44 })
+	glide("9 ending", 7, { At = v(-5, 23, 6), Look = v(6, 4, -46), Fov = 42 }, { At = v(-46, 50, 50), Look = v(2, 6, -40), Fov = 44 })
 end
 
 local function island()
