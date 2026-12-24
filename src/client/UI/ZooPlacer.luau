@@ -38,6 +38,7 @@ local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local BuildAhead = require(script.Parent:WaitForChild("BuildAhead"))
 local BuildControls = require(script.Parent:WaitForChild("BuildControls"))
+local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local amenityRemote = remotes:WaitForChild("Amenities") :: RemoteFunction
@@ -630,13 +631,18 @@ local function flushPaths(s: State)
 	local turn = s.Turn % 4
 	s.Busy = true
 	task.spawn(function()
-		local ok, err = buildRemote:InvokeServer(if erase then "RemovePaths" else "Paths", cells, style, turn)
+		local ok, err, count = buildRemote:InvokeServer(if erase then "RemovePaths" else "Paths", cells, style, turn)
 		s.Busy = false
 		for _, c in cells do
 			s.Pending[ZooLand.Key(c[1], c[2])] = nil
 		end
 		s.Cache = nil
-		if not ok and err then
+		if ok then
+			Sounds.Build(if erase then "Remove" else "PlacePath", if type(count) == "number" then count else #cells)
+		elseif err then
+			if not erase then
+				Sounds.Build("CantPlace")
+			end
 			Popup.Toast(err)
 		end
 		if state == s and #s.Queue > 0 then
@@ -722,6 +728,12 @@ local function confirm(text: string, yes: string): boolean
 	return result
 end
 
+-- What putting this down sounds like. PopEffects plays the enclosure's as it appears; asking again
+-- here does nothing unless that was missed.
+local function placeSound(tool: Tool): string
+	return if tool.Kind == "Enclosure" then "PlaceEnclosure" elseif tool.Kind == "Amenity" then "PlaceBuilding" else "PlaceDecor"
+end
+
 local function act(s: State)
 	if s.Busy then
 		return
@@ -748,6 +760,7 @@ local function act(s: State)
 		local turn = s.Turn
 		setTool(s, picked)
 		s.Turn = turn
+		Sounds.Build("PickUp")
 		return
 	end
 	local spot = s.Spot
@@ -760,6 +773,7 @@ local function act(s: State)
 		return
 	end
 	if not spot.Ok then
+		Sounds.Build("CantPlace")
 		Popup.Toast(spot.Reason or "That won't fit there.")
 		return
 	end
@@ -768,6 +782,7 @@ local function act(s: State)
 	if spanOf(tool) and not from then
 		s.From = Vector3.new(spot.X, GROUND, spot.Z)
 		setTitle(s)
+		Sounds.Build("Turn") -- a small click: nothing is up until the second post
 		return
 	end
 	local startAt = if from then { X = from.X, Z = from.Z } else spot
@@ -797,6 +812,7 @@ local function act(s: State)
 		end
 		s.Busy = false
 		s.Cache = nil
+		Sounds.Build(if ok then placeSound(tool) else "CantPlace")
 		if ok then
 			setTool(s, nil) -- back to move mode, ready for the next thing
 			s.LastTool = nil
@@ -814,6 +830,7 @@ local function act(s: State)
 	end
 	s.Busy = false
 	s.Cache = nil
+	Sounds.Build(if ok then placeSound(tool) else "CantPlace")
 	if ok and from and state == s then
 		s.From = nil -- ready for the next one
 		setTitle(s)
@@ -897,6 +914,9 @@ local function endStroke(s: State, lay: boolean)
 		return
 	end
 	if #stroke.Cells == 0 then
+		if not s.Erase then
+			Sounds.Build("CantPlace")
+		end
 		Popup.Toast(if s.Erase then "There's no path of yours there." else "A path can't go there.")
 		return
 	end
@@ -1052,6 +1072,9 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 		if current and current.Kind == "Path" then
 			setTitle(s) -- the hint says which way the bricks run
 		end
+		if s.RotateButton.Visible then
+			Sounds.Build("Turn")
+		end
 	end
 
 	table.insert(s.Conns, controls.Rotate.Activated:Connect(turn))
@@ -1078,6 +1101,7 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 		s.Busy = false
 		s.Cache = nil
 		if ok then
+			Sounds.Build("Remove")
 			setTool(s, nil)
 			s.LastTool = nil
 		else
@@ -1135,6 +1159,11 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 				updateTool(s)
 				s.Painting = true
 				s.LastCell = nil
+				-- Starting a line on a path that's already there is fine.
+				local spot = s.Spot
+				if spot and not spot.Ok and not s.Erase and not landState(s).Paths[ZooLand.Key(spot.X, spot.Z)] then
+					Sounds.Build("CantPlace")
+				end
 			end
 			act(s)
 		elseif input.KeyCode == Enum.KeyCode.R then
