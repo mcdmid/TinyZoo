@@ -48,37 +48,6 @@ local CRATES = 7
 
 type Card = { Frame: Frame, View: ViewportFrame?, Scale: UIScale }
 
--- Behind an animal: a warm card with a soft dark glow and a faint shadow, so white animals stand
--- out as well as dark ones (Cam picked this look from a picture, 24 Dec).
-local ANIMAL_CARD = Color3.fromRGB(240, 222, 190)
-local GLOW_COLOR, SHADOW_COLOR = Color3.fromRGB(96, 66, 44), Color3.fromRGB(70, 44, 24)
-local GLOW_RINGS, GLOW_OUT, GLOW_IN = 16, 118, 30
-local SHADOWS = { { X = 4, Y = 6, Clear = 0.82 }, { X = 2, Y = 3, Clear = 0.78 } }
-
-local function shade(holder: Frame, id: string)
-	for i = 1, GLOW_RINGS do
-		local k = (i - 1) / (GLOW_RINGS - 1) -- 0 at the outside, 1 in the middle
-		local size = GLOW_OUT + (GLOW_IN - GLOW_OUT) * k
-		local ring = Instance.new("Frame")
-		ring.Name = "Glow"
-		ring.AnchorPoint = Vector2.new(0.5, 0.5)
-		ring.Position = UDim2.fromScale(0.5, 0.5)
-		ring.Size = UDim2.fromOffset(math.min(size, CARD_W), size)
-		ring.BorderSizePixel = 0
-		ring.BackgroundColor3 = GLOW_COLOR
-		ring.BackgroundTransparency = 0.986 - 0.048 * k
-		ring.Parent = holder
-		Theme.Round(ring, 999)
-	end
-	for _, s in SHADOWS do
-		local shadow = ModelView.Animal(holder, id)
-		shadow.Name = "Shadow"
-		shadow.Position = UDim2.fromOffset(s.X, s.Y)
-		shadow.ImageColor3 = SHADOW_COLOR
-		shadow.ImageTransparency = s.Clear
-	end
-end
-
 -- A card for an animal, or (with no animal) a mystery crate.
 local function makeCard(parent: Instance, animal: AnimalCatalog.Animal?, index: number): Card
 	local frame = Instance.new("Frame")
@@ -86,7 +55,7 @@ local function makeCard(parent: Instance, animal: AnimalCatalog.Animal?, index: 
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Size = UDim2.fromOffset(CARD_W, CARD_H)
 	frame.Position = UDim2.new(0, (index - 1) * SPACING + CARD_W / 2, 0.5, 0)
-	frame.BackgroundColor3 = if animal then ANIMAL_CARD else Color3.fromRGB(255, 244, 206)
+	frame.BackgroundColor3 = if animal then ModelView.AnimalCard else Color3.fromRGB(255, 244, 206)
 	frame.Parent = parent
 	Theme.Round(frame, 18)
 	Theme.Stroke(frame, 3, Theme.PanelStroke)
@@ -106,7 +75,7 @@ local function makeCard(parent: Instance, animal: AnimalCatalog.Animal?, index: 
 	holder.Parent = frame
 	local view: ViewportFrame? = nil
 	if animal then
-		shade(holder, animal.Id)
+		ModelView.Shade(holder, animal.Id, CARD_W, 118, 16)
 		view = ModelView.Animal(holder, animal.Id)
 	else
 		local mix = Instance.new("UIGradient")
