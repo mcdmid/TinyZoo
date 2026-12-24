@@ -38,6 +38,8 @@ export type Options = {
 
 -- Timings (seconds). Cam's sounds are made to these: change them together.
 local FLY = 0.45
+local LEAP = 0.7 -- the animal jumps out and lands
+local HOLD = 1.5 -- then it stays at least this long, whatever is tapped (Cam, 24 Dec)
 local MAX_WAIT = 6 -- on a slow connection the crate keeps rattling this long for its animal to download
 type Step = {
 	Rarity: string,
@@ -45,19 +47,18 @@ type Step = {
 	Shake: number, -- how long it rattles in this colour
 	Hold: number, -- how long it then holds its breath
 	Force: number, -- how hard it rattles
-	Stay: number, -- how long the animal is shown before carrying on by itself
-	Guard: number, -- taps are ignored for this long after it opens, so nobody skips it by accident
+	Extra: number, -- on Auto-roll, how much longer than HOLD it stays before carrying on by itself
 	Confetti: number,
 	Dim: number, -- how see-through the dark backdrop is
 	Beams: number, -- beam transparency once open
 	Title: number, -- size of the rarity's name
 }
 local STEPS: { Step } = {
-	{ Rarity = "Common", Color = Color3.fromRGB(214, 222, 198), Shake = 0.3, Hold = 0.1, Force = 0.3, Stay = 0.8, Guard = 0.35, Confetti = 10, Dim = 0.2, Beams = 0.9, Title = 46 },
-	{ Rarity = "Uncommon", Color = Color3.fromRGB(122, 218, 98), Shake = 0.35, Hold = 0.12, Force = 0.4, Stay = 0.9, Guard = 0.4, Confetti = 16, Dim = 0.17, Beams = 0.8, Title = 52 },
-	{ Rarity = "Rare", Color = Color3.fromRGB(86, 164, 255), Shake = 0.6, Hold = 0.2, Force = 0.5, Stay = 1.1, Guard = 0.5, Confetti = 22, Dim = 0.14, Beams = 0.72, Title = 60 },
-	{ Rarity = "Epic", Color = Color3.fromRGB(190, 104, 255), Shake = 0.8, Hold = 0.25, Force = 0.8, Stay = 1.9, Guard = 0.8, Confetti = 40, Dim = 0.09, Beams = 0.6, Title = 74 },
-	{ Rarity = "Legendary", Color = Color3.fromRGB(255, 196, 48), Shake = 1.1, Hold = 0.45, Force = 1.25, Stay = 3.4, Guard = 1.2, Confetti = 60, Dim = 0.05, Beams = 0.45, Title = 80 },
+	{ Rarity = "Common", Color = Color3.fromRGB(214, 222, 198), Shake = 0.3, Hold = 0.1, Force = 0.3, Extra = 0, Confetti = 10, Dim = 0.2, Beams = 0.9, Title = 46 },
+	{ Rarity = "Uncommon", Color = Color3.fromRGB(122, 218, 98), Shake = 0.35, Hold = 0.12, Force = 0.4, Extra = 0, Confetti = 16, Dim = 0.17, Beams = 0.8, Title = 52 },
+	{ Rarity = "Rare", Color = Color3.fromRGB(86, 164, 255), Shake = 0.6, Hold = 0.2, Force = 0.5, Extra = 0, Confetti = 22, Dim = 0.14, Beams = 0.72, Title = 60 },
+	{ Rarity = "Epic", Color = Color3.fromRGB(190, 104, 255), Shake = 0.8, Hold = 0.25, Force = 0.8, Extra = 0, Confetti = 40, Dim = 0.09, Beams = 0.6, Title = 74 },
+	{ Rarity = "Legendary", Color = Color3.fromRGB(255, 196, 48), Shake = 1.1, Hold = 0.45, Force = 1.25, Extra = 1.2, Confetti = 60, Dim = 0.05, Beams = 0.45, Title = 80 },
 }
 local LEVEL: { [string]: number } = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 }
 local GUESS = { "What's inside?", "Uncommon…", "Rare…", "Epic…!", "LEGENDARY?!" }
@@ -412,7 +413,6 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 			-- The animal leaps up spinning, lands with a squash, then sways to show itself off.
 			local a = animal
 			if a then
-				local LEAP = 0.7
 				local grow = math.min(1, 0.35 + t * 3.2)
 				local y, yaw, squash = 0, 0, 0
 				if t < LEAP then
@@ -622,19 +622,24 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 		end
 	end)
 
-	pause(final.Guard)
-	tapped = false
-	local shown = clock - openedAt
-	local footer = options.Note or (if options.AutoClose then nil else options.Hint or ("%s to carry on"):format(Theme.Verb()))
-	if footer and alive() then
-		local hint = Theme.Label(front, footer, UDim2.fromOffset(DESIGN_W - 80, 26), UDim2.fromOffset(40, 440))
-		hint.TextColor3 = WHITE
-		hint.TextTransparency = 1
-		hint.ZIndex = 6
-		TweenService:Create(hint, TweenInfo.new(0.3), { TextTransparency = 0.15 }):Play()
+	local function footer(text: string)
+		local label = Theme.Label(front, text, UDim2.fromOffset(DESIGN_W - 80, 26), UDim2.fromOffset(40, 440))
+		label.TextColor3 = WHITE
+		label.TextTransparency = 1
+		label.ZIndex = 6
+		TweenService:Create(label, TweenInfo.new(0.3), { TextTransparency = 0.15 }):Play()
+	end
+	pause(LEAP)
+	if options.Note and alive() then
+		footer(options.Note)
+	end
+	pause(HOLD)
+	tapped = false -- taps up to now don't count, so skipping the build-up can't skip the animal too
+	if not options.Note and not options.AutoClose and alive() then
+		footer(options.Hint or ("%s to carry on"):format(Theme.Verb()))
 	end
 	while alive() and not tapped do
-		if options.AutoClose and clock - openedAt >= math.max(shown, final.Stay * (if options.Quick and level < 5 then 0.8 else 1)) then
+		if options.AutoClose and clock - openedAt >= LEAP + HOLD + final.Extra then
 			break
 		end
 		RunService.RenderStepped:Wait()
