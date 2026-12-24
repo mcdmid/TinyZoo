@@ -16,6 +16,7 @@ local Theme = require(script.Parent:WaitForChild("Theme"))
 local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local PackItems = require(script.Parent:WaitForChild("PackItems"))
+local VipOdds = require(script.Parent:WaitForChild("VipOdds"))
 
 local Shop = {}
 
@@ -147,23 +148,50 @@ local function open(): ()
 			buy("StarterPack", Config.GamePasses.StarterPack.Id, true, close)
 		end)
 
-	-- VIP visitor: buy as often as you like.
-	local vipUntil = player:GetAttribute("VipUntil")
-	local vipLeft = if type(vipUntil) == "number" then math.max(0, vipUntil - os.time()) else 0
-	local vipBlurb = ("A very important visitor tours your zoo for %d minutes. Every coin your zoo earns is doubled while they're here!"):format(Config.Vip.Minutes)
-	local vipHeld = player:GetAttribute("VipLeft")
-	if vipLeft > 0 then
-		vipBlurb ..= ("\n\nHere now: %d min left. Buying more adds time."):format(math.ceil(vipLeft / 60))
-	elseif type(vipHeld) == "number" and vipHeld > 0 then
-		vipBlurb ..= ("\n\n%d min saved for when you're back in your own zoo."):format(math.ceil(vipHeld / 60))
+	-- VIP visitor: buy as often as you like. Who comes is random, so the odds are on the card and
+	-- one tap away in full (Roblox's paid random items rules).
+	do
+		local vipUntil = player:GetAttribute("VipUntil")
+		local vipLeft = if type(vipUntil) == "number" then math.max(0, vipUntil - os.time()) else 0
+		local vipHeld = player:GetAttribute("VipLeft")
+		local blocked = paidRandomRestricted()
+		local function invite()
+			buy("Vip", Config.Vip.ProductId, false, close)
+		end
+		local frame = Theme.CardFrame(row)
+		frame.LayoutOrder = 2
+		frame.Size = UDim2.fromOffset(CARD_W, CARD_H)
+		local icon = Theme.Label(frame, "⭐", UDim2.new(1, 0, 0, 48), UDim2.fromOffset(0, 8))
+		icon.TextSize = 44
+		local name = Theme.Label(frame, "VIP visitor", UDim2.new(1, -20, 0, 28), UDim2.fromOffset(10, 58))
+		Theme.MaxText(name, 26)
+		local body = Theme.Body(frame, ("Tours your zoo for %d minutes and doubles every coin it earns!"):format(Config.Vip.Minutes),
+			15, UDim2.new(1, -20, 0, 60), UDim2.fromOffset(10, 90))
+		body.TextYAlignment = Enum.TextYAlignment.Top
+		local note = Theme.Body(frame, VipOdds.Summary(), 14, UDim2.new(1, -16, 0, 56), UDim2.fromOffset(8, 152))
+		note.TextColor3 = Theme.Text
+		if blocked then
+			note.Text ..= "\nNot available in your region."
+		elseif vipLeft > 0 then
+			note.Text ..= ("\nHere now: %d min left. Buying more adds time."):format(math.ceil(vipLeft / 60))
+		elseif type(vipHeld) == "number" and vipHeld > 0 then
+			note.Text ..= ("\n%d min saved for your own zoo."):format(math.ceil(vipHeld / 60))
+		end
+		local see = Theme.Button(frame, "VIP odds", Theme.ButtonCream, UDim2.new(1, -28, 0, 50), UDim2.new(0, 14, 1, -116))
+		Theme.MaxText(see, 22)
+		see.Activated:Connect(function()
+			popup:Close()
+			VipOdds.Open({ OnBuy = if blocked then nil else invite, OnBack = open })
+		end)
+		local button = Theme.Button(frame, if blocked then "Unavailable" else ("R$ %d"):format(Config.Vip.Price),
+			if blocked then Theme.ButtonCream else Theme.Sun, UDim2.new(1, -28, 0, 52), UDim2.new(0, 14, 1, -60))
+		button.AutoButtonColor = not blocked
+		button.Activated:Connect(function()
+			if not blocked then
+				invite()
+			end
+		end)
 	end
-	local vipBlocked = paidRandomRestricted()
-	if vipBlocked then
-		vipBlurb ..= "\n\nNot available in your region."
-	end
-	card(2, "⭐", "VIP visitor", vipBlurb, Theme.Sun, if vipBlocked then "Unavailable" else ("R$ %d"):format(Config.Vip.Price), not vipBlocked, function()
-		buy("Vip", Config.Vip.ProductId, false, close)
-	end)
 
 	-- Auto-roll.
 	local owned = player:GetAttribute("Pass_AutoRoll") == true

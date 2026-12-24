@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local VipCatalog = require(Shared:WaitForChild("VipCatalog"))
 local Services = script.Parent
 local AssetLibrary = require(Services:WaitForChild("AssetLibrary"))
 local AnimalService = require(Services:WaitForChild("AnimalService"))
@@ -546,21 +547,6 @@ end
 
 local VIP_GOLD = Color3.fromRGB(255, 206, 84)
 
--- The 10 VIP characters (Cam, 21 Dec): Vip_01 ... Vip_10 in Assets > Visitors, from
--- blender/kit/vip_visitors.py (same order). One is picked at random for each VIP visit.
-local VIPS = {
-	{ Name = "Business woman", Line = "I'm thinking of investing in a zoo just like this one!" },
-	{ Name = "Pop singer", Line = "This zoo is so cute, I might write a song about it!" },
-	{ Name = "Pro golfer", Line = "What a lovely day for a walk round the zoo. Fore!" },
-	{ Name = "Movie star", Line = "Darling, this zoo is simply fabulous!" },
-	{ Name = "Rock star", Line = "This zoo rocks! Let's see those animals!" },
-	{ Name = "Celebrity chef", Line = "Five stars! Now, where's the snack stall?" },
-	{ Name = "Astronaut", Line = "I've seen the whole world from space, and this zoo is the best bit!" },
-	{ Name = "Wildlife TV presenter", Line = "And here we are, at one of the finest zoos in the land!" },
-	{ Name = "Football star", Line = "Goal! What a brilliant zoo!" },
-	{ Name = "Magician", Line = "Ta-da! I couldn't magic up a better zoo than this!" },
-}
-
 -- A "⭐ VIP" name tag and a few soft sparkles. A VIP character keeps their own look; the old
 -- fallback (when the VIP models aren't imported yet) is a random visitor in a gold crown.
 local function dressVip(part: BasePart, who: string?)
@@ -650,7 +636,7 @@ local function spawnVisitor(template: BasePart, areas: { [string]: boolean }, vi
 	setCFrame(v, 0)
 	if vip then
 		vipOut = true
-		local info = if vipIndex then VIPS[vipIndex] else nil
+		local info = if vipIndex then VipCatalog[vipIndex] else nil
 		dressVip(part, if info then info.Name else nil)
 		task.delay(3, function()
 			if part.Parent then
@@ -681,17 +667,22 @@ local function spawnVisitor(template: BasePart, areas: { [string]: boolean }, vi
 	EconomyLog.SetVisitorsNow(#visitors)
 	task.spawn(function()
 		-- The VIP goes round again (from the car park) for as long as their visit lasts.
+		-- If it ended and another was bought before they'd left, they make way for the new one.
+		local function staying(): boolean
+			local data = PlotService.ZooData()
+			return vip == true and vipTime() and (vipIndex == nil or (data ~= nil and data.VipWho == vipIndex))
+		end
 		repeat
 			local ok, err = pcall(runVisitor, v, areas)
 			if not ok then
 				warn("[VisitorService] " .. tostring(err))
 			end
-			if vip and vipTime() then
+			if staying() then
 				task.wait(1)
 				v.Pos = start
 				setCFrame(v, 0)
 			end
-		until not vip or not vipTime() or not part.Parent
+		until not staying() or not part.Parent
 		if vip then
 			vipOut = false
 		end
@@ -769,8 +760,8 @@ function VisitorService.Start()
 		end
 	end
 	local vipTemplates: { [number]: BasePart } = {}
-	for i = 1, #VIPS do
-		vipTemplates[i] = AssetLibrary.Find(("Vip_%02d"):format(i))
+	for i, vip in VipCatalog do
+		vipTemplates[i] = AssetLibrary.Find(vip.Id)
 	end
 	if #templates == 0 then
 		local only = AssetLibrary.Get("Visitor")
@@ -800,7 +791,8 @@ function VisitorService.Start()
 			end
 			-- A VIP visitor (Robux) walks in as soon as one is bought.
 			if not vipOut and vipTime() then
-				-- One of the 10 VIP characters at random (any that are imported).
+				-- One of the VIPs at random (any that are imported), each as likely as the next: the
+				-- Shop promises these odds (UI/VipOdds).
 				local choices = {}
 				for i in vipTemplates do
 					table.insert(choices, i)
