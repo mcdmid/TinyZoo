@@ -18,6 +18,7 @@ local Luck = require(Shared:WaitForChild("Luck"))
 local Economy = require(Shared:WaitForChild("Economy"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
+local Sounds = require(script.Parent:WaitForChild("Sounds"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local DecorPlacer = require(script.Parent:WaitForChild("DecorPlacer"))
 
@@ -285,6 +286,7 @@ function UpgradesMenu.ConfirmRemove(plot: number, pen: PenCatalog.Pen)
 		local ok, result = remote:InvokeServer("RemoveEnclosure", plot)
 		popup:Close()
 		if ok and type(result) == "table" then
+			Sounds.Build("Remove")
 			local parts = { "Enclosure removed." }
 			if (result.Stored or 0) > 0 then
 				table.insert(parts, ("%d moved to the Animal House."):format(result.Stored))

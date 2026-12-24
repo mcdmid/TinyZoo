@@ -13,6 +13,7 @@ local Economy = require(Shared:WaitForChild("Economy"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
+local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local buildPen = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("BuildPen") :: RemoteFunction
 
@@ -94,6 +95,7 @@ function BuildMenu.Open(plot: number?, onBuilt: (penId: string) -> ())
 			busy = true
 			Theme.CoinText(buy, "Building...", true)
 			local ok, err = buildPen:InvokeServer(plot, penId)
+			Sounds.Build(if ok then "PlaceEnclosure" else "CantPlace") -- (PopEffects usually got there first)
 			if ok then
 				popup:Close()
 				onBuilt(penId)

@@ -77,6 +77,22 @@ local NIKKI: { string } = {
 local syllableSeconds: { [string]: number } = {} -- how long each one is, once downloaded
 local NIKKI_VOLUME = 0.2 -- under the music (Config.Music.Volume is 0.35)
 
+-- Building the zoo (Cam, 24 Dec: as close to Animal Crossing as possible, and an enclosure should
+-- land heavy and satisfying). Volume keeps the enclosure clearly the heaviest. Vary is how far the
+-- pitch wanders. Calls closer together than Gap seconds play once, unless Run says how many can
+-- wait their turn: a long path patters along instead of piling up.
+type BuildSound = { Id: string, Volume: number, Vary: number, Gap: number, Run: number? }
+local BUILD: { [string]: BuildSound } = {
+	PlaceEnclosure = { Id = "", Volume = 0.85, Vary = 0, Gap = 1 }, -- 1 s
+	PlaceBuilding = { Id = "", Volume = 0.6, Vary = 0.02, Gap = 0.1 }, -- 0.55 s
+	PlaceDecor = { Id = "", Volume = 0.45, Vary = 0.04, Gap = 0.05 }, -- 0.28 s
+	PlacePath = { Id = "", Volume = 0.35, Vary = 0.08, Gap = 0.07, Run = 6 }, -- 0.13 s, one a tile
+	PickUp = { Id = "", Volume = 0.35, Vary = 0.02, Gap = 0.05 }, -- 0.26 s
+	Turn = { Id = "", Volume = 0.35, Vary = 0.03, Gap = 0.03 }, -- 0.11 s
+	Remove = { Id = "", Volume = 0.4, Vary = 0.03, Gap = 0.2 }, -- 0.38 s
+	CantPlace = { Id = "", Volume = 0.35, Vary = 0, Gap = 0.35 }, -- 0.27 s
+}
+
 local building: { Sound } = {} -- the crate's rattle and held breath, cut short when it opens
 
 -- Downloads every recording up front, so none of them plays late the first time.
@@ -94,6 +110,9 @@ function Sounds.Load()
 	end
 	for _, id in NIKKI do
 		add(id)
+	end
+	for _, sound in BUILD do
+		add(sound.Id)
 	end
 	if #list > 0 then
 		task.spawn(function()
@@ -236,6 +255,54 @@ function Sounds.Mumble(): number
 	end)
 	local seconds = syllableSeconds[s.SoundId] or 0
 	return (if seconds > 0 then seconds else 0.13) / s.PlaybackSpeed * 0.93
+end
+
+local lastBuild: { [string]: number } = {}
+local waiting: { [string]: number } = {} -- path tiles still to be heard
+
+-- A building moment (see BUILD). count = how many at once (path tiles).
+function Sounds.Build(name: string, count: number?)
+	local sound = BUILD[name]
+	if not sound or sound.Id == "" then
+		return
+	end
+	local function once()
+		local level = Players.LocalPlayer:GetAttribute("SfxVol")
+		local scale = if type(level) == "number" then level else 1
+		if scale <= 0 then
+			return
+		end
+		local s = Instance.new("Sound")
+		s.SoundId = sound.Id
+		s.Volume = sound.Volume * scale * LOUDNESS
+		s.PlaybackSpeed = 1 + (math.random() * 2 - 1) * sound.Vary
+		s.Parent = SoundService
+		s:Play()
+		task.delay(3, function()
+			s:Destroy()
+		end)
+	end
+	local most = sound.Run
+	if most then
+		local running = waiting[name] ~= nil
+		waiting[name] = math.min((waiting[name] or 0) + (count or 1), most)
+		if not running then
+			task.spawn(function()
+				while waiting[name] > 0 do
+					waiting[name] -= 1
+					once()
+					task.wait(sound.Gap)
+				end
+				waiting[name] = nil
+			end)
+		end
+		return
+	end
+	local now = os.clock()
+	if now - (lastBuild[name] or -math.huge) >= sound.Gap then
+		lastBuild[name] = now
+		once()
+	end
 end
 
 -- An animal pops into its enclosure: a soft low "bloop" that bends up.

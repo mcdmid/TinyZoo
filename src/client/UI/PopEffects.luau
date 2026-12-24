@@ -3,6 +3,7 @@
 -- a PopAt time (and PopFromGround for pieces that should grow up out of the lawn); this
 -- squashes it to nothing, then springs it up to full size with a little wobble.
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
@@ -101,6 +102,11 @@ local function watch(folder: Instance, withSound: boolean?)
 			local popAt = inst:GetAttribute("PopAt")
 			if type(popAt) == "number" and Workspace:GetServerTimeNow() - popAt < TOO_OLD then
 				sparkle(inst:GetPivot().Position)
+				-- An enclosure lands with a thump the moment it's there, new or moved, for its owner.
+				local root = inst.Parent
+				if root and root.Name == "ZooPlots" and root:GetAttribute("OwnerId") == Players.LocalPlayer.UserId then
+					Sounds.Build("PlaceEnclosure")
+				end
 			end
 		end
 	end)

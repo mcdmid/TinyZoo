@@ -24,6 +24,7 @@ local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local BuildAhead = require(script.Parent:WaitForChild("BuildAhead"))
 local BuildControls = require(script.Parent:WaitForChild("BuildControls"))
+local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Upgrades") :: RemoteFunction
 
@@ -297,12 +298,14 @@ local function act(s: State)
 			return
 		end
 		if not spot.Ok then
+			Sounds.Build("CantPlace")
 			Popup.Toast(spot.Reason or "That won't fit there.")
 			return
 		end
 		s.Busy = true
 		local ok, err = remote:InvokeServer("Place", s.Plot, (s.Info :: DecorKit.Info).Name, spot.X, spot.Z, s.Turn)
 		s.Busy = false
+		Sounds.Build(if ok then "PlaceDecor" else "CantPlace")
 		if not ok then
 			Popup.Toast(err or "Couldn't place that.")
 		end
@@ -311,7 +314,9 @@ local function act(s: State)
 		s.Busy = true
 		local ok, err = remote:InvokeServer("Remove", s.Plot, piece:GetAttribute("X"), piece:GetAttribute("Z"), piece:GetAttribute("L"))
 		s.Busy = false
-		if not ok then
+		if ok then
+			Sounds.Build("PickUp")
+		else
 			Popup.Toast(err or "Couldn't pick that up.")
 		end
 	end
@@ -410,6 +415,9 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 	end
 	local function turn()
 		s.Turn = (s.Turn + 1) % 4
+		if s.Info then
+			Sounds.Build("Turn")
+		end
 	end
 
 	table.insert(s.Conns, controls.Rotate.Activated:Connect(turn))
