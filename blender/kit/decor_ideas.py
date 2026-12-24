@@ -5,7 +5,7 @@ Rendered as a labelled sheet by blender/render_decor_ideas.py. Once Cam picks fa
 they can join Config.ZooDecor (same builders, exported like the buildings).
 """
 import math
-from lib import Vox, hexc as H
+from lib import Vox, hexc as H, drop_loose, settle
 from buildings import C, box, rbox
 
 X = {k: H(v) for k, v in dict(
@@ -105,7 +105,7 @@ def flower_bush():
         for dx, dy, dz in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1)):
             v.d[(x + dx, y + dy, z + dz)] = col
         v.d[(x, y, z)] = C['flower_y']
-    return v
+    return settle(v)
 
 
 def sunflowers():
@@ -646,8 +646,8 @@ def picket_fence():
     for z in (5, 12):
         box(v, 0, 10, z, 38, 11, z + 2, C['cream_d'])
     for x in range(1, 38, 3):
-        ball(v, x, 5, 3, 2.2, C['leaf'])
-        v.d[(x, 3, 5)] = (C['flower_p'], C['flower_y'], C['flower_b'])[x % 3]
+        ball(v, x, 6, 3, 2.2, C['leaf'])  # snug against the pickets
+        v.d[(x, 5, 5)] = (C['flower_p'], C['flower_y'], C['flower_b'])[x % 3]
     return v
 
 
@@ -826,7 +826,7 @@ def palm_tree_v2():
     v = Vox()
     for (x, y, z), c in w.d.items():
         v.d[(x, y, z - V3.TOP)] = c
-    return v
+    return drop_loose(v)
 
 
 def bamboo_v2():
@@ -846,10 +846,12 @@ def bamboo_v2():
                     v.d[(px + dx, y + dy, k)] = c
             if k % 7 == 6 and k > 10:
                 sx, sy = r.choice(((1, 0), (-1, 0), (0, 1), (0, -1)))
-                for j in range(1, 6):
+                for j in range(0, 6):  # from the stalk outwards
                     lx = px + (2 if sx > 0 else -1 if sx < 0 else 0) + sx * j
                     ly = y + (2 if sy > 0 else -1 if sy < 0 else 0) + sy * j
                     lz = k + j // 2
+                    if j in (2, 4):  # a step under each rise keeps the leaf in one piece
+                        v.d[(lx, ly, lz - 1)] = leaf[j % 3]
                     v.d[(lx, ly, lz)] = leaf[j % 3]
                     v.d[(lx + sy, ly + sx, lz)] = leaf[(j + 1) % 3]
         top = x + (h * lean) // 16

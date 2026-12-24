@@ -21,7 +21,7 @@ Seats listed under 'move_seats' ride on the moving part.
 import math
 import random
 
-from lib import Vox, hexc as H
+from lib import Vox, hexc as H, drop_loose, settle
 from buildings import (C, box, rbox, walls, disc_xz, icon, flowers, scallop, awning, gable_roof,
                        window, base_slab)
 
@@ -623,7 +623,7 @@ def rock_waterfall():
         v.d[(x, 11, 2)] = X['spot']
     for _ in range(10):
         v.d[(r.randint(5, 28), r.randint(18, 30), r.randint(1, 4))] = X['fern']
-    return v
+    return drop_loose(v)
 
 
 def mushroom_lamp():
@@ -785,7 +785,7 @@ def giant_nest():
             v.d[(x, 21, 15)] = C['sun']
     box(v, 17, 19, 14, 18, 21, 15, X['flame'])
     box(v, 17, 23, 18, 18, 24, 20, C['sun_d'])
-    return v, {'seats': [(12, 12, 5, 0, -1), (22, 12, 5, 0, -1)]}
+    return settle(v), {'seats': [(12, 12, 5, 0, -1), (22, 12, 5, 0, -1)]}
 
 
 # ============================================================================== decor: play
@@ -950,7 +950,7 @@ def flower_barrow():
     for y in (8, 17):
         line(v, (22, y, 8), (34, y, 11), C['wood_d'], 2)
         line(v, (19, y, 5), (21, y, 0), C['wood_d'], 2)
-    return v
+    return settle(v)
 
 
 def scarecrow():
@@ -993,7 +993,7 @@ def veggie_patch():
     for (cx, cy, r) in ((22, 6, 3.2), (27, 11, 3.6), (21, 12, 2.6)):
         ball(v, cx, cy, 5 + r * 0.8, r, lambda x, y, z: X['pumpkin'] if x % 2 else X['pumpkin_d'], 0.8)
         v.d[(int(cx), int(cy), int(5 + r * 1.6) + 1)] = X['leaf']
-    return v
+    return settle(v)
 
 
 # ============================================================================== strung decor

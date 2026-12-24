@@ -331,9 +331,9 @@ def snack_stall():
     for x, c, h in ((7, C['straw'], 2), (11, C['pink'], 3), (16, C['choc'], 2), (21, C['mint'], 3), (25, C['straw'], 2)):
         box(v, x, 8, 12, x + 2, 10, 12 + h, c)
     # menu board on the side
-    box(v, W - 2, 18, 4, W - 1, 26, 12, C['dark'])
+    box(v, W - 3, 18, 4, W - 2, 26, 12, C['dark'])  # flat on the wall
     for z in (6, 8, 10):
-        box(v, W - 1, 19, z, W, 25, z + 1, C['cream'])
+        box(v, W - 2, 19, z, W - 1, 25, z + 1, C['cream'])
     # awning: red and cream stripes, scalloped all along the front
     for y in range(4, D - 2):
         z = 24 - max(0, 8 - y) // 3
@@ -712,7 +712,7 @@ def animal_house_v3():
             for z in range(8, 13):
                 v.d[(x, wy - 1, z)] = C['glass'] if 8 < z < 12 and wx - 2 < x < wx + 1 else C['wood_d']
     # paw-print signpost by the ramp
-    for z in range(1, 14):
+    for z in range(0, 14):
         v.d[(5, 2, z)] = C['wood_d']
     box(v, 1, 1, 8, 10, 2, 15, C['cream'])
     paw(v, 5, 0, 10, C['wood'], 1)

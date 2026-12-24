@@ -359,8 +359,9 @@ def cloud(w, x0, y0):
     cz = TOP + 9
     for (dx, dy, dz, r) in ((8, 8, 1.5, 5.4), (4, 9, 0, 3.8), (12, 7, 0.3, 4.2), (7, 4, 0, 3.4), (9, 12, 0, 3.4), (10, 8, 3.8, 3.6)):
         ball(w, x0 + dx, y0 + dy, cz + dz, r, lambda x, y, z: H('#ffffff') if z >= cz + 1 else (H('#eef2ff') if z >= cz - 1 else H('#dde2f6')))
-    for (sx, sy, sz) in ((2, 3, 4), (14, 13, 6), (13, 2, 2)):
-        w.d[(x0 + sx, y0 + sy, cz + sz)] = H('#ffe880')
+    for (sx, sy) in ((3, 7), (11, 12), (12, 4)):  # little stars resting on the puffs
+        top = max(p[2] for p in w.d if p[:2] == (x0 + sx, y0 + sy))
+        w.d[(x0 + sx, y0 + sy, top + 1)] = H('#ffe880')
 
 
 def kelp(w, x0, y0):

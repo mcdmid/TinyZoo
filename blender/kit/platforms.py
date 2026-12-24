@@ -182,15 +182,17 @@ def cone_roof(v, cols, z0=40, pole=None, cx=22, cy=22, k=1.3):
 
 
 def parasol(v, cols, cx=8, cy=24, r=8, z=44, pole=None):
-    v.box(cx, cy, DECK + 2, cx + 1, cy + 1, z, pole or H('#f6efe0'))
+    v.box(cx, cy, DECK + 2, cx + 1, cy + 1, z + 1, pole or H('#f6efe0'))  # up into the raised middle
     for x in range(cx - r, cx + r + 1):
         for y in range(cy - r, cy + r + 1):
             d = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
             if d <= r:
-                zz = z + (1 if d < r * 0.5 else 0)
                 import math
                 seg = int((math.atan2(y - cy, x - cx) + 3.1416) / (6.2832 / 8))
-                v.set(x, y, zz, cols[seg % len(cols)])
+                if d < r * 0.5:
+                    v.set(x, y, z + 1, cols[seg % len(cols)])
+                if d >= r * 0.5 - 1.5:  # the rim runs in under the middle, so they join
+                    v.set(x, y, z, cols[seg % len(cols)])
 
 
 def lantern(v, x, y, z, glow, frame=H('#3a2a24')):
@@ -249,12 +251,13 @@ def pond():
     ladder(v, C('#8f5a35', '#b5794a'))
     rail(v, 'rope', C('#e6d2a8', '#8f5a35'))
     # big lily-pad parasol
-    v.box(22, 23, DECK + 2, 23, 24, 44, H('#6a9a4a'))
+    v.box(22, 23, DECK + 2, 23, 24, 45, H('#6a9a4a'))
     for x in range(12, 33):
         for y in range(13, 34):
             d = ((x - 22) ** 2 + (y - 23) ** 2) ** 0.5
             if d <= 10 and not (x > 22 and abs(y - 23) < (x - 22) * 0.35):
-                v.set(x, y, 44 + (1 if d < 5 else 0), H('#6cc65a') if d < 8 else H('#4f9f4a'))
+                for zz in ((45,) if d < 3.5 else (44, 45) if d < 5 else (44,)):
+                    v.set(x, y, zz, H('#6cc65a') if d < 8 else H('#4f9f4a'))
     v.box(20, 21, 46, 24, 25, 47, H('#ff9ec4'))
     Z.reeds  # (reeds draw at TOP; tufts here instead)
     for x, y in ((5, 4), (24, 4), (28, 10)):
@@ -405,7 +408,7 @@ def coral_reef():
     for i, (px, py) in enumerate(((2, 2), (26, 2), (2, 26), (26, 26))):
         col = C('#ff7a8a', '#ff9ec4', '#c060ff', '#ffb03a')[i]
         v.box(px, py, 0, px + 4, py + 4, DECK, col)
-        for k in range(3):  # little branches
+        for k in range(3 if i else 0):  # little branches (the stairs replace the first post)
             z = 8 + k * 7
             dx = -2 if px < 16 else 4
             v.box(px + dx, py + 1, z, px + dx + 2, py + 3, z + 5, col)
@@ -425,7 +428,7 @@ def swamp():
     ladder(v, C('#5a3e28', '#7a5a3a'))
     rail(v, 'rope', C('#a89a68', '#5a3e28'))
     gable(v, C('#a89a58', '#8a7a48'), H('#6a6a3a'), z0=42, posts_col=H('#5a3e28'), walls=H('#6b4a32'))
-    lantern(v, 2, 1, 35, H('#fff27a'))
+    lantern(v, 2, 1, DECK + 2, H('#fff27a'))
     for x, y in ((6, 4), (22, 4), (28, 12)):
         Z.tuft(v, x, y, H('#6a9a4a'), 7, z=0)
     for x in range(4, 28, 5):  # moss hanging off the deck
@@ -452,6 +455,8 @@ def night_house():
         for z in range(-4, 5):
             if 9 <= x * x + z * z <= 16 and x <= 1:
                 v.set(9 + x, 0, 22 + z, H('#fff27a'))
+    for z in range(26, DECK):  # the moon hangs from the deck on a cord
+        v.set(9, 0, z, H('#3a2e24'))
     for i in range(3):
         Z.glowshroom(v, 5 + i * 9, 3, C('#7ae0ff', '#c88aff', '#8affc0')[i], z=0)
     return v
@@ -510,13 +515,13 @@ def fairy_glade():
                     v.set(x, y, z, H('#ffffff') if spot and z == DECK + 1 else H('#ef5b4f'))
     # little gills under the cap
     for x in range(2, 30, 2):
-        v.set(x, 15, DECK - 4, H('#f0c8c0'))
+        v.set(x, 15, DECK - 4 + int(abs(x - 15.5) / 6), H('#f0c8c0'))
     # spiral steps round the stem
     for k in range(7):
         z = 3 + k * 4
         for dx, dy in ((-3, 3), (0, -3), (3, 0), (0, 3), (-3, 0), (3, 3), (0, -3)):
             pass
-        px, py = [(6, 14), (8, 6), (14, 4), (22, 6), (24, 12), (24, 20), (20, 25)][k]
+        px, py = [(6, 14), (8, 6), (15, 6), (21, 8), (21, 14), (18, 21), (12, 21)][k]
         v.box(px, py, z, px + 5, py + 5, z + 1, H('#c88aff') if k % 2 else H('#ff9ec4'))
     Z.glowshroom(v, 6, 24, H('#c88aff'), z=DECK + 2)
     Z.glowshroom(v, 25, 22, H('#7ae0ff'), z=DECK + 2)
@@ -548,12 +553,12 @@ def sky_islands():
     deck(v, 'slab', C('#a8e890', '#98dc72', '#c0f0a8'))
     rail(v, 'rail', C('#ffd84d', '#ffe880'))
     # rainbow arch over the back
-    for i, col in enumerate(('#ff7a8a', '#ffb03a', '#fff27a', '#8affc0', '#8fb8ff')):
-        r = 13 - i
-        for x in range(-r, r + 1):
-            z = int((r * r - x * x) ** 0.5)
-            if DECK + 2 + z < LIMIT:
-                v.box(16 + x, 27, DECK + 2 + z, 17 + x, 30, DECK + 3 + z, H(col))
+    cols = [H(c) for c in ('#ff7a8a', '#ffb03a', '#fff27a', '#8affc0', '#8fb8ff')]
+    for x in range(-13, 14):
+        for z in range(0, 14):
+            i = int(13.5 - (x * x + z * z) ** 0.5)  # solid bands, standing on the deck
+            if (x * x + z * z) ** 0.5 <= 13.5 and i < 5 and DECK + 2 + z < LIMIT:
+                v.box(16 + x, 27, DECK + 2 + z, 17 + x, 30, DECK + 3 + z, cols[i])
     Z.crystal(v, 6, 8, C('#fff27a', '#ffd84d'), 7, z=DECK + 2)
     return clip(v)
 
