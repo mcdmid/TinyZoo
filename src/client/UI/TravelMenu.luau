@@ -10,7 +10,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -18,6 +17,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local HudLayout = require(script.Parent:WaitForChild("HudLayout"))
+local PhotoMode = require(script.Parent:WaitForChild("PhotoMode"))
 
 local TravelMenu = {}
 
@@ -85,75 +85,12 @@ end
 
 -- Photo mode ------------------------------------------------------------------------------------
 
--- Hides the HUD, shows a viewfinder; Snap saves the camera as the zoo's billboard photo.
+-- Snap saves the camera as the zoo's billboard photo (the viewfinder is in PhotoMode).
 local function photoMode()
-	local player = Players.LocalPlayer
-	local playerGui = player:WaitForChild("PlayerGui")
-	local hidden: { ScreenGui } = {}
-	for _, gui in playerGui:GetChildren() do
-		if gui:IsA("ScreenGui") and gui.Enabled then
-			gui.Enabled = false
-			table.insert(hidden, gui)
-		end
-	end
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "PhotoMode"
-	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
-	gui.DisplayOrder = 30
-	gui.Parent = playerGui
-	-- Viewfinder: the billboard's shape (16 x 10) in the middle, corners marked.
-	local frame = Instance.new("Frame")
-	frame.AnchorPoint = Vector2.new(0.5, 0.5)
-	frame.Position = UDim2.fromScale(0.5, 0.47)
-	frame.Size = UDim2.fromScale(0.7, 0.7)
-	frame.BackgroundTransparency = 1
-	frame.Parent = gui
-	local aspect = Instance.new("UIAspectRatioConstraint")
-	aspect.AspectRatio = 1.6
-	aspect.Parent = frame
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.new(1, 1, 1)
-	stroke.Thickness = 4
-	stroke.Transparency = 0.2
-	stroke.Parent = frame
-	Theme.Round(frame, 24)
-	local hint = Theme.Chip(gui, "Move the camera to frame your zoo, then Snap!", Theme.Sun, 18)
-	hint.AnchorPoint = Vector2.new(0.5, 0)
-	hint.Position = UDim2.new(0.5, 0, 0, 24)
-	local snap = Theme.Button(gui, "📷 Snap", Theme.Leaf, UDim2.fromOffset(200, 70), UDim2.new(0.5, -210, 1, -100))
-	local cancel = Theme.Button(gui, "Cancel", Theme.ButtonCream, UDim2.fromOffset(200, 70), UDim2.new(0.5, 10, 1, -100))
-	local function close()
-		gui:Destroy()
-		for _, g in hidden do
-			if g.Parent then
-				g.Enabled = true
-			end
-		end
-	end
-	cancel.Activated:Connect(close)
-	snap.Activated:Connect(function()
-		local cam = Workspace.CurrentCamera
-		local cf = cam.CFrame
+	PhotoMode.Open(function(cf: CFrame): string
 		local look = cf.LookVector
-		-- A quick white flash, like a camera.
-		local flash = Instance.new("Frame")
-		flash.Size = UDim2.fromScale(1, 1)
-		flash.BackgroundColor3 = Color3.new(1, 1, 1)
-		flash.Parent = gui
-		local t0 = os.clock()
-		local conn: RBXScriptConnection
-		conn = RunService.RenderStepped:Connect(function()
-			local k = (os.clock() - t0) / 0.35
-			flash.BackgroundTransparency = math.min(1, k)
-			if k >= 1 then
-				conn:Disconnect()
-			end
-		end)
 		local ok, msg = call("Photo", { cf.X, cf.Y, cf.Z, look.X, look.Y, look.Z })
-		task.wait(0.4)
-		close()
-		Popup.Toast(if type(msg) == "string" then msg elseif ok then "Snap! 📷" else "Couldn't save the photo.")
+		return if type(msg) == "string" then msg elseif ok then "Snap! 📷" else "Couldn't save the photo."
 	end)
 end
 

@@ -5,6 +5,8 @@
 -- still work). What belongs to the zoo stays: "+5" coins, visitors chatting, wooden signs.
 -- A small round eye stays in the top-right corner, where Settings was, and fades until it's
 -- barely there. Tap it (or press H) to bring everything back.
+-- The billboard photo (PhotoMode) hides the same things while you line up the shot, but has its
+-- own buttons instead of the eye and keeps the thumbstick and jump button in view.
 -- Nothing is saved: the UI is always back after rejoining or flying to another zoo.
 
 local Players = game:GetService("Players")
@@ -30,6 +32,8 @@ local KEEP: { [string]: boolean } = {
 	TouchGui = true, -- the phone controls: only their pictures are hidden
 	PreviewWarm = true, -- can't be seen; keeps the menu pictures loaded
 	FlyingHome = true, -- covers the screen while flying
+	PhotoFinder = true, -- the billboard photo's viewfinder and buttons
+	PhotoControls = true,
 }
 -- Floating labels in the world that tell the player what to do.
 local WORLD_LABELS: { [string]: boolean } = { BuildHereSign = true, Sign = true, KeeperLabel = true }
@@ -177,10 +181,11 @@ local function showEye()
 	end)
 end
 
-function HideUi.Hide()
+-- photo: hiding for the billboard photo. Returns whether the UI was hidden.
+function HideUi.Hide(photo: boolean?): boolean
 	-- Not in the middle of placing something: its buttons are the only way to finish.
 	if hidden or Popup.Placing then
-		return
+		return false
 	end
 	hidden = true
 	local player = Players.LocalPlayer
@@ -188,19 +193,24 @@ function HideUi.Hide()
 	Popup.UpdatePrompts()
 
 	local playerGui = player:WaitForChild("PlayerGui")
-	for _, gui in playerGui:GetChildren() do
+	local function cover(gui: Instance)
 		coverScreen(gui)
-		coverControls(gui)
+		if not photo then
+			coverControls(gui)
+		end
 	end
-	table.insert(conns, playerGui.ChildAdded:Connect(function(gui)
-		coverScreen(gui)
-		coverControls(gui)
-	end))
+	for _, gui in playerGui:GetChildren() do
+		cover(gui)
+	end
+	table.insert(conns, playerGui.ChildAdded:Connect(cover))
 	for _, d in Workspace:GetDescendants() do
 		coverLabel(d)
 	end
 	table.insert(conns, Workspace.DescendantAdded:Connect(coverLabel))
 	coverRoblox()
+	if photo then
+		return true
+	end
 	showEye()
 
 	table.insert(conns, UserInputService.InputBegan:Connect(function(input, processed)
@@ -208,6 +218,7 @@ function HideUi.Hide()
 			HideUi.Show()
 		end
 	end))
+	return true
 end
 
 function HideUi.Show()
