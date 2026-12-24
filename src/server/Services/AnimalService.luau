@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local StoreVideo = require(Shared:WaitForChild("StoreVideo"))
 local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local DenDoors = require(Shared:WaitForChild("DenDoors"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
@@ -92,6 +93,13 @@ type Pen = {
 }
 
 local INSET = 1.2 -- keep this far inside the fence
+-- How much of an animal's real size counts for bumping into things. A little brushing past keeps
+-- a busy enclosure moving; for the store video (Studio only) nothing may clip at all.
+local FILMING = StoreVideo.On()
+local BODY = if FILMING then 1.15 else 0.85 -- (corners stick out further when they turn)
+local STAND_GAP = if FILMING then 1 else 0.6 -- studs between two animals standing about
+local PASS_GAP = if FILMING then 0.5 else 0.1 -- and while one walks past
+local BRUSH = if FILMING then 1 else 0.8 -- how much of that counts while walking past something solid
 local rng = Random.new()
 local pens: { [number]: Pen } = {}
 local root: Folder
@@ -220,7 +228,7 @@ local function pathClear(
 			if solidAt(pen, p, 0, level) then
 				return false
 			end
-		elseif bodySolid(pen, p, body, yaw, level, body.Wide * 0.8) then
+		elseif bodySolid(pen, p, body, yaw, level, body.Wide * BRUSH) then
 			return false
 		end
 		-- Higher blocks beside the path are walls unless it's about to hop onto them, or has
@@ -277,12 +285,12 @@ end
 local function tooClose(pen: Pen, me: Animal?, p: Vector2, body: Body, yaw: number): boolean
 	for _, other in pen.Animals do
 		if other ~= me then
-			if bodyGap(p, yaw, body, other.Pos, other.Yaw, other.Body) < 0.6 then
+			if bodyGap(p, yaw, body, other.Pos, other.Yaw, other.Body) < STAND_GAP then
 				return true
 			end
 			if (other.Target - other.Pos).Magnitude > 0.1 then
 				local goalYaw = yawTo(other.Pos, other.Target)
-				if bodyGap(p, yaw, body, other.Target, goalYaw, other.Body) < 0.6 then
+				if bodyGap(p, yaw, body, other.Target, goalYaw, other.Body) < STAND_GAP then
 					return true
 				end
 			end
@@ -298,6 +306,13 @@ local function wayFree(pen: Pen, me: Animal, p: Vector2, squeeze: boolean): bool
 	local turn = (yaw - me.Yaw + math.pi) % (2 * math.pi) - math.pi
 	local spine = if body.Sideways then Vector2.zero else spineOf(body, yaw)
 	local wide = if body.Sideways then body.Wide + body.Spine else body.Wide
+	if FILMING then
+		for i = 1, 8 do -- and nothing solid in the way as it turns
+			if bodySolid(pen, me.Pos, body, me.Yaw + turn * i / 8, me.Level, body.Wide) then
+				return false
+			end
+		end
+	end
 	for _, other in pen.Animals do
 		if other == me then
 			continue
@@ -305,14 +320,19 @@ local function wayFree(pen: Pen, me: Animal, p: Vector2, squeeze: boolean): bool
 		if squeeze and bodyGap(me.Pos, yaw, body, other.Pos, other.Yaw, other.Body) < 0.1 then
 			continue
 		end
+		-- Filming: two that ended up close may still part, as long as they never get closer.
+		local least = PASS_GAP
+		if FILMING then
+			least = math.min(least, bodyGap(me.Pos, me.Yaw, body, other.Pos, other.Yaw, other.Body) - 0.05)
+		end
 		local o = spineOf(other.Body, other.Yaw)
 		local gap = segmentGap(me.Pos - spine, p + spine, other.Pos - o, other.Pos + o)
-		if gap < wide + other.Body.Wide + 0.1 then
+		if gap < wide + other.Body.Wide + least then
 			return false
 		end
 		if not squeeze then
 			for i = 1, 4 do
-				if bodyGap(me.Pos, me.Yaw + turn * i / 4, body, other.Pos, other.Yaw, other.Body) < 0.1 then
+				if bodyGap(me.Pos, me.Yaw + turn * i / 4, body, other.Pos, other.Yaw, other.Body) < least then
 					return false
 				end
 			end
@@ -622,7 +642,7 @@ local function stepAnimal(pen: Pen, a: Animal, dt: number)
 			releaseDen(a)
 			if not tryDen(pen, a) then
 				-- After a few goes with nowhere to walk, squeeze past whoever is in the way.
-				a.Squeeze = a.Squashed >= 2
+				a.Squeeze = a.Squashed >= 2 and not FILMING
 				local spot = strollSpot(pen, a, a.Squeeze)
 				a.Squashed = if spot then 0 else a.Squashed + 1
 				a.Target = spot or a.Pos
@@ -648,7 +668,13 @@ local function stepAnimal(pen: Pen, a: Animal, dt: number)
 
 	local wantYaw = math.atan2(dir.X, dir.Y) -- heading; Config.ModelFacingYaw is added when placing
 	local diff = (wantYaw - a.Yaw + math.pi) % (2 * math.pi) - math.pi
-	local nextYaw = a.Yaw + diff * math.min(1, dt * 8)
+	local nextYaw = a.Yaw + diff * math.min(1, dt * (if FILMING then 5 else 8))
+	if FILMING and math.abs(diff) > 0.12 then
+		-- Turn on the spot first, so its tail doesn't swing into anything on the way.
+		a.Yaw = nextYaw
+		place(pen, a, 0)
+		return
+	end
 
 	-- Stop (and later pick somewhere else) rather than walk into another animal. Walking away
 	-- from one it already touches is fine.
@@ -656,7 +682,7 @@ local function stepAnimal(pen: Pen, a: Animal, dt: number)
 		for _, other in pen.Animals do
 			if other ~= a then
 				local gap = bodyGap(nextPos, nextYaw, a.Body, other.Pos, other.Yaw, other.Body)
-				if gap < 0 and gap < bodyGap(a.Pos, a.Yaw, a.Body, other.Pos, other.Yaw, other.Body) then
+				if gap < (if FILMING then 0.3 else 0) and gap < bodyGap(a.Pos, a.Yaw, a.Body, other.Pos, other.Yaw, other.Body) then
 					a.Target = a.Pos
 					a.Wait = rng:NextNumber(0.5, 1.5)
 					return
@@ -872,8 +898,8 @@ function AnimalService.AddAnimal(plot: number, id: string, pop: boolean?): boole
 	part.Anchored = true
 	part.CanCollide = false
 	local size = part.Size
-	local radius = math.max(size.X, size.Z) / 2 * 0.85
-	local wide = math.min(size.X, size.Z) / 2 * 0.85
+	local radius = math.max(size.X, size.Z) / 2 * BODY
+	local wide = math.min(size.X, size.Z) / 2 * BODY
 	local a: Animal = {
 		Id = id,
 		Rarity = rarityById[id] or "Common",

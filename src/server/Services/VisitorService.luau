@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local StoreVideo = require(Shared:WaitForChild("StoreVideo"))
 local Config = require(Shared:WaitForChild("Config"))
 local VipCatalog = require(Shared:WaitForChild("VipCatalog"))
 local Services = script.Parent
@@ -833,6 +834,9 @@ function VisitorService.Start()
 			end
 			local cap = Economy.VisitorCap(enclosures, #data.Areas)
 			cap = math.max(4, math.floor(cap * (word.CapAtZero + (1 - word.CapAtZero) * h) + 0.5))
+			if StoreVideo.On() then
+				cap = math.min(cap, 36) -- filming (Studio only): busy, but not walking through each other
+			end
 			if owner and owner:GetAttribute("VisitorCap") ~= cap then
 				owner:SetAttribute("VisitorCap", cap)
 			end

@@ -19,6 +19,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
+local StoreVideo = require(Shared:WaitForChild("StoreVideo"))
 local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local DecorKit = require(Shared:WaitForChild("DecorKit"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
@@ -42,6 +43,9 @@ local POP_SPREAD = 0.7 -- seconds for the pop to ripple from the middle of the p
 
 -- Pen kit pieces animals can walk over: floors, water and small decor (flowers, shells...).
 local WALK_OVER = { Floor = true, Water = true, Decor = true, Pool = true }
+if StoreVideo.On() then
+	WALK_OVER.Decor = nil :: any -- filming (Studio only): animals walk round bowls and flowers, not through them
+end
 
 local root: Folder
 local owner: Player? = nil

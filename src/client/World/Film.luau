@@ -45,6 +45,29 @@ local function between(a: Pose, b: Pose, t: number): Pose
 	return { At = a.At:Lerp(b.At, k), Look = a.Look:Lerp(b.Look, k), Fov = a.Fov + (b.Fov - a.Fov) * k }
 end
 
+-- Visitors can walk through each other when they meet. Counts the pairs that do near the camera,
+-- so the cleanest take can be picked from the Output.
+local function overlaps(): number
+	local folder = Workspace:FindFirstChild("Visitors")
+	local near: { BasePart } = {}
+	for _, part in (if folder then folder:GetChildren() else {}) do
+		if part:IsA("BasePart") and (part.Position - pose.At).Magnitude < 55 then
+			table.insert(near, part)
+		end
+	end
+	local count = 0
+	for i = 1, #near do
+		for j = i + 1, #near do
+			local a, b = near[i], near[j]
+			local gap = (a.Position - b.Position) * Vector3.new(1, 0, 1)
+			if gap.Magnitude < (math.min(a.Size.X, a.Size.Z) + math.min(b.Size.X, b.Size.Z)) / 2 then
+				count += 1
+			end
+		end
+	end
+	return count
+end
+
 -- Runs step(seconds into it) every frame for this long.
 local function run(seconds: number, step: (number) -> ())
 	local t = 0
@@ -62,11 +85,20 @@ local function shot(name: string, settle: number, first: Pose, play: () -> ())
 	task.wait(math.max(SLATE, settle))
 	slate.Visible = false
 	local started = os.clock()
+	local playing, touching, checks = true, 0, 0
+	task.spawn(function()
+		while playing do
+			touching += overlaps()
+			checks += 1
+			task.wait(0.25)
+		end
+	end)
 	local ok, err = pcall(play)
+	playing = false
 	if not ok then
 		warn(("[Film] %s: %s"):format(name, tostring(err)))
 	end
-	print(("[Film] %s: %.2f s"):format(name, os.clock() - started))
+	print(("[Film] %s: %.2f s, visitors overlapping %.1f (0 is best)"):format(name, os.clock() - started, touching / math.max(1, checks)))
 	slate.Visible = true
 end
 
@@ -301,8 +333,10 @@ local function zoo()
 		slate.Text = ("Halfway: start a new recording. %d"):format(left)
 		task.wait(1)
 	end
-	glide("6 visitors A", 6, { At = v(32, 32, 10), Look = v(2, 3, -45), Fov = 42 }, { At = v(20, 19, -8), Look = v(-2, 4, -42), Fov = 42 })
-	glide("6 visitors B", 6, { At = v(0, 23, -72), Look = v(0, 4, -28), Fov = 42 }, { At = v(0, 18, -60), Look = v(0, 4, -20), Fov = 42 })
+	for take = 1, 3 do
+		glide("6 visitors A" .. take, 6, { At = v(32, 32, 10), Look = v(2, 3, -45), Fov = 42 }, { At = v(20, 19, -8), Look = v(-2, 4, -42), Fov = 42 })
+		glide("6 visitors B" .. take, 6, { At = v(0, 23, -72), Look = v(0, 4, -28), Fov = 42 }, { At = v(0, 18, -60), Look = v(0, 4, -20), Fov = 42 })
+	end
 	for take = 1, 3 do
 		follow("7 T-rex " .. take, "TRex", 4, 40, 2, 7)
 		follow("7 unicorn " .. take, "Unicorn", 4, 40, 2, 7)
