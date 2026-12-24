@@ -77,8 +77,9 @@ local MIDDLE = Vector2.new(DESIGN_W / 2, DESIGN_H / 2)
 local VIEW_W, VIEW_H, VIEW_ANGLE = 1120, 620, 38.2
 local CAMERA_FAR, CAMERA_NEAR = 24, 20 -- studs from the crate, and from the animal
 local LOOK_Y = 0.3 -- how high it looks at the crate
-local BACKDROP = Color3.fromRGB(38, 26, 52)
-local LIT = Color3.fromRGB(74, 56, 94) -- the backdrop before the room darkens
+-- A warm charcoal, which is no rarity's colour: on purple every pull looked Epic (Cam, 24 Dec).
+local BACKDROP = Color3.fromRGB(32, 27, 25)
+local LIT = Color3.fromRGB(68, 59, 53) -- the backdrop before the room darkens
 local PAINT = 0.12 -- how long the crate takes to change colour
 local SWAP_FRAMES = 3 -- how long the flat crate stays over the 3D one, so there's never a gap
 local WHITE = Color3.new(1, 1, 1)
