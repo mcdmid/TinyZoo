@@ -15,8 +15,7 @@ FilmDress.Pieces = {
 		{ "Garden_Carrots", 4, 0, 0 },
 	},
 	FairyGlade = {
-		{ "FairyGlade_TallToadstool", 4, 4, 0 },
-		{ "FairyGlade_Flowers", 3, 4, 0 },
+		{ "FairyGlade_Flowers", 4, 4, 0 },
 	},
 	Pond = {
 		{ "Pond_Reeds", 4, 4, 0 },

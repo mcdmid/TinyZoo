@@ -148,6 +148,13 @@ local function solidAt(pen: Pen, p: Vector2, radius: number, level: number): boo
 			return true
 		end
 	end
+	if FILMING then -- keep clear of lookout platforms, instead of hopping up through the deck
+		for _, b in pen.Climbs do
+			if (b.Top or 0) > level + 0.3 and inBox(p, b, radius) then
+				return true
+			end
+		end
+	end
 	return false
 end
 
@@ -176,6 +183,9 @@ local function standLevel(pen: Pen, p: Vector2, radius: number, body: Body, yaw:
 		return nil
 	end
 	local level = heightAt(pen, p)
+	if FILMING and level > 0.3 and body.Wide + body.Spine > 2.5 then
+		return nil -- too big for a platform: its posts and railings would cut through it
+	end
 	local r = body.Wide * 0.8
 	local spine = spineOf(body, yaw)
 	for _, q in { p, p + spine, p - spine } do
@@ -221,7 +231,7 @@ local function pathClear(
 			return false
 		end
 		local level = heightAt(pen, p)
-		if math.abs(level - prev) > math.max(stepAt(pen, p), stepAt(pen, prevP)) then
+		if math.abs(level - prev) > (if FILMING then 0.3 else math.max(stepAt(pen, p), stepAt(pen, prevP))) then
 			return false
 		end
 		if squeeze and (p - a).Magnitude < body.Spine then

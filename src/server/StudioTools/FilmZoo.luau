@@ -68,6 +68,15 @@ end
 -- in the corners, which animals walk round, then the little decor from FilmDress. Animals
 -- walk straight over little decor, so FilmDress only has spots they can't reach (Cam, 24 Dec:
 -- the panda stood in its food bowl).
+-- Big animals need an open floor to walk about, so these go without a lookout platform.
+local OPEN: { [string]: boolean } = {
+	BambooForest = true,
+	DinoValley = true,
+	Savanna = true,
+	Outback = true,
+	IceAge = true,
+	Arctic = true,
+}
 local function dress(theme: string): { DecorKit.Item }
 	local items: { DecorKit.Item } = {}
 	local function put(name: string, x: number, z: number, turn: number): boolean
@@ -82,8 +91,12 @@ local function dress(theme: string): { DecorKit.Item }
 		return ok
 	end
 	-- No climbing blocks: animals brush their sides hopping up, and big ones need the room.
-	put(theme .. "_Platform", 0, 0, 0)
-	put(theme .. "_Den", 0, 4, 1)
+	if not OPEN[theme] then
+		put(theme .. "_Platform", 0, 0, 0)
+	end
+	if theme ~= "FairyGlade" then -- the unicorn needs the room
+		put(theme .. "_Den", 0, 4, 1)
+	end
 	if theme == "Pond" then
 		for _, c in { { 2, 1 }, { 2, 2 }, { 2, 3 }, { 3, 1 }, { 3, 2 }, { 3, 3 }, { 1, 3 } } do
 			put("Pond_Pool", c[1], c[2], 0)

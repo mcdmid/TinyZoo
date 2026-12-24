@@ -8,6 +8,7 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local StoreVideo = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("StoreVideo"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 
 local Popup = {}
@@ -113,7 +114,8 @@ function Popup.Open(name: string, width: number, height: number, options: Option
 		local margin = if phone then PHONE_MARGIN else MARGIN
 		local overhang = if phone then PHONE_OVERHANG else OVERHANG
 		-- Tablets have room to spare: a bit bigger, for fingers.
-		local most = if Theme.IsTouch() and not phone then 1.25 else 1
+		-- Filming the store video (Studio only): as big as on a phone, so it can be read.
+		local most = if StoreVideo.On() then 1.7 elseif Theme.IsTouch() and not phone then 1.25 else 1
 		return math.min(most, (view.X - margin * 2) / (width + 16), (view.Y - margin * 2) / (height + overhang * 2))
 	end
 	local fullScale = target()

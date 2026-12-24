@@ -42,7 +42,7 @@ local MapLayout = require(Shared:WaitForChild("MapLayout"))
 
 local VisitorService = {}
 
-type Visitor = { Part: BasePart, Pos: Vector3, Heading: Vector3, Moving: boolean, Watching: boolean, Spot: Vector3?, Sent: number? }
+type Visitor = { Part: BasePart, Pos: Vector3, Heading: Vector3, Moving: boolean, Watching: boolean, Spot: Vector3?, Sent: number?, Grid: PathGrid.Grid? }
 
 local visitors: { Visitor } = {}
 local rng = Random.new()
@@ -188,7 +188,113 @@ local function queued(v: Visitor, dir: Vector3): boolean
 	return false
 end
 
+-- Filming the store video (Studio only): visitors keep to the path and step round each other
+-- instead of walking through.
+
+-- Who would be in the way there. Two that are already close may still part.
+local function inTheWay(v: Visitor, dir: Vector3, to: Vector3): Visitor?
+	for _, other in visitors do
+		if other == v then
+			continue
+		end
+		local size = other.Part.Size
+		-- Someone watching faces the enclosure, so they only take up their depth of the path.
+		local need = if other.Watching
+			then (v.Part.Size.X + size.Z) / 2 + 0.7
+			else (math.max(v.Part.Size.X, v.Part.Size.Z) + math.max(size.X, size.Z)) * 0.64
+		-- At the gate there's one line in and one out, so only the line ahead counts.
+		local passing = v.Grid == nil and (other.Grid ~= nil or other.Heading:Dot(dir) < -0.3)
+		local gap = (other.Pos - to).Magnitude
+		if gap < need and gap <= (other.Pos - v.Pos).Magnitude and not passing then
+			return other
+		end
+	end
+	return nil
+end
+
+-- Which way to go now, or nil to wait.
+local FILM_TURNS = { 0, 25, -25, 50, -50, 75, -75, 100, -100 } -- degrees, to their right first
+local function wayRound(v: Visitor, dir: Vector3, step: number): Vector3?
+	local function onPath(p: Vector3): boolean
+		local grid = v.Grid
+		return grid == nil or grid.Cells[PathGrid.Key(p.X, p.Z)] ~= nil
+	end
+	local startedOn = onPath(v.Pos)
+	for i, degrees in FILM_TURNS do
+		local way = CFrame.Angles(0, -math.rad(degrees), 0):VectorToWorldSpace(dir)
+		local other = inTheWay(v, dir, v.Pos + way * math.max(step, 0.6))
+		if not other then
+			if not startedOn or onPath(v.Pos + way * 1.5) then
+				return way
+			end
+		elseif i == 1 and (v.Grid == nil or (other.Moving and other.Heading:Dot(dir) > 0.5)) then
+			return nil -- in a queue
+		end
+	end
+	return nil
+end
+
+-- Moves a spot in from the edge of the path, at most this far, so nobody's side goes through a fence.
+local FILM_EDGE = 1.9
+local function offTheEdge(v: Visitor, p: Vector3, most: number): Vector3
+	local grid = v.Grid
+	local cell = grid and grid.Cells[PathGrid.Key(p.X, p.Z)]
+	if not (grid and cell) then
+		return p
+	end
+	local shift = Vector3.zero
+	for _, side in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
+		local over = (p - cell):Dot(side) + FILM_EDGE - 2.5
+		if over > 0 and not grid.Cells[PathGrid.Key(cell.X + side.X * 5, cell.Z + side.Z * 5)] then
+			shift -= side * math.min(over, most)
+		end
+	end
+	return p + shift
+end
+
+local function filmWalk(v: Visitor, to: Vector3)
+	local cfg = Config.Visitors
+	local target = offTheEdge(v, to, 5)
+	local phase, waited = rng:NextNumber(0, math.pi), 0
+	while true do
+		local offset = (target - v.Pos) * Vector3.new(1, 0, 1)
+		local dist = offset.Magnitude
+		if dist < 0.05 or (waited > 1 and dist < 4 and v.Grid) then
+			break -- there, or someone's standing there
+		end
+		local dt = RunService.Heartbeat:Wait()
+		local step = math.min(dist, cfg.WalkSpeed * dt)
+		local way = wayRound(v, offset.Unit, step)
+		if not way and waited > (if v.Grid then 12 else 25) then
+			way = offset.Unit -- never stand stuck for good
+		end
+		v.Moving = way ~= nil
+		if way then
+			local turned = v.Heading:Lerp(way, math.min(1, dt * 8))
+			v.Heading = if turned.Magnitude > 0.01 then turned.Unit else way
+			v.Pos += way * step
+			local inside = offTheEdge(v, v.Pos, step)
+			if inside ~= v.Pos and not inTheWay(v, way, inside) then
+				v.Pos = inside
+			end
+			phase += dt * cfg.WalkSpeed * 2.4
+			waited = math.max(0, waited - dt)
+			setCFrame(v, math.abs(math.sin(phase)) * cfg.HopHeight, true)
+		else
+			waited += dt
+			setCFrame(v, 0, true)
+		end
+	end
+	v.Pos = Vector3.new(v.Pos.X, target.Y, v.Pos.Z)
+	v.Moving = false
+	setCFrame(v, 0)
+end
+
 local function walkTo(v: Visitor, target: Vector3)
+	if StoreVideo.On() then
+		filmWalk(v, target)
+		return
+	end
 	local cfg = Config.Visitors
 	local phase = rng:NextNumber(0, math.pi)
 	-- Waiting behind someone is polite, but a ring of visitors can each wait on the next one
@@ -282,6 +388,12 @@ local function walkRoute(v: Visitor, grid: PathGrid.Grid, route: { Vector3 })
 		local p = smooth[i]
 		if i < #smooth then
 			p += Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))
+		end
+		if StoreVideo.On() then -- filming: keep right, so the two ways don't meet head-on
+			local way = (smooth[i] - smooth[i - 1]) * Vector3.new(1, 0, 1)
+			if way.Magnitude > 0.1 then
+				p += Vector3.new(-way.Unit.Z, 0, way.Unit.X) * 2.4
+			end
 		end
 		walkTo(v, p)
 	end
@@ -431,6 +543,7 @@ local function runVisitor(v: Visitor, areas: { [string]: boolean })
 		return
 	end
 	local grid = gridFor(data)
+	v.Grid = grid
 
 	-- Round the zoo their own way (Cam, 16 Dec): from wherever they are, on to one of the
 	-- nearest enclosures they haven't seen yet, watching from whichever bit of path beside it
@@ -484,8 +597,8 @@ local function runVisitor(v: Visitor, areas: { [string]: boolean })
 			if d and not bySign then
 				local score = d + rng:NextNumber(0, 4)
 				for _, other in visitors do
-					if other ~= v and other.Spot and ((other.Spot :: Vector3) - cell.Pos).Magnitude < 4 then
-						score += 12
+					if other ~= v and other.Spot and ((other.Spot :: Vector3) - cell.Pos).Magnitude < (if StoreVideo.On() then 9 else 4) then
+						score += if StoreVideo.On() then 40 else 12 -- filming: never leave the path blocked
 					end
 				end
 				if score < bestScore then
@@ -534,6 +647,7 @@ local function runVisitor(v: Visitor, areas: { [string]: boolean })
 			walkRoute(v, grid, route)
 		end
 	end
+	v.Grid = nil
 	for _, p in ZooAreas.TourEnd do
 		walkTo(v, p)
 	end
@@ -835,7 +949,7 @@ function VisitorService.Start()
 			local cap = Economy.VisitorCap(enclosures, #data.Areas)
 			cap = math.max(4, math.floor(cap * (word.CapAtZero + (1 - word.CapAtZero) * h) + 0.5))
 			if StoreVideo.On() then
-				cap = math.min(cap, 36) -- filming (Studio only): busy, but not walking through each other
+				cap = math.min(cap, 28) -- filming (Studio only): busy, but not walking through each other
 			end
 			if owner and owner:GetAttribute("VisitorCap") ~= cap then
 				owner:SetAttribute("VisitorCap", cap)

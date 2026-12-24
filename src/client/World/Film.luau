@@ -68,6 +68,29 @@ local function overlaps(): number
 	return count
 end
 
+-- The trees out in the fields stand somewhere new every time. Takes away any that would block
+-- the camera on its way from a to b (on this screen only).
+local function clearTrees(a: Pose, b: Pose)
+	local folder = Workspace:FindFirstChild("FarTrees")
+	for _, tree in (if folder then folder:GetChildren() else {}) do
+		if not tree:IsA("BasePart") then
+			continue
+		end
+		local room = math.max(tree.Size.X, tree.Size.Z) * 0.75 + 3
+		local gone = false
+		for i = 0, 10 do
+			local p = between(a, b, i / 10)
+			for k = 0, 9 do -- along the line of sight, up to what it looks at
+				local gap = (p.At:Lerp(p.Look, k / 10) - tree.Position) * Vector3.new(1, 0, 1)
+				gone = gone or gap.Magnitude < room
+			end
+		end
+		if gone then
+			tree:Destroy()
+		end
+	end
+end
+
 -- Runs step(seconds into it) every frame for this long.
 local function run(seconds: number, step: (number) -> ())
 	local t = 0
@@ -103,6 +126,7 @@ local function shot(name: string, settle: number, first: Pose, play: () -> ())
 end
 
 local function glide(name: string, seconds: number, a: Pose, b: Pose, settle: number?)
+	clearTrees(a, b)
 	shot(name, settle or 1.5, a, function()
 		run(seconds, function(t)
 			pose = between(a, b, t / seconds)
@@ -166,7 +190,7 @@ end
 local function bestView(animal: BasePart, low: number, high: number): Vector3
 	local size = math.max(animal.Size.X, animal.Size.Y, animal.Size.Z)
 	local at = animal.Position
-	local front = -animal.CFrame.LookVector -- the models face backwards (Config.ModelFacingYaw)
+	local front = animal.CFrame.LookVector
 	local heading = math.atan2(front.X, front.Z)
 	local parts = nearby(at, animal)
 	local across = Vector3.new(front.Z, 0, -front.X) * size * 0.4
@@ -289,6 +313,7 @@ local function travel()
 	local TravelMenu = require(UI:WaitForChild("TravelMenu")) :: any
 	local a: Pose = { At = v(4, 17, 76), Look = v(31, 9, 49), Fov = 40 }
 	local b: Pose = { At = v(12, 14, 70), Look = v(31, 9, 49), Fov = 40 }
+	clearTrees(a, b)
 	shot("8 airplane", 2, a, function()
 		task.delay(2, function()
 			TravelMenu.Open()
@@ -324,25 +349,23 @@ local function zoo()
 			follow("5 panda " .. take, StoreVideo.Star, 4, 40, 2, 6)
 		end
 	end
-	if test then
-		follow("7 T-rex 1", "TRex", 4, 40, 2, 7)
-		travel()
-		return
+	if not test then
+		for left = BREAK, 1, -1 do
+			slate.Text = ("Halfway: start a new recording. %d"):format(left)
+			task.wait(1)
+		end
 	end
-	for left = BREAK, 1, -1 do
-		slate.Text = ("Halfway: start a new recording. %d"):format(left)
-		task.wait(1)
-	end
-	for take = 1, 3 do
+	local takes = if test then 1 else 3
+	for take = 1, takes do
 		glide("6 visitors A" .. take, 6, { At = v(32, 32, 10), Look = v(2, 3, -45), Fov = 42 }, { At = v(20, 19, -8), Look = v(-2, 4, -42), Fov = 42 })
 		glide("6 visitors B" .. take, 6, { At = v(0, 23, -72), Look = v(0, 4, -28), Fov = 42 }, { At = v(0, 18, -60), Look = v(0, 4, -20), Fov = 42 })
 	end
-	for take = 1, 3 do
+	for take = 1, takes do
 		follow("7 T-rex " .. take, "TRex", 4, 40, 2, 7)
 		follow("7 unicorn " .. take, "Unicorn", 4, 40, 2, 7)
 	end
 	glide("7 reef A", 5, { At = v(50, 25, -31), Look = v(61, 5, -48), Fov = 40 }, { At = v(56, 21, -33), Look = v(62, 5, -49), Fov = 40 })
-	for take = 1, 2 do
+	for take = 1, math.min(takes, 2) do
 		follow("7 reef B" .. take, "WhaleShark", 4, 42, 9, 14)
 	end
 	travel()
