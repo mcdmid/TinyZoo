@@ -15,7 +15,6 @@ local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local Amenities = require(Shared:WaitForChild("Amenities"))
 local DecorKit = require(Shared:WaitForChild("DecorKit"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
-local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
 local ZooCard = require(Shared:WaitForChild("ZooCard"))
 local ZooLand = require(Shared:WaitForChild("ZooLand"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
@@ -89,7 +88,7 @@ local function dress(theme: string, seed: number): { DecorKit.Item }
 			put("Pool", c[1], c[2], 0)
 		end
 	end
-	local tall, little = {}, {}
+	local tall: { DecorKit.Info }, little: { DecorKit.Info } = {}, {}
 	for _, info in DecorKit.ForTheme(theme) do
 		if info.Kind == "Prop" then
 			table.insert(tall, info)
@@ -102,7 +101,8 @@ local function dress(theme: string, seed: number): { DecorKit.Item }
 	for i, info in tall do
 		local at = corners[(i - 1) % #corners + 1]
 		local w, d = DecorKit.Footprint(info, 0)
-		put(info.Short:gsub(" (%l)", string.upper), math.clamp(at[1], 0, 5 - w), math.clamp(at[2], 0, 5 - d), rng:NextInteger(0, 3))
+		local short = info.Short:gsub(" (%l)", string.upper)
+		put(short, math.clamp(at[1], 0, 5 - w), math.clamp(at[2], 0, 5 - d), rng:NextInteger(0, 3))
 	end
 	for i = 1, 6 do
 		if #little > 0 then
