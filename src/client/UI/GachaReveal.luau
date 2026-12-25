@@ -25,6 +25,7 @@ local Theme = require(script.Parent:WaitForChild("Theme"))
 local Crate = require(script.Parent:WaitForChild("Crate"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local RevealScene = require(script.Parent:WaitForChild("RevealScene"))
+local ChristmasHats = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("ChristmasHats"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local GachaReveal = {}
@@ -421,6 +422,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	local bits: { Bit } = {}
 	local animal: BasePart? = nil
 	local animalSize = Vector3.one
+	local animalDrop = 0 -- how far down it stands, to leave room for a hat
 	local drawnSize = Vector3.zero
 	local punch = Instance.new("NumberValue") -- how big the crate looks
 	punch.Value = 1
@@ -493,7 +495,7 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 					drawnSize = size
 					a.Size = size
 				end
-				a.CFrame = origin * CFrame.new(0, y - (animalSize.Y - size.Y) / 2, 0) * CFrame.Angles(0, yaw, 0)
+				a.CFrame = origin * CFrame.new(0, y - animalDrop - (animalSize.Y - size.Y) / 2, 0) * CFrame.Angles(0, yaw, 0)
 			end
 			distance += (CAMERA_NEAR - distance) * math.min(1, dt * 5)
 			lookY += (0.45 - lookY) * math.min(1, dt * 5) -- a little lower, clear of the title
@@ -683,6 +685,10 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	if inside then
 		-- Small and big animals fill the stage alike.
 		animalSize = inside.Size * ((6.4 + level * 0.35) / inside.Size.Magnitude)
+		-- With a Christmas hat on, the two together are as tall as the animal would have been.
+		local hat = ChristmasHats.Wear(inside)
+		animalDrop = animalSize.Y * hat / (1 + hat) / 2
+		animalSize /= 1 + hat
 		animal = inside
 	end
 	opened = clock
