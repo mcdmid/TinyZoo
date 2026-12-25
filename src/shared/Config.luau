@@ -487,6 +487,12 @@ Config.Book = {
 	RewardSpins = 25,
 }
 
+-- Christmas hats on every animal and visitor (Cam, 25 Dec: "available for about 5 days"). They
+-- come off by themselves at Until, in games that are already running too (World/ChristmasHats).
+Config.Christmas = {
+	Until = DateTime.fromUniversalTime(2026, 12, 30, 12).UnixTimestamp, -- 30 December, noon UTC
+}
+
 -- Enclosures that are water tanks (Cam, 20 Dec), by gacha zone: the water inside the glass.
 Config.WaterTanks = {
 	["13_CoralReef"] = {

@@ -46,6 +46,7 @@ if hub then
 end
 
 require(World:WaitForChild("SmoothMoves")).Start()
+require(World:WaitForChild("ChristmasHats")).Start() -- does nothing once Config.Christmas is over
 require(UI:WaitForChild("DevPanel")).Start()
 require(UI:WaitForChild("DailyGift")).Start()
 require(UI:WaitForChild("Shop")).Start()
