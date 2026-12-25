@@ -1,6 +1,7 @@
 --!strict
 -- Christmas hats on every animal and visitor, and on Nikki (Cam, 25 Dec), until Config.Christmas.Until. Then
 -- they come off by themselves, even in a game that's already running: no new version needed.
+-- Animals wear theirs only in the enclosures, never as they come out of a crate (Cam, 25 Dec).
 --
 -- Each device puts them on itself, out of a few plain blocks welded to the model, so there's
 -- nothing to import, nothing extra to send, and the hat goes wherever the animal goes. Only the
@@ -158,17 +159,6 @@ local function takeOff(hat: Hat)
 		gui.StudsOffsetWorldSpace -= up
 	end
 	hat.Folder:Destroy()
-end
-
--- Dresses one animal that isn't in the zoo (the one leaping out of a crate). Returns how much
--- taller it is with its hat on, as a share of its own height; 0 when there's no hat.
-function ChristmasHats.Wear(host: BasePart): number
-	local fit = ChristmasHatFits[host.Name]
-	if not fit or not ChristmasHats.On() then
-		return 0
-	end
-	putOn(host, fit)
-	return rise(fit) / fit.Size.Y
 end
 
 function ChristmasHats.Start()
