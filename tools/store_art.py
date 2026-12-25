@@ -86,7 +86,10 @@ def frame(im, border=26, radius=60):
 
 
 def thumb(raw, name, caption, fill, sub=None):
-    im = Image.open(f'{RAW}/{raw}').convert('RGBA').resize((1920, 1080), Image.LANCZOS)
+    # renders come in larger than 1920x1080; shrinking them with Lanczos and a light sharpen keeps
+    # the voxel edges crisp after Roblox recompresses the upload
+    im = Image.open(f'{RAW}/{raw}').convert('RGB').resize((1920, 1080), Image.LANCZOS)
+    im = im.filter(ImageFilter.UnsharpMask(radius=1.2, percent=60, threshold=2)).convert('RGBA')
     im = frame(im)
     chip(im, caption, 960, 140, 92, fill)
     if sub:
@@ -115,7 +118,11 @@ if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     only = sys.argv[3:]
     if only:  # e.g. thumb_5_life: frame just that one
-        names = {'thumb_5_life': ('raw_life.png', 'A zoo full of life!', LILAC)}
+        names = {'thumb_1_zoo': ('raw_zoo.png', 'Build your dream zoo!', LEAF),
+                 'thumb_2_animals': ('raw_lineup.png', 'Collect over 200 cute animals!', BERRY),
+                 'thumb_3_visitors': ('raw_close.png', 'Happy visitors, more coins!', SUN),
+                 'thumb_4_island': ('raw_island.png', "Fly to your friends' zoos!", SKY),
+                 'thumb_5_life': ('raw_life.png', 'A zoo full of life!', LILAC)}
         for n in only:
             r, cap, col = names[n]
             thumb(r, n, cap, col)
