@@ -487,7 +487,7 @@ Config.Book = {
 	RewardSpins = 25,
 }
 
--- Christmas hats on every animal and visitor (Cam, 25 Dec: "available for about 5 days"). They
+-- Christmas hats on every animal, visitor and Nikki (Cam, 25 Dec: "available for about 5 days"). They
 -- come off by themselves at Until, in games that are already running too (World/ChristmasHats).
 Config.Christmas = {
 	Until = DateTime.fromUniversalTime(2026, 12, 30, 12).UnixTimestamp, -- 30 December, noon UTC

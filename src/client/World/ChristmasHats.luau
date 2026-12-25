@@ -1,5 +1,5 @@
 --!strict
--- Christmas hats on every animal and visitor (Cam, 25 Dec), until Config.Christmas.Until. Then
+-- Christmas hats on every animal and visitor, and on Nikki (Cam, 25 Dec), until Config.Christmas.Until. Then
 -- they come off by themselves, even in a game that's already running: no new version needed.
 --
 -- Each device puts them on itself, out of a few plain blocks welded to the model, so there's
@@ -24,8 +24,15 @@ local PER_CHECK = 25 -- new hats made at a time, so walking into a big zoo doesn
 local RED, GREEN, WHITE = Color3.fromRGB(216, 50, 63), Color3.fromRGB(47, 143, 78), Color3.fromRGB(255, 248, 240)
 local EDGE = 0.06 -- each block is this much bigger all round, so no two faces lie in one plane and flicker
 
+-- Nikki is many parts welded to an unseen Root, so her hat goes on that: on top of her safari hat.
+-- (Her Root is 5 x 5.6 x 4 studs before she's slimmed, with its underside at her feet.)
+local NIKKI: ChristmasHatFits.Fit = { Size = Vector3.new(16, 17.92, 12.8), W = 9, D = 8, At = Vector3.new(0, 9.04, 0), Lean = -1 }
+
+-- Words over a head, which have to go up to clear the hat: visitors' speech, Nikki's name and "!".
+local LABELS: { [string]: boolean } = { Speech = true, KeeperLabel = true }
+
 type Block = { Low: Vector3, High: Vector3, Color: Color3 }
-type Hat = { Folder: Folder, Conns: { RBXScriptConnection } }
+type Hat = { Folder: Folder, Conns: { RBXScriptConnection }, Raised: { [BillboardGui]: Vector3 } }
 
 local function half(x: number): number
 	return math.floor(x * 2 + 0.5) / 2
@@ -67,6 +74,22 @@ function ChristmasHats.On(): boolean
 	return Workspace:GetServerTimeNow() < Config.Christmas.Until
 end
 
+local function fitFor(inst: Instance): ChristmasHatFits.Fit?
+	if inst.Name == "Root" and inst.Parent and inst.Parent.Name == "Zookeeper" then
+		return NIKKI
+	end
+	return ChristmasHatFits[inst.Name]
+end
+
+-- How far the hat stands up above the wearer, in voxels.
+local function rise(fit: ChristmasHatFits.Fit): number
+	local top = 0
+	for _, b in ChristmasHats.Blocks(fit) do
+		top = math.max(top, fit.At.Y + b.High.Y)
+	end
+	return math.max(0, top - fit.Size.Y / 2)
+end
+
 local function putOn(host: BasePart, fit: ChristmasHatFits.Fit): Hat
 	local folder = Instance.new("Folder")
 	folder.Name = "ChristmasHat"
@@ -103,17 +126,36 @@ local function putOn(host: BasePart, fit: ChristmasHatFits.Fit): Hat
 		end
 	end
 	resize()
-	fade()
 	folder.Parent = host -- goes with the animal when it leaves
-	return {
-		Folder = folder,
-		Conns = { host:GetPropertyChangedSignal("Size"):Connect(resize), host:GetPropertyChangedSignal("Transparency"):Connect(fade) },
-	}
+	local conns = { host:GetPropertyChangedSignal("Size"):Connect(resize) }
+	if fit ~= NIKKI then -- her Root is always see-through
+		fade()
+		table.insert(conns, host:GetPropertyChangedSignal("Transparency"):Connect(fade))
+	end
+	local raised: { [BillboardGui]: Vector3 } = {}
+	local up = Vector3.new(0, rise(fit) * host.Size.Y / fit.Size.Y, 0)
+	local function raise(inst: Instance)
+		if inst:IsA("BillboardGui") and LABELS[inst.Name] and not raised[inst] then
+			raised[inst] = up
+			inst.StudsOffsetWorldSpace += up
+		end
+	end
+	for _, child in host:GetChildren() do
+		raise(child)
+	end
+	table.insert(conns, host.ChildAdded:Connect(raise))
+	table.insert(conns, host.ChildRemoved:Connect(function(child)
+		raised[child :: any] = nil
+	end))
+	return { Folder = folder, Conns = conns, Raised = raised }
 end
 
 local function takeOff(hat: Hat)
 	for _, conn in hat.Conns do
 		conn:Disconnect()
+	end
+	for gui, up in hat.Raised do
+		gui.StudsOffsetWorldSpace -= up
 	end
 	hat.Folder:Destroy()
 end
@@ -126,32 +168,29 @@ function ChristmasHats.Wear(host: BasePart): number
 		return 0
 	end
 	putOn(host, fit)
-	local top = 0
-	for _, b in ChristmasHats.Blocks(fit) do
-		top = math.max(top, fit.At.Y + b.High.Y)
-	end
-	return math.max(0, top - fit.Size.Y / 2) / fit.Size.Y
+	return rise(fit) / fit.Size.Y
 end
 
 function ChristmasHats.Start()
 	if not ChristmasHats.On() then
 		return
 	end
-	local wearers: { [BasePart]: boolean } = {} -- everyone who could wear one
+	local wearers: { [BasePart]: ChristmasHatFits.Fit } = {} -- everyone who could wear one
 	local hats: { [BasePart]: Hat } = {}
 	local conns: { RBXScriptConnection } = {}
 	local over = false
 
-	-- Animals are in Workspace.ZooAnimals > PlotNAnimals, visitors in Workspace.Visitors and, in
-	-- Studio, every animal there is in Workspace.AnimalShowcase.
+	-- Animals are in Workspace.ZooAnimals > PlotNAnimals, visitors in Workspace.Visitors, Nikki
+	-- is Workspace.Zookeeper and, in Studio, every animal there is in Workspace.AnimalShowcase.
 	local function watch(name: string)
 		local root = Workspace:WaitForChild(name)
 		if over then
 			return
 		end
 		local function add(inst: Instance)
-			if inst:IsA("BasePart") and ChristmasHatFits[inst.Name] then
-				wearers[inst] = true
+			local fit = if inst:IsA("BasePart") then fitFor(inst) else nil
+			if fit then
+				wearers[inst :: BasePart] = fit
 			end
 		end
 		local function remove(inst: Instance)
@@ -174,6 +213,7 @@ function ChristmasHats.Start()
 	end
 	task.spawn(watch, "ZooAnimals")
 	task.spawn(watch, "Visitors")
+	task.spawn(watch, "Zookeeper")
 	if RunService:IsStudio() and Config.Dev.AnimalShowcase then
 		task.spawn(watch, "AnimalShowcase")
 	end
@@ -185,7 +225,7 @@ function ChristmasHats.Start()
 			if camera and not Workspace:GetAttribute("RevealStage") then
 				local eye = camera.CFrame.Position
 				local made = 0
-				for host in wearers do
+				for host, fit in wearers do
 					local hat = hats[host]
 					local away = (host.Position - eye).Magnitude
 					if hat and away > RANGE + SLACK then
@@ -193,7 +233,7 @@ function ChristmasHats.Start()
 						takeOff(hat)
 					elseif not hat and away < RANGE and made < PER_CHECK then
 						made += 1
-						hats[host] = putOn(host, ChristmasHatFits[host.Name])
+						hats[host] = putOn(host, fit)
 					end
 				end
 			end
