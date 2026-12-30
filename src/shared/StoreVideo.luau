@@ -3,7 +3,8 @@
 -- types this in Studio's command bar before pressing Play:
 --     workspace:SetAttribute("StoreVideo", "Zoo")      -- or "Island" for Zoo Island,
 --                                                    or "Test" for a quick try in the zoo,
---                                                    or "Check" to try out the recorder
+--                                                    or "Check" to try out the recorder,
+--                                                    or "Play" for normal play in the showcase zoo
 -- and turns it off again afterwards with:
 --     workspace:SetAttribute("StoreVideo", nil)
 --
@@ -19,13 +20,13 @@ local StoreVideo = {}
 -- The animal the filmed crate holds.
 StoreVideo.Star = "GiantPanda"
 
--- "" (off), "Zoo", "Test" (a few of the zoo shots, sooner), "Check" (World/Film) or "Island". Always "" in the live game.
+-- "" (off), "Zoo", "Test" (a few of the zoo shots, sooner), "Check" and "Play" (World/Film) or "Island". Always "" in the live game.
 function StoreVideo.Mode(): string
 	if not RunService:IsStudio() then
 		return ""
 	end
 	local mode = Workspace:GetAttribute("StoreVideo")
-	return if mode == "Zoo" or mode == "Test" or mode == "Check" or mode == "Island" then mode :: string else ""
+	return if mode == "Zoo" or mode == "Test" or mode == "Check" or mode == "Play" or mode == "Island" then mode :: string else ""
 end
 
 function StoreVideo.On(): boolean

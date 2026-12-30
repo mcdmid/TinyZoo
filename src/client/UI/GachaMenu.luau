@@ -577,7 +577,7 @@ function GachaMenu.Open(plot: number, penId: string?)
 			New = won.New,
 			From = crateAt(WIN_INDEX).Frame,
 			Quick = auto,
-			AutoClose = (auto and not won.Full) or won.Sold ~= nil or StoreVideo.On(),
+			AutoClose = (auto and not won.Full) or won.Sold ~= nil or (StoreVideo.On() and StoreVideo.Mode() ~= "Play"),
 			Note = if won.Sold then ("Released  ·  +%s coins"):format(Economy.Format(won.Sold :: number)) else nil,
 			Hint = ("%s to %s"):format(Theme.Verb(), if won.Full then "choose who stays" else "move them in!"),
 		})

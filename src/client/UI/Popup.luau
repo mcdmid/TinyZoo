@@ -115,7 +115,8 @@ function Popup.Open(name: string, width: number, height: number, options: Option
 		local overhang = if phone then PHONE_OVERHANG else OVERHANG
 		-- Tablets have room to spare: a bit bigger, for fingers.
 		-- Filming the store video (Studio only): as big as on a phone, so it can be read.
-		local most = if StoreVideo.On() then 1.7 elseif Theme.IsTouch() and not phone then 1.25 else 1
+		-- "Play" shows what a 1920x1080 player sees, however many pixels the game view has.
+		local most = if StoreVideo.Mode() == "Play" then math.clamp(view.Y / 1080, 1, 1.7) elseif StoreVideo.On() then 1.7 elseif Theme.IsTouch() and not phone then 1.25 else 1
 		return math.min(most, (view.X - margin * 2) / (width + 16), (view.Y - margin * 2) / (height + overhang * 2))
 	end
 	local fullScale = target()
