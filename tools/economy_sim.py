@@ -3,7 +3,7 @@
 Plays a simple player minute by minute with the numbers from src/shared/Config.luau
 (copied below; keep them in step) and prints when each zone and each land area is reached.
 
-    python tools/economy_sim.py                 # compare before/after round 3, happy zoo
+    python tools/economy_sim.py                 # old prices (before 30 Dec) against the current ones
     python tools/economy_sim.py --hours 10
     python tools/economy_sim.py --happiness 0.6 # a zoo that neglects toilets/food/drink
 
@@ -32,6 +32,9 @@ RATING_PER_ANIMAL = {"Common": 1, "Uncommon": 2, "Rare": 4, "Epic": 7, "Legendar
 RANK = {"Common": 0, "Uncommon": 1, "Rare": 2, "Epic": 3, "Legendary": 4}
 ENCLOSURE_FIRST, ENCLOSURE_SECOND, ENCLOSURE_GROWTH = 10, 300, 1.9
 ENCLOSURE_LATE_FROM, ENCLOSURE_LATE_GROWTH = 11, 2.4
+# 30 Dec: zones from ENCLOSURE_TIMES_FROM on cost FIRST times that curve, rising evenly to LAST.
+ENCLOSURE_TIMES_FROM, ENCLOSURE_TIMES_UNTIL = 4, 12
+ENCLOSURE_TIMES_FIRST, ENCLOSURE_TIMES_LAST = 2, 3
 SPIN_FIRST, SPIN_SECOND, SPIN_GROWTH = 60, 150, 1.6
 VIEW_GROWTH = 1.5
 RELEASE = {"Common": 15, "Uncommon": 25, "Rare": 50, "Epic": 100, "Legendary": 200}
@@ -45,15 +48,15 @@ RATE_AT_ZERO, RATE_AT_FULL, CAP_AT_ZERO = 0.5, 1.15, 0.6
 # Land areas in buying order: (name, plots, extra walking studs out and back, price)
 AREAS = [
     ("Starter", 4, 0, 0),
-    ("North Meadow", 4, 150, 5_000),
-    ("West Field", 4, 240, 100_000),
-    ("East Field", 4, 240, 880_000),
-    ("Orchard", 4, 240, 6_200_000),
-    ("Sunny Slope", 4, 240, 30_000_000),
-    ("Far West Woods", 4, 170, 40_000_000),
-    ("Far East Woods", 4, 170, 50_000_000),
-    ("Bluebell Wood", 4, 170, 65_000_000),
-    ("Hilltop", 4, 170, 80_000_000),
+    ("North Meadow", 4, 150, 10_000),
+    ("West Field", 4, 240, 200_000),
+    ("East Field", 4, 240, 1_000_000),
+    ("Orchard", 4, 240, 12_400_000),
+    ("Sunny Slope", 4, 240, 60_000_000),
+    ("Far West Woods", 4, 170, 80_000_000),
+    ("Far East Woods", 4, 170, 100_000_000),
+    ("Bluebell Wood", 4, 170, 130_000_000),
+    ("Hilltop", 4, 170, 160_000_000),
 ]
 STARTER_STUDS = 200      # car park -> ticket office -> round the starter plots -> out
 WALK_FACTOR = 1.3        # queueing, turning and slowing (16 Dec log: ~16 visitors/min at cap 15)
@@ -69,15 +72,32 @@ def nice(n):
     return round(n / mag) * mag
 
 
+def zone_curve(first, second, growth, z):
+    return first if z == 1 else second * growth ** (z - 2)
+
+
 def zone_price(first, second, growth, z):
-    return first if z == 1 else nice(second * growth ** (z - 2))
+    return nice(zone_curve(first, second, growth, z))
 
 
-def enclosure_cost(z):
+def enclosure_times(z):
+    if z < ENCLOSURE_TIMES_FROM:
+        return 1
+    t = min(1, (z - ENCLOSURE_TIMES_FROM) / (ENCLOSURE_TIMES_UNTIL - ENCLOSURE_TIMES_FROM))
+    return ENCLOSURE_TIMES_FIRST + (ENCLOSURE_TIMES_LAST - ENCLOSURE_TIMES_FIRST) * t
+
+
+def enclosure_cost(z, old=False):
     if z > ENCLOSURE_LATE_FROM:
-        return nice(ENCLOSURE_SECOND * ENCLOSURE_GROWTH ** (ENCLOSURE_LATE_FROM - 2)
-                    * ENCLOSURE_LATE_GROWTH ** (z - ENCLOSURE_LATE_FROM))
-    return zone_price(ENCLOSURE_FIRST, ENCLOSURE_SECOND, ENCLOSURE_GROWTH, z)
+        price = (ENCLOSURE_SECOND * ENCLOSURE_GROWTH ** (ENCLOSURE_LATE_FROM - 2)
+                 * ENCLOSURE_LATE_GROWTH ** (z - ENCLOSURE_LATE_FROM))
+    else:
+        price = zone_curve(ENCLOSURE_FIRST, ENCLOSURE_SECOND, ENCLOSURE_GROWTH, z)
+    return nice(price if old else price * enclosure_times(z))
+
+
+def land_cost(i, old=False):
+    return AREAS[i][3] // 2 if old else AREAS[i][3]  # every area doubled on 30 Dec
 
 
 def spin_cost(z):
@@ -107,7 +127,7 @@ def fmt(minutes):
     return f"{h:2d}h {m:02d}m"
 
 
-def run(hours, seed, round3, happiness):
+def run(hours, seed, round3, happiness, old=False):
     rng = random.Random(seed)
     coins = STARTING_COINS
     ticket = False
@@ -146,7 +166,7 @@ def run(hours, seed, round3, happiness):
             if len(pens) < plots:
                 # Extra plots after zone 20: players pick a cheaper zone they like.
                 zone = 15 if next_zone > ZONES else next_zone
-                target = enclosure_cost(zone)
+                target = enclosure_cost(zone, old)
                 if coins >= target:
                     coins -= target
                     pens.append([zone, []])
@@ -154,7 +174,7 @@ def run(hours, seed, round3, happiness):
                     next_zone += 1
                     continue
             elif areas < len(AREAS):
-                name, _, _, target = AREAS[areas]
+                name, target = AREAS[areas][0], land_cost(areas, old)
                 if coins >= target:
                     coins -= target
                     areas += 1
@@ -242,10 +262,13 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--happiness", type=float, default=0.95)
     a = ap.parse_args()
-    runs = [("Before round 3", False, a.happiness), ("After round 3", True, a.happiness),
-            ("After round 3, unhappy zoo (0.6)", True, 0.6)]
-    for title, r3, h in runs:
-        log, marks, samples = run(a.hours, a.seed, r3, h)
+    print("Prices: zone, old, new")
+    for z in range(1, ZONES + 1):
+        print(f"  {z:2d}  {enclosure_cost(z, True):>13,}  {enclosure_cost(z):>13,}")
+    print()
+    runs = [("Old prices", True, a.happiness, True), ("Current prices", True, a.happiness, False)]
+    for title, r3, h, old in runs:
+        log, marks, samples = run(a.hours, a.seed, r3, h, old)
         print(f"== {title} ==")
         for m, (rating, vpm, income, cap) in sorted(samples.items()):
             print(f"  at {m:3d} min: rating {rating:3d}, cap {cap:2d}, {vpm:4.1f} visitors/min, ~{income:,.0f} coins/min")

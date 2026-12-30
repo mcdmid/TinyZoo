@@ -38,11 +38,19 @@ Config.ModelFacingYaw = math.pi
 -- ~40 min, all 20 zones after ~44 hours of play.
 Config.ZonePrices = {
 	-- Cam (16 Dec): Farm enclosure 300, Farm spins 150. Building a Farm opens zones 1-10,
-	-- each pricier than the last, so the 10th (about 51,000) is something to save for.
+	-- each pricier than the last, so the 10th (now 140,000) is something to save for.
 	-- Cam (16 Dec 23:05): all 20 zones should take about 40 hours, leaving time to decorate
-	-- and roll the gacha. Zones 1-11 are unchanged; from zone 12 each costs 2.4x the last
-	-- (tools/economy_sim.py: zone 10 ~2 h, zone 15 ~7.5 h, zone 20 ~39 h).
-	Enclosure = { First = 10, Second = 300, Growth = 1.9, LateFrom = 11, LateGrowth = 2.4 },
+	-- and roll the gacha. From zone 12 the curve grows 2.4x a zone. (30 Dec's higher prices
+	-- below take that to roughly 90 hours.)
+	-- Cam (30 Dec), after Nikki's play-test ("progression was too quick"): every enclosure after
+	-- Pond costs more. Times multiplies the curve above from zone From on: First times at zone
+	-- From, rising evenly to Last times at zone Until and staying there. So Woodland is 2x
+	-- (2,200), Seashore (zone 12) and up 3x. Income isn't tied to these prices, so this really
+	-- does slow things down: about 2.4x as long to all 20 zones (tools/economy_sim.py).
+	Enclosure = {
+		First = 10, Second = 300, Growth = 1.9, LateFrom = 11, LateGrowth = 2.4,
+		Times = { From = 4, First = 2, Until = 12, Last = 3 },
+	},
 	Spin = { First = 60, Second = 150, Growth = 1.6 },
 	-- Visitors pay more to watch animals in pricier enclosures (zone by zone), on top of rarity.
 	ViewFeeGrowth = 1.5,
@@ -447,20 +455,19 @@ Config.DayNight = {
 -- Land the player can buy to grow the zoo (src/shared/ZooAreas.luau has the layout).
 -- Each area adds 4 enclosure plots. Prices from the simulator.
 Config.Areas = {
-	-- Cam, 16 Dec: the first expansion is 5,000 and West Field 100,000. The rest come from
-	-- tools/economy_sim.py (about 20-60 minutes of income at the point you're ready for each,
-	-- real play earning ~half the sim). With the 40-hour zone pacing: North ~35 min, West ~1.8 h,
-	-- East ~4 h, Orchard ~11 h, zone 20 ~39 h; the last four areas are extra room to grow
-	-- after that (Hilltop ~60 h).
-	North = 5_000,
-	West = 100_000,
-	East = 500_000, -- Cam, 20 Dec
-	NorthWest = 6_200_000,
-	NorthEast = 30_000_000,
-	FarWest = 40_000_000,
-	FarEast = 50_000_000,
-	NorthFarWest = 65_000_000,
-	NorthFarEast = 80_000_000,
+	-- Cam, 30 Dec: every area costs double what it did (the first was 5,000, West Field 100,000,
+	-- East Field 500,000), because Nikki's play-test found expanding too easy. In
+	-- tools/economy_sim.py (real play earns about half the sim, so double these times):
+	-- North ~20 min, West ~1.3 h, East ~3 h, Orchard ~11 h, and the last five after zone 20.
+	North = 10_000,
+	West = 200_000,
+	East = 1_000_000,
+	NorthWest = 12_400_000,
+	NorthEast = 60_000_000,
+	FarWest = 80_000_000,
+	FarEast = 100_000_000,
+	NorthFarWest = 130_000_000,
+	NorthFarEast = 160_000_000,
 } :: { [string]: number }
 
 Config.Dev = {
