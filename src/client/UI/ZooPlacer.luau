@@ -64,7 +64,8 @@ local PATH_COLOR = Color3.fromRGB(226, 150, 82)
 local MAX_STROKE = 40 -- path tiles in one held line (the server takes 60 at a time)
 local REACH = 10 -- touch: how much further away tilting the camera up puts the ghost
 
-type Spot = { X: number, Z: number, Ok: boolean, Reason: string? }
+-- Near: an enclosure that lines up with a matching one, or is a square short of it (ZooLand.MatchNear).
+type Spot = { X: number, Z: number, Ok: boolean, Reason: string?, Near: string? }
 
 -- A path being drawn by holding Place: from the first cell to the one in front of you now.
 type Stroke = { From: { number }, To: { number }, AlongX: boolean?, Cells: { { number } }, Ghosts: Folder }
@@ -86,6 +87,7 @@ type State = {
 	RotateButton: TextButton,
 	Conns: { RBXScriptConnection },
 	Spot: Spot?,
+	Near: string?, -- what the hint last said about that
 	From: Vector3?, -- bunting and string lights: the first post, once it's chosen
 	SpanKey: string?, -- what the ghost of one shows now, so it's only rebuilt when that changes
 	Hover: Model?,
@@ -396,6 +398,7 @@ local function setTool(s: State, tool: Tool?)
 	s.Spot = nil
 	s.From = nil
 	s.SpanKey = nil
+	s.Near = nil
 	s.Erase = tool ~= nil and tool.Erase == true
 	if tool then
 		s.Ghost = makeGhost(tool)
@@ -513,13 +516,18 @@ local function evaluate(s: State, tool: Tool, p: Vector3): (Spot, CFrame)
 		local cx, cz = ZooLand.PlotCornerNear(p.X - middle.X, p.Z - middle.Z)
 		local plot = if tool.Move then tool.Move.Plot else nil
 		local ok, reason
-		if plot then
+		local turn, near = s.Turn, nil
+		if plot and ZooLand.SecondOf(land, plot) then
 			ok, reason = ZooLand.CheckMove(land, plot, cx, cz, s.Turn)
 		else
-			ok, reason = ZooLand.CheckEnclosure(land, cx, cz, s.Turn)
+			-- Beside a matching one it lines up, and signs in the way turn round (the server does the same).
+			local same = CombineMenu.Matching(land, tool.Id :: string, plot)
+			cx, cz = ZooLand.SnapBeside(land, cx, cz, same)
+			ok, reason, turn = ZooLand.FitEnclosure(land, cx, cz, s.Turn, plot, same)
+			near = if ok then ZooLand.MatchNear(land, cx, cz, same) else nil
 		end
-		return { X = cx, Z = cz, Ok = ok, Reason = reason },
-			CFrame.new(ZooLand.PlotCentre({ X = cx, Z = cz, T = s.Turn })) * CFrame.Angles(0, math.rad(90 * s.Turn), 0)
+		return { X = cx, Z = cz, Ok = ok, Reason = reason, Near = near },
+			CFrame.new(ZooLand.PlotCentre({ X = cx, Z = cz, T = turn })) * CFrame.Angles(0, math.rad(90 * turn), 0)
 	elseif tool.Kind == "Amenity" then
 		local kind = Amenities.ById[tool.Id :: string]
 		local hx, hz = Amenities.CornerNear(kind, s.Turn, p.X, p.Z)
@@ -559,6 +567,17 @@ local function updateTool(s: State)
 	end
 	local spot, cframe = evaluate(s, tool, p)
 	s.Spot = spot
+	-- Say so when it's lined up with its match, or a square short of it.
+	if spot.Near ~= s.Near then
+		s.Near = spot.Near
+		if spot.Near == "Beside" then
+			s.Hint.Text = "Right beside its match: put it here and you can combine the two"
+		elseif spot.Near == "Gap" then
+			s.Hint.Text = "One square closer to its match and you could combine the two"
+		else
+			setTitle(s)
+		end
+	end
 	if ghost:IsA("Model") then
 		ghost:PivotTo(cframe)
 	end

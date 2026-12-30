@@ -153,6 +153,11 @@ price. The fence between them opens and up to 8 animals share the whole place. E
 number and decor grid in the save: the lead half (`Join`) has the sign and all the animals, the second half
 (`JoinedTo`) is only more room. It moves, turns and is removed as one, and can't be split again.
 
+Placing or moving an enclosure beside a match lines it up when it's a square out, and turns either sign round if it
+faces the side they share (`ZooLand.FitEnclosure`; decor inside stays where it is). The hint says when the two can be
+combined, or when it's one square short. FBX models come into Roblox facing backwards, so `PenCatalog.PieceAt` turns
+the open fences half round.
+
 The open-sided fences are their own small set, made by `blender/build_open_fences.py`. Combining stays hidden until
 they're imported:
 

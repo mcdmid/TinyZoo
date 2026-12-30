@@ -183,10 +183,13 @@ end
 
 -- Where a piece of an enclosure goes. open: the side that's open to the other half of a combined
 -- enclosure (quarter turns, world): its fence is swapped for the open one, if find has it.
+-- FBX models come into Roblox facing backwards, so the open fence (open on Blender's +X) is turned
+-- half round on the spot. The closed pieces look the same either way.
+local HALF_TURN = CFrame.Angles(0, math.pi, 0)
 function PenCatalog.PieceAt(piece: Piece, centre: Vector3, turn: number, open: number?, find: (string) -> BasePart?): (string, CFrame)
 	local swap = if open then OpenFenceSet[piece.Name] else nil
 	if open and swap and find(swap.Name) then
-		return swap.Name, CFrame.new(centre) * CFrame.Angles(0, math.rad(90 * open), 0) * CFrame.new(swap.Offset)
+		return swap.Name, CFrame.new(centre) * CFrame.Angles(0, math.rad(90 * open), 0) * CFrame.new(swap.Offset) * HALF_TURN
 	end
 	return piece.Name, CFrame.new(centre) * CFrame.Angles(0, math.rad(90 * turn), 0) * CFrame.new(piece.Offset) * CFrame.Angles(0, math.rad(90 * piece.Turn), 0)
 end

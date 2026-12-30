@@ -714,6 +714,32 @@ local function clearPathsUnder(player: Player, data: PlayerData.Data, x: number,
 	end
 end
 
+-- The placed enclosures this kind could be combined with (ZooLand.FitEnclosure), leaving out one.
+local function matching(data: PlayerData.Data, penId: string, except: number?): { [number]: boolean }
+	local same = {}
+	if PenCatalog.CanCombine(PenCatalog.ById[penId]) then
+		for k, saved in data.Plots do
+			local n = tonumber(k)
+			if n and n ~= except and saved.At and saved.Pen == penId and not saved.Join and not saved.JoinedTo then
+				same[n] = true
+			end
+		end
+	end
+	return same
+end
+
+-- Moves enclosures' signs to other sides; what's inside stays where it is. The caller syncs the
+-- land, then renders them.
+local function turnSigns(data: PlayerData.Data, turns: { [number]: number })
+	for n, t in turns do
+		local saved = data.Plots[key(n)]
+		if saved and saved.At then
+			saved.Decor = if saved.Decor then DecorKit.StayPut(saved.Decor, t - saved.At.T) else nil
+			saved.At = { X = saved.At.X, Z = saved.At.Z, T = t }
+		end
+	end
+end
+
 -- Places a new enclosure on bought land (build mode): corner cell (cx, cz), sign side turn.
 -- Returns the new plot number.
 function PlotService.PlaceEnclosure(player: Player, penId: unknown, cx: unknown, cz: unknown, turn: unknown): (boolean, any)
@@ -737,10 +763,12 @@ function PlotService.PlaceEnclosure(player: Player, penId: unknown, cx: unknown,
 	if not table.find(PenCatalog.Choices(true, PenCatalog.NextZone(data.Plots)), penId) then
 		return false, "That enclosure isn't available yet."
 	end
-	local ok, err = ZooLand.CheckEnclosure(ZooLand.FromData(data), x, z, t)
+	-- Beside a matching one, signs in the way turn round, so the two can be combined.
+	local ok, err, facing, turned = ZooLand.FitEnclosure(ZooLand.FromData(data), x, z, t, nil, matching(data, penId))
 	if not ok then
 		return false, err
 	end
+	t = facing
 	local pen = PenCatalog.ById[penId]
 	-- The starter pack (Robux): a free Garden enclosure that comes with its animals.
 	local starter = penId == Config.StarterPack.Pen and (data.StarterPack or 0) > 0
@@ -767,9 +795,13 @@ function PlotService.PlaceEnclosure(player: Player, penId: unknown, cx: unknown,
 		end
 	end
 	data.UsedBuild = true
+	turnSigns(data, turned)
 	PlotService.SyncLand()
 	for _, fn in landChanged do
 		fn()
+	end
+	for other in turned do
+		renderPlot(other, false)
 	end
 	renderPlot(n, true)
 	PlayerData.Refresh(player)
@@ -797,11 +829,18 @@ function PlotService.MoveEnclosure(player: Player, plotArg: unknown, cx: unknown
 		return false, "One moment..."
 	end
 	local state = ZooLand.FromData(data)
-	local ok, err = ZooLand.CheckMove(state, plot, x, z, t)
+	local ok, err
+	local turned: { [number]: number } = {}
+	if saved.Join then
+		ok, err = ZooLand.CheckMove(state, plot, x, z, t)
+	else
+		ok, err, t, turned = ZooLand.FitEnclosure(state, x, z, t, plot, matching(data, saved.Pen, plot))
+	end
 	if not ok then
 		return false, err
 	end
 	busy[player] = true
+	turnSigns(data, turned)
 	clearPathsUnder(player, data, x, z)
 	local second = saved.Join
 	local other = if second then data.Plots[key(second)] else nil
@@ -814,6 +853,9 @@ function PlotService.MoveEnclosure(player: Player, plotArg: unknown, cx: unknown
 	PlotService.SyncLand()
 	for _, fn in landChanged do
 		fn()
+	end
+	for n in turned do
+		renderPlot(n, false)
 	end
 	if second then
 		renderPlot(second, true)

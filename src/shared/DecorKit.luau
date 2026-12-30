@@ -256,6 +256,28 @@ function DecorKit.LocalCFrame(info: Info, x: number, z: number, level: number, t
 	return CFrame.new(pos) * CFrame.Angles(0, math.rad(90 * turn), 0)
 end
 
+-- The same decor, standing exactly where it does now, for a plot whose frame turns by this many
+-- quarter turns under it (when only the enclosure's sign changes sides).
+function DecorKit.StayPut(items: { Item }, by: number): { Item }
+	local list = {}
+	for _, item in items do
+		local info = DecorKit.Info(item.P)
+		local moved = table.clone(item)
+		if info then
+			local w, d = DecorKit.Footprint(info, item.T)
+			local u, v = item.X + w / 2 - GRID / 2, item.Z + d / 2 - GRID / 2
+			for _ = 1, by % 4 do
+				u, v = -v, u
+			end
+			moved.T = (item.T - by) % 4
+			w, d = DecorKit.Footprint(info, moved.T)
+			moved.X, moved.Z = u - w / 2 + GRID / 2, v - d / 2 + GRID / 2
+		end
+		table.insert(list, moved)
+	end
+	return list
+end
+
 -- The cell a free piece's middle is over (key x * 5 + z).
 function DecorKit.CentreCell(info: Info, x: number, z: number, turn: number): number
 	local w, d = DecorKit.Footprint(info, turn)

@@ -29,6 +29,21 @@ local function plotModel(plot: number): Model?
 	return if model and model:IsA("Model") then model else nil
 end
 
+-- The placed enclosures of this kind that aren't combined yet (ZooLand.FitEnclosure), leaving out one.
+function CombineMenu.Matching(land: ZooLand.State, penId: string, except: number?): { [number]: boolean }
+	local same = {}
+	local pen = PenCatalog.ById[penId]
+	if pen and PenCatalog.CanCombine(pen) then
+		for n, at in land.Plots do
+			local model = if n ~= except and not at.L and not ZooLand.SecondOf(land, n) then plotModel(n) else nil
+			if model and model:GetAttribute("Pen") == penId then
+				same[n] = true
+			end
+		end
+	end
+	return same
+end
+
 -- Every pair that can be combined, nearest first. plot: only pairs with this enclosure in.
 function CombineMenu.Find(plot: number?): { Pair }
 	local root = Workspace:FindFirstChild("ZooPlots")
@@ -63,6 +78,10 @@ function CombineMenu.Find(plot: number?): { Pair }
 				local lead, second = a, b
 				if (plot == b and signOnPath(a) == signOnPath(b)) or (signOnPath(b) and not signOnPath(a)) then
 					lead, second = b, a
+				end
+				-- A sign facing the other enclosure can't stay: then the other one keeps its sign.
+				if not ZooLand.CheckCombine(state, lead, second) then
+					lead, second = second, lead
 				end
 				if ZooLand.CheckCombine(state, lead, second) then
 					local middle = (ZooLand.PlotCentre(plots[a]) + ZooLand.PlotCentre(plots[b])) / 2
