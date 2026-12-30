@@ -222,6 +222,20 @@ function ZooLand.SignPoint(at: PlotAt): Vector3
 	return ZooLand.PlotCentre(at) + out * (PLOT * CELL / 2 + 1.75) - along * 7.5
 end
 
+-- How good a side this is for its sign: 2 = a path runs past it, 1 = open zoo land, 0 = it would be up
+-- against the land's edge, a building or another enclosure.
+function ZooLand.SignSide(state: State, at: PlotAt): number
+	local p = ZooLand.SignPoint(at)
+	local cx, cz = ZooLand.CellOf(p.X, p.Z)
+	local k = ZooLand.Key(cx, cz)
+	if state.Paths[k] or ZooLand.StarterCells[k] == "Path" then
+		return 2
+	end
+	local open = (ZooLand.AreaAt(state.Owned, p.X, p.Z) ~= nil or starterGrassCell(cx, cz))
+		and not ZooLand.PlotAtCell(state, cx, cz) and not ZooLand.Blocked(state, cx, cz)
+	return if open then 1 else 0
+end
+
 -- The corner cell for an enclosure whose middle is nearest this point.
 function ZooLand.PlotCornerNear(x: number, z: number): (number, number)
 	return math.floor(x / CELL - PLOT / 2 + 0.5), math.floor(z / CELL - PLOT / 2 + 0.5)
@@ -408,18 +422,17 @@ function ZooLand.FitEnclosure(state: State, cx: number, cz: number, turn: number
 			beside = true
 			if side == at.T then
 				-- Its sign would be covered: turn it to a side with a path if there is one, else
-				-- the far side, else whichever is free.
-				local best: number? = nil
+				-- one with open land in front, the far side first.
+				local best: number?, bestSide = nil, -1
 				for _, by in { 2, 1, 3 } do
-					local t = (at.T + by) % 4
-					local p = ZooLand.SignPoint({ X = at.X, Z = at.Z, T = t })
+					local spot: PlotAt = { X = at.X, Z = at.Z, T = (at.T + by) % 4 }
+					local p = ZooLand.SignPoint(spot)
 					local px, pz = ZooLand.CellOf(p.X, p.Z)
 					if not inPlot(here, px, pz) and not ZooLand.PlotAtCell(rest, px, pz) then
-						if state.Paths[ZooLand.Key(px, pz)] then
-							best = t
-							break
+						local good = ZooLand.SignSide(rest, spot)
+						if good > bestSide then
+							best, bestSide = spot.T, good
 						end
-						best = best or t
 					end
 				end
 				if not best then
@@ -433,11 +446,22 @@ function ZooLand.FitEnclosure(state: State, cx: number, cz: number, turn: number
 	if not beside then
 		return false, err, turn, {}
 	end
-	for _, by in { 0, 2, 1, 3 } do
+	-- This one keeps the turn it was given if it can.
+	if ZooLand.CheckEnclosure(rest, cx, cz, turn) then
+		return true, nil, turn, turned
+	end
+	local mine: number?, mineSide = nil, -1
+	for _, by in { 2, 1, 3 } do
 		local t = (turn + by) % 4
 		if ZooLand.CheckEnclosure(rest, cx, cz, t) then
-			return true, nil, t, turned
+			local good = ZooLand.SignSide(rest, { X = cx, Z = cz, T = t })
+			if good > mineSide then
+				mine, mineSide = t, good
+			end
 		end
+	end
+	if mine then
+		return true, nil, mine, turned
 	end
 	return false, err, turn, {}
 end
