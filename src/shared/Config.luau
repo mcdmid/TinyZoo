@@ -42,14 +42,14 @@ Config.ZonePrices = {
 	-- Cam (16 Dec 23:05): all 20 zones should take about 40 hours, leaving time to decorate
 	-- and roll the gacha. From zone 12 the curve grows 2.4x a zone. (30 Dec's higher prices
 	-- below take that to roughly 90 hours.)
-	-- Cam (30 Dec), after Nikki's play-test ("progression was too quick"): every enclosure after
-	-- Pond costs more. Times multiplies the curve above from zone From on: First times at zone
-	-- From, rising evenly to Last times at zone Until and staying there. So Woodland is 2x
-	-- (2,200), Seashore (zone 12) and up 3x. Income isn't tied to these prices, so this really
-	-- does slow things down: about 2.4x as long to all 20 zones (tools/economy_sim.py).
+	-- Cam (30 Dec), after Nikki's play-test ("progression was too quick"): Pond costs double and
+	-- Woodland and everything after it triple. Times multiplies the curve above from zone From
+	-- on: First times at zone From, rising evenly to Last times at zone Until and staying there.
+	-- Income isn't tied to these prices, so this really does slow things down (compare old and
+	-- new with tools/economy_sim.py).
 	Enclosure = {
 		First = 10, Second = 300, Growth = 1.9, LateFrom = 11, LateGrowth = 2.4,
-		Times = { From = 4, First = 2, Until = 12, Last = 3 },
+		Times = { From = 3, First = 2, Until = 4, Last = 3 },
 	},
 	Spin = { First = 60, Second = 150, Growth = 1.6 },
 	-- Visitors pay more to watch animals in pricier enclosures (zone by zone), on top of rarity.
