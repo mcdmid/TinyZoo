@@ -21,6 +21,8 @@ local Popup = require(script.Parent:WaitForChild("Popup"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local DecorPlacer = require(script.Parent:WaitForChild("DecorPlacer"))
+local CombineMenu = require(script.Parent:WaitForChild("CombineMenu"))
+local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 
 local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Upgrades") :: RemoteFunction
 
@@ -173,6 +175,23 @@ function UpgradesMenu.Open(plot: number, penId: string?, buildMode: boolean?)
 
 	-- Take the whole enclosure down (Cam, 16 Dec), after a check.
 	local removeButton = Theme.Button(decorate, "Remove enclosure", Theme.Peach, UDim2.fromOffset(240, 60), UDim2.new(1, -270, 1, -76))
+	-- A matching enclosure right beside it: combine the two (30 Dec).
+	local matches = CombineMenu.Find(plot)
+	if #matches > 0 then
+		refund.Visible = false
+		for i, button in { pickUp, removeButton } do
+			button.Size = UDim2.fromOffset(210, 60)
+			button.Position = if i == 1 then UDim2.new(0, 30, 1, -76) else UDim2.new(1, -240, 1, -76)
+			Theme.MaxText(button, 20)
+		end
+		local combine = Theme.Button(decorate, "Combine", Theme.Sun, UDim2.fromOffset(210, 60), UDim2.new(0.5, -105, 1, -76))
+		combine.Activated:Connect(function()
+			popup:Close()
+			task.delay(0.15, function()
+				CombineMenu.Open(matches)
+			end)
+		end)
+	end
 	removeButton.Activated:Connect(function()
 		popup:Close()
 		task.delay(0.15, function()
@@ -265,7 +284,8 @@ function UpgradesMenu.ConfirmRemove(plot: number, pen: PenCatalog.Pen)
 	local room = Config.Storage.Max - used
 	local popup = Popup.Open("RemoveEnclosure", 560, 300, { Title = "Remove " .. pen.Name .. "?", TitleColor = Theme.Peach })
 	local panel = popup.Panel
-	local text = if hasHouse
+	local combined = ZooPlots.OtherHalf(plot) ~= nil
+	local text = (if combined then "Both halves come down. " else "") .. if hasHouse
 		then ("Its animals move to your Animal House (room for %d more). Any that don't fit are released into the wild. Decor is refunded."):format(room)
 		else "Its animals will be released into the wild. Build an Animal House first (Build menu) to keep them. Decor is refunded."
 	local body = Theme.Body(panel, text, 18, UDim2.new(1, -60, 0, 120), UDim2.fromOffset(30, 40))

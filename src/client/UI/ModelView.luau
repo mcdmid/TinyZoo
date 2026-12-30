@@ -147,10 +147,27 @@ end
 
 -- A whole enclosure, seen from the front corner: its hand-built design if there is one,
 -- otherwise its PenCatalog pieces on a patch of lawn.
-function ModelView.Pen(parent: GuiObject, pen: PenCatalog.Pen): ViewportFrame
+-- double: two of them combined into one, with the fence between them open.
+function ModelView.Pen(parent: GuiObject, pen: PenCatalog.Pen, double: boolean?): ViewportFrame
 	local vp, camera = newViewport(parent)
 	local design = if pen.Design then ModelView.Design(pen.Design) else nil
 	local ground = 0
+	if double then
+		for _, side in { -1, 1 } do
+			for _, piece in pen.Pieces do
+				local name, at = PenCatalog.PieceAt(piece, Vector3.new(0, 0, side * 12.5), 0, if side < 0 then 3 else 1, ModelView.Template)
+				local template = ModelView.Template(name)
+				if template then
+					local part = template:Clone()
+					part.Anchored = true
+					part.CFrame = at
+					part.Parent = vp
+				end
+			end
+		end
+		camera.CFrame = CFrame.lookAt(Vector3.new(74, 58, 40), Vector3.new(0, 0, 0))
+		return vp
+	end
 	if design then
 		local copy = design:Clone()
 		local base = copy:FindFirstChild("PenBase") :: BasePart

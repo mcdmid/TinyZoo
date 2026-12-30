@@ -6,7 +6,8 @@
 -- pieces, or finish; keyboard players can also use R, X and Q. The server makes the real check
 -- (UpgradeService); this is only the preview. The camera and your character move as normal
 -- while building (Cam's call). Block pieces (climb blocks, dens, pools) snap to the 5x5 grid;
--- decorative pieces (little decor and props) slide freely.
+-- decorative pieces (little decor and props) slide freely. A combined enclosure is two 5x5 grids
+-- side by side: whichever half you aim at is the one being decorated.
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -35,7 +36,7 @@ local BAD = Color3.fromRGB(240, 90, 90)
 local LEAVE_DISTANCE = 70 -- studs from the enclosure: walking this far away ends placing
 
 type State = {
-	Plot: number,
+	Plot: number, -- the half being aimed at, in a combined enclosure
 	Pen: PenCatalog.Pen,
 	Info: DecorKit.Info?,
 	Turn: number,
@@ -76,6 +77,24 @@ end
 
 local function frame(plot: number): CFrame
 	return CFrame.new(ZooPlots.Centres[plot]) * CFrame.Angles(0, math.rad(90 * ZooPlots.Turns[plot]), 0)
+end
+
+-- Turns count from the lead half's front, so a piece doesn't swing round when it crosses from one
+-- half of a combined enclosure to the other.
+local function turnFor(s: State): number
+	return (s.Turn + ZooPlots.Turns[ZooPlots.LeadOf(s.Plot)] - ZooPlots.Turns[s.Plot]) % 4
+end
+
+-- The decor folders of the whole enclosure.
+local function decorFolders(plot: number): { Instance }
+	local list = {}
+	for _, n in ZooPlots.Halves(plot) do
+		local folder = decorFolder(n)
+		if folder then
+			table.insert(list, folder)
+		end
+	end
+	return list
 end
 
 local function pointerRay(at: Vector2?): Ray
@@ -168,19 +187,24 @@ local function setPiece(s: State, info: DecorKit.Info?)
 	setTitle(s)
 end
 
+-- A point in the world as plot-frame studs, in the half of the enclosure it's over (or nearest).
+local function inPlot(s: State, p: Vector3): Vector3
+	s.Plot = ZooPlots.HalfNear(s.Plot, p)
+	return (frame(s.Plot):PointToObjectSpace(p))
+end
+
 -- Where the pointer is aiming inside the plot, in plot-frame studs, or nil.
 local function aim(s: State): Vector3?
 	local ray = pointerRay()
-	local f = frame(s.Plot)
 	-- Aim at the top of a placed piece first (to stack on climb blocks), then the floor.
-	local folder = decorFolder(s.Plot)
-	if folder then
+	local folders = decorFolders(s.Plot)
+	if #folders > 0 then
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Include
-		params.FilterDescendantsInstances = { folder }
+		params.FilterDescendantsInstances = folders
 		local hit = Workspace:Raycast(ray.Origin, ray.Direction * 300, params)
 		if hit and hit.Normal.Y > 0.5 then
-			return (f:PointToObjectSpace(hit.Position - Vector3.new(0, 0.1, 0)))
+			return inPlot(s, hit.Position - Vector3.new(0, 0.1, 0))
 		end
 	end
 	if ray.Direction.Y >= -0.01 then
@@ -188,17 +212,18 @@ local function aim(s: State): Vector3?
 	end
 	local groundY = ZooPlots.Centres[s.Plot].Y
 	local t = (groundY - ray.Origin.Y) / ray.Direction.Y
-	return (f:PointToObjectSpace(ray.Origin + ray.Direction * t))
+	return inPlot(s, ray.Origin + ray.Direction * t)
 end
 
 -- Touch: the spot in front of the player, in plot-frame studs. It reaches right across the
 -- enclosure, so you can stand outside the fence, and never leaves it.
 local function aimAhead(s: State, ahead: BuildAhead.Session): Vector3?
-	local p = ahead.At(4, 26)
+	local _, size = ZooPlots.Whole(s.Plot)
+	local p = ahead.At(4, math.max(size.X, size.Z) + 1)
 	if not p then
 		return nil
 	end
-	local inside = frame(s.Plot):PointToObjectSpace(p)
+	local inside = inPlot(s, p)
 	local half = ZooPlots.Size / 2
 	return Vector3.new(math.clamp(inside.X, -half, half), 0, math.clamp(inside.Z, -half, half))
 end
@@ -217,7 +242,8 @@ local function updatePlace(s: State)
 		s.PlaceButton.BackgroundColor3 = Theme.PanelDeep
 		return
 	end
-	local w, d = DecorKit.Footprint(info, s.Turn)
+	local turn = turnFor(s)
+	local w, d = DecorKit.Footprint(info, turn)
 	local x, z
 	if info.Free then
 		-- Decorative pieces follow the pointer (kept to 0.05 of a block, like the server).
@@ -227,10 +253,10 @@ local function updatePlace(s: State)
 		x = math.clamp(math.floor((p.X + half) / 5 - w / 2 + 0.5), 0, 5 - w)
 		z = math.clamp(math.floor((p.Z + half) / 5 - d / 2 + 0.5), 0, 5 - d)
 	end
-	local ok, result = DecorKit.Check(placedItems(s.Plot), info, x, z, s.Turn)
+	local ok, result = DecorKit.Check(placedItems(s.Plot), info, x, z, turn)
 	local level = if ok then result :: number else 0
 	s.Spot = { X = x, Z = z, Ok = ok, Reason = if ok then nil else result :: string }
-	ghost:PivotTo(frame(s.Plot) * DecorKit.LocalCFrame(info, x, z, level, s.Turn))
+	ghost:PivotTo(frame(s.Plot) * DecorKit.LocalCFrame(info, x, z, level, turn))
 	ghost.Parent = Workspace.CurrentCamera
 	s.Highlight.FillColor = if ok then GOOD else BAD
 	s.Highlight.OutlineColor = if ok then GOOD else BAD
@@ -268,18 +294,19 @@ local function showHover(s: State, hover: Model?)
 end
 
 local function updateRemove(s: State, tap: Vector2?)
-	local folder = decorFolder(s.Plot)
+	local folders = decorFolders(s.Plot)
 	local hover: Model? = nil
-	if folder then
+	if #folders > 0 then
 		local ray = pointerRay(tap)
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Include
-		params.FilterDescendantsInstances = { folder }
+		params.FilterDescendantsInstances = folders
 		local hit = Workspace:Raycast(ray.Origin, ray.Direction * 300, params)
 		local inst: Instance? = hit and hit.Instance
-		while inst and inst ~= folder do
+		while inst and inst ~= Workspace do
 			if inst:IsA("Model") and inst:GetAttribute("Decor") then
 				hover = inst
+				s.Plot = ZooPlots.HalfNear(s.Plot, inst:GetPivot().Position) -- the half it's in
 				break
 			end
 			inst = inst.Parent
@@ -303,7 +330,7 @@ local function act(s: State)
 			return
 		end
 		s.Busy = true
-		local ok, err = remote:InvokeServer("Place", s.Plot, (s.Info :: DecorKit.Info).Name, spot.X, spot.Z, s.Turn)
+		local ok, err = remote:InvokeServer("Place", s.Plot, (s.Info :: DecorKit.Info).Name, spot.X, spot.Z, turnFor(s))
 		s.Busy = false
 		Sounds.Build(if ok then "PlaceDecor" else "CantPlace")
 		if not ok then
@@ -467,7 +494,8 @@ function DecorPlacer.Start(plot: number, pen: PenCatalog.Pen, pieceName: string?
 		end
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not root or (root.Position - ZooPlots.Centres[plot]).Magnitude > LEAVE_DISTANCE then
+		local middle = ZooPlots.Whole(plot)
+		if not root or (root.Position - middle).Magnitude > LEAVE_DISTANCE then
 			DecorPlacer.Stop()
 			return
 		end

@@ -22,7 +22,8 @@ ZooLand.Cell = CELL
 ZooLand.PlotCells = PLOT
 ZooLand.Ground = MapLayout.GroundHeight
 
-export type PlotAt = { X: number, Z: number, T: number }
+-- L: this is the second half of a combined enclosure; L is the lead half's number.
+export type PlotAt = { X: number, Z: number, T: number, L: number? }
 -- X2, Z2: the second post of bunting and string lights (X, Z is the first).
 export type DecorItem = { P: string, X: number, Z: number, R: number, X2: number?, Z2: number? }
 -- Mesh: the model to show when it isn't the Id (falls back to the Id's model if that one isn't imported).
@@ -324,7 +325,8 @@ function ZooLand.PathsUnderEnclosure(state: State, cx: number, cz: number): { st
 	return list
 end
 
-function ZooLand.CheckEnclosure(state: State, cx: number, cz: number, turn: number, skipPlot: number?): (boolean, string?)
+-- noSign: the second half of a combined enclosure (only the lead half has a sign).
+function ZooLand.CheckEnclosure(state: State, cx: number, cz: number, turn: number, skipPlot: number?, noSign: boolean?): (boolean, string?)
 	for i = 0, PLOT - 1 do
 		for j = 0, PLOT - 1 do
 			local x, z = (cx + i + 0.5) * CELL, (cz + j + 0.5) * CELL
@@ -353,11 +355,11 @@ function ZooLand.CheckEnclosure(state: State, cx: number, cz: number, turn: numb
 	local sign = ZooLand.SignPoint({ X = cx, Z = cz, T = turn })
 	local scx, scz = ZooLand.CellOf(sign.X, sign.Z)
 	local under = ZooLand.PlotAtCell(state, scx, scz)
-	if under and under ~= skipPlot then
+	if under and under ~= skipPlot and not noSign then
 		return false, "Its sign would be inside the next enclosure. Turn it round."
 	end
 	for n, at in state.Plots do
-		if n ~= skipPlot then
+		if n ~= skipPlot and not at.L then
 			local p = ZooLand.SignPoint(at)
 			local px, pz = ZooLand.CellOf(p.X, p.Z)
 			if px >= cx and px < cx + PLOT and pz >= cz and pz < cz + PLOT then
@@ -366,6 +368,171 @@ function ZooLand.CheckEnclosure(state: State, cx: number, cz: number, turn: numb
 		end
 	end
 	return true, nil
+end
+
+-- Combined enclosures (Nikki and Cam, 30 Dec): two of the same kind, side by side, become one.
+
+-- The quarter turn (0 = +X, 1 = -Z, 2 = -X, 3 = +Z) from one enclosure to another that shares a
+-- whole side with it, or nil if they aren't exactly side by side.
+function ZooLand.SideTo(a: PlotAt, b: PlotAt): number?
+	local dx, dz = b.X - a.X, b.Z - a.Z
+	if dz == 0 and math.abs(dx) == PLOT then
+		return if dx > 0 then 0 else 2
+	elseif dx == 0 and math.abs(dz) == PLOT then
+		return if dz < 0 then 1 else 3
+	end
+	return nil
+end
+
+-- Would an enclosure here fit, turning signs out of the way where that's all that's wrong? Right
+-- beside a matching enclosure, this one's sign or that one's may face the side they'd share, and
+-- then the two could never be combined. Returns whether it fits, why not, the turn this one ends
+-- up with, and the new turns of any matching neighbours whose signs move.
+-- same: the enclosures it could be combined with (not combined yet). plot: the one being moved.
+function ZooLand.FitEnclosure(state: State, cx: number, cz: number, turn: number, plot: number?, same: { [number]: boolean }): (boolean, string?, number, { [number]: number })
+	local ok, err = ZooLand.CheckEnclosure(state, cx, cz, turn, plot)
+	if ok then
+		return true, nil, turn, {}
+	end
+	local rest = table.clone(state)
+	rest.Plots = table.clone(state.Plots)
+	if plot then
+		rest.Plots[plot] = nil
+	end
+	local here: PlotAt = { X = cx, Z = cz, T = turn }
+	local beside, turned = false, {} :: { [number]: number }
+	for n in same do
+		local at = rest.Plots[n]
+		local side = if at then ZooLand.SideTo(at, here) else nil
+		if side then
+			beside = true
+			if side == at.T then
+				-- Its sign would be covered: turn it to a side with a path if there is one, else
+				-- the far side, else whichever is free.
+				local best: number? = nil
+				for _, by in { 2, 1, 3 } do
+					local t = (at.T + by) % 4
+					local p = ZooLand.SignPoint({ X = at.X, Z = at.Z, T = t })
+					local px, pz = ZooLand.CellOf(p.X, p.Z)
+					if not inPlot(here, px, pz) and not ZooLand.PlotAtCell(rest, px, pz) then
+						if state.Paths[ZooLand.Key(px, pz)] then
+							best = t
+							break
+						end
+						best = best or t
+					end
+				end
+				if not best then
+					return false, "Its match's sign has nowhere else to go. Leave a gap round it.", turn, {}
+				end
+				turned[n] = best
+				rest.Plots[n] = { X = at.X, Z = at.Z, T = best }
+			end
+		end
+	end
+	if not beside then
+		return false, err, turn, {}
+	end
+	for _, by in { 0, 2, 1, 3 } do
+		local t = (turn + by) % 4
+		if ZooLand.CheckEnclosure(rest, cx, cz, t) then
+			return true, nil, t, turned
+		end
+	end
+	return false, err, turn, {}
+end
+
+-- Lines an enclosure up with a matching one it's touching but a square out of line with, or
+-- overlapping by a square. (A square's gap is left alone: that's where a path goes.)
+function ZooLand.SnapBeside(state: State, cx: number, cz: number, same: { [number]: boolean }): (number, number)
+	for n in same do
+		local at = state.Plots[n]
+		if at then
+			local dx, dz = cx - at.X, cz - at.Z
+			local ax, az = math.abs(dx), math.abs(dz)
+			if (ax == PLOT or ax == PLOT - 1) and az <= 1 then
+				return at.X + math.sign(dx) * PLOT, at.Z
+			elseif (az == PLOT or az == PLOT - 1) and ax <= 1 then
+				return at.X, at.Z + math.sign(dz) * PLOT
+			end
+		end
+	end
+	return cx, cz
+end
+
+-- How an enclosure here stands to its nearest match: "Beside" it (they can be combined), "Gap" (one
+-- square short of it), or nil.
+function ZooLand.MatchNear(state: State, cx: number, cz: number, same: { [number]: boolean }): string?
+	local found: string? = nil
+	for n in same do
+		local at = state.Plots[n]
+		if at then
+			local ax, az = math.abs(cx - at.X), math.abs(cz - at.Z)
+			if (ax == PLOT and az == 0) or (az == PLOT and ax == 0) then
+				return "Beside"
+			elseif (ax == PLOT + 1 and az <= 1) or (az == PLOT + 1 and ax <= 1) then
+				found = "Gap"
+			end
+		end
+	end
+	return found
+end
+
+-- The second half of a combined enclosure, given its lead.
+function ZooLand.SecondOf(state: State, lead: number): number?
+	for n, at in state.Plots do
+		if at.L == lead then
+			return n
+		end
+	end
+	return nil
+end
+
+-- Can these two become one, with lead keeping its sign? (That they're the same kind of
+-- enclosure is checked by the caller: this only knows where they are.)
+function ZooLand.CheckCombine(state: State, lead: number, second: number): (boolean, string?)
+	local a, b = state.Plots[lead], state.Plots[second]
+	if not a or not b or lead == second then
+		return false, "Only enclosures you placed on your own land can be combined."
+	end
+	if a.L or b.L or ZooLand.SecondOf(state, lead) or ZooLand.SecondOf(state, second) then
+		return false, "Only two enclosures can be combined into one."
+	end
+	local side = ZooLand.SideTo(a, b)
+	if not side then
+		return false, "Put them exactly side by side first, with nothing in between."
+	end
+	if side == a.T then
+		return false, "Turn the first one's sign away from the other enclosure first."
+	end
+	return true, nil
+end
+
+-- Where the second half goes when its lead moves to (cx, cz) facing turn: the pair turns as one.
+function ZooLand.SecondAt(lead: PlotAt, second: PlotAt, cx: number, cz: number, turn: number): PlotAt
+	local dx, dz = second.X - lead.X, second.Z - lead.Z
+	local by = (turn - lead.T) % 4
+	for _ = 1, by do
+		dx, dz = dz, -dx
+	end
+	return { X = cx + dx, Z = cz + dz, T = (second.T + by) % 4, L = second.L }
+end
+
+-- Can this placed enclosure (both halves of it, if it's combined) move here? plot is the lead.
+function ZooLand.CheckMove(state: State, plot: number, cx: number, cz: number, turn: number): (boolean, string?)
+	local second = ZooLand.SecondOf(state, plot)
+	if not second then
+		return ZooLand.CheckEnclosure(state, cx, cz, turn, plot)
+	end
+	local rest = table.clone(state)
+	rest.Plots = table.clone(state.Plots)
+	rest.Plots[plot], rest.Plots[second] = nil, nil
+	local ok, err = ZooLand.CheckEnclosure(rest, cx, cz, turn)
+	if not ok then
+		return false, err
+	end
+	local at = ZooLand.SecondAt(state.Plots[plot], state.Plots[second], cx, cz, turn)
+	return ZooLand.CheckEnclosure(rest, at.X, at.Z, at.T, nil, true)
 end
 
 -- Paths ---------------------------------------------------------------------------------------
@@ -582,7 +749,8 @@ function ZooLand.FromData(data: any): State
 	for k, saved in data.Plots or {} do
 		local n = tonumber(k)
 		if n and saved.At then
-			plots[n] = saved.At
+			local at = saved.At
+			plots[n] = { X = at.X, Z = at.Z, T = at.T, L = saved.JoinedTo }
 		end
 	end
 	return {
@@ -601,7 +769,7 @@ end
 function ZooLand.EncodePlots(plots: { [number]: PlotAt }): string
 	local parts = {}
 	for n, at in plots do
-		table.insert(parts, ("%d:%d:%d:%d"):format(n, at.X, at.Z, at.T))
+		table.insert(parts, ("%d:%d:%d:%d"):format(n, at.X, at.Z, at.T) .. (if at.L then ":" .. at.L else ""))
 	end
 	table.sort(parts)
 	return table.concat(parts, ";")
@@ -610,9 +778,9 @@ end
 function ZooLand.DecodePlots(text: string?): { [number]: PlotAt }
 	local plots = {}
 	for _, chunk in string.split(text or "", ";") do
-		local n, x, z, t = string.match(chunk, "^(%d+):(%-?%d+):(%-?%d+):(%d)$")
+		local n, x, z, t, lead = string.match(chunk, "^(%d+):(%-?%d+):(%-?%d+):(%d):?(%d*)$")
 		if n then
-			plots[tonumber(n) :: number] = { X = tonumber(x) :: number, Z = tonumber(z) :: number, T = tonumber(t) :: number }
+			plots[tonumber(n) :: number] = { X = tonumber(x) :: number, Z = tonumber(z) :: number, T = tonumber(t) :: number, L = tonumber(lead) }
 		end
 	end
 	return plots

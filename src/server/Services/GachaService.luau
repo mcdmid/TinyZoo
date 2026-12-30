@@ -4,7 +4,7 @@
 -- it walks into the enclosure when the player presses Collect (or after a short wait, in
 -- case they close the game mid-spin).
 --
--- A full enclosure (Config.MaxAnimalsPerPen) can still spin. The new animal waits in
+-- A full enclosure (PlayerData.Capacity) can still spin. The new animal waits in
 -- Plots[n].Waiting until the player sells it or keeps it by setting one of the four free
 -- (GachaChoose). Rarities ticked in Data.AutoSell are sold straight away. If the player
 -- leaves before choosing, the waiting animal is sold the next time it matters.
@@ -16,6 +16,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local AnimalCatalog = require(Shared:WaitForChild("AnimalCatalog"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
 local Luck = require(Shared:WaitForChild("Luck"))
+local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local Economy = require(Shared:WaitForChild("Economy"))
 local StoreVideo = require(Shared:WaitForChild("StoreVideo"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
@@ -84,6 +85,7 @@ local function roll(zone: string, luck: number): AnimalCatalog.Animal?
 end
 
 local function collect(plot: number)
+	plot = ZooPlots.LeadOf(plot)
 	local ids = pending[plot]
 	pending[plot] = nil
 	if not ids then
@@ -126,6 +128,7 @@ local function onSpin(player: Player, plot: unknown, auto: unknown): (boolean, a
 	if player ~= PlotService.GetOwner() then
 		return false, "Only the zoo's owner can spin here."
 	end
+	plot = ZooPlots.LeadOf(plot) -- a combined enclosure's animals all live with its lead half
 	local saved = PlotService.GetPlot(plot)
 	local pen = if saved then PenCatalog.ById[saved.Pen] else nil
 	if not saved or not pen then
@@ -142,7 +145,7 @@ local function onSpin(player: Player, plot: unknown, auto: unknown): (boolean, a
 		collect(plot)
 	end
 	local data = PlayerData.Get(player)
-	local full = #saved.Animals >= Config.MaxAnimalsPerPen
+	local full = #saved.Animals >= PlayerData.Capacity(saved)
 	-- Left over from a spin they walked away from: sell it so it's never stuck.
 	sellWaiting(player, saved, pen.Zone)
 	-- The daily gift's lucky rolls add luck levels to this enclosure's next few spins.
@@ -218,6 +221,9 @@ local function onChoose(player: Player, plot: unknown, action: unknown, arg: unk
 		return false, "Only the zoo's owner can do that."
 	end
 	local data = PlayerData.Get(player)
+	if type(plot) == "number" then
+		plot = ZooPlots.LeadOf(plot)
+	end
 	if action == "AutoSell" then
 		local saved = if type(plot) == "number" then PlotService.GetPlot(plot) else nil
 		if not data or not saved or type(arg) ~= "string" or not table.find(Config.Gacha.AutoSellChoices, arg) then

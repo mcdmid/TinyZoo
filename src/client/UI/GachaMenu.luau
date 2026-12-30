@@ -390,6 +390,29 @@ function GachaMenu.Open(plot: number, penId: string?)
 	end
 	local function showAnimals(list: { AnimalCatalog.Animal })
 		clearStrip(#list)
+		if #list > Config.MaxAnimalsPerPen then
+			-- A combined enclosure has more animals than fit across: swipe through them.
+			strip.Size = UDim2.new(0, REEL_W, 1, 0)
+			strip.Position = UDim2.new()
+			local scroll = Instance.new("ScrollingFrame")
+			scroll.BackgroundTransparency = 1
+			scroll.BorderSizePixel = 0
+			scroll.Size = UDim2.fromScale(1, 1)
+			scroll.ScrollingDirection = Enum.ScrollingDirection.X
+			scroll.CanvasSize = UDim2.fromOffset(#list * SPACING + 12, 0)
+			scroll.ScrollBarThickness = 8
+			scroll.ScrollBarImageColor3 = Theme.TextSoft
+			scroll.Parent = strip
+			local row = Instance.new("Frame")
+			row.BackgroundTransparency = 1
+			row.Position = UDim2.fromOffset(12, -3)
+			row.Size = UDim2.new(1, -12, 1, 0)
+			row.Parent = scroll
+			for i, a in list do
+				cards[i] = makeCard(row, a, i)
+			end
+			return
+		end
 		for i, a in list do
 			cards[i] = makeCard(strip, a, i)
 		end

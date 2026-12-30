@@ -546,8 +546,8 @@ local function chatLines(player: Player, data: PlayerData.Data): { string }
 		end
 	end
 	local pens = 0
-	for _ in data.Plots or {} do
-		pens += 1
+	for _, saved in data.Plots or {} do
+		pens += if saved.JoinedTo then 0 else 1 -- a combined enclosure is one
 	end
 	if pens >= 2 then
 		add("Enclosures", T.Enclosures, tostring(pens))
@@ -861,7 +861,7 @@ local function checkPaths(owner: Player, data: PlayerData.Data)
 		local plot = tonumber(k)
 		local centre = if plot then ZooPlots.Centres[plot] else nil
 		if plot and centre and saved.At then
-			local hasPath = #PathGrid.ViewCells(grid, centre, ZooPlots.Size) > 0
+			local hasPath = #PathGrid.PlotViewCells(grid, plot) > 0
 			if hasPath or #saved.Animals == 0 then
 				pathlessSince[plot] = nil
 				if hasPath then

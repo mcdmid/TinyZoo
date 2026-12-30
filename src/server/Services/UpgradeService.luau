@@ -2,6 +2,7 @@
 -- The Enclosure upgrades menu (press F at a built enclosure):
 -- * BuyLuck: raise this zone's gacha luck one level (see Luck and Config.Luck).
 -- * RemoveEnclosure: take the enclosure down (PlotService.RemoveEnclosure).
+-- * Combine, other: join this enclosure with the matching one beside it (PlotService.Combine).
 -- * FromHouse, index: move an animal from the Animal House into this enclosure.
 -- * Place: buy one decor piece and put it in the enclosure (see DecorKit for the build rules).
 -- * Remove: pick a placed piece up again (refunds Config.Decor.RefundShare of its price).
@@ -79,10 +80,13 @@ local function sparkle(plot: number, seconds: number)
 	if not centre or seconds <= 0 then
 		return
 	end
-	local old = Workspace:FindFirstChild("BoostSparkles_" .. plot)
-	if old then
-		old:Destroy()
+	for _, n in ZooPlots.Halves(plot) do -- a combined enclosure sparkles as one
+		local old = Workspace:FindFirstChild("BoostSparkles_" .. n)
+		if old then
+			old:Destroy()
+		end
 	end
+	local middle, size = ZooPlots.Whole(plot)
 	local part = Instance.new("Part")
 	part.Name = "BoostSparkles_" .. plot
 	part.Anchored = true
@@ -90,8 +94,8 @@ local function sparkle(plot: number, seconds: number)
 	part.CanQuery = false
 	part.CanTouch = false
 	part.Transparency = 1
-	part.Size = Vector3.new(22, 1, 22)
-	part.Position = centre + Vector3.new(0, 4, 0)
+	part.Size = size + Vector3.new(-3, 1, -3)
+	part.Position = middle + Vector3.new(0, 4, 0)
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	emitter.Color = ColorSequence.new(Color3.fromRGB(255, 220, 110))
@@ -192,6 +196,13 @@ local function onInvoke(player: Player, action: unknown, plot: unknown, ...: any
 		ok, result = buyLuck(player, data, pen)
 	elseif action == "RemoveEnclosure" then
 		ok, result = PlotService.RemoveEnclosure(player, plotNum)
+	elseif action == "Combine" then
+		local other = whole((...), 1, 99)
+		if other then
+			ok, result = PlotService.Combine(player, plotNum, other)
+		else
+			ok, result = false, "Something went wrong."
+		end
 	elseif action == "FromHouse" then
 		local index = whole((...), 1, Config.Storage.Max)
 		if index then

@@ -18,6 +18,7 @@ local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
 local ZooLand = require(Shared:WaitForChild("ZooLand"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
+local CombineMenu = require(script.Parent:WaitForChild("CombineMenu"))
 local ZooPlacer = require(script.Parent:WaitForChild("ZooPlacer"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local PenCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("PenCatalog"))
@@ -224,6 +225,22 @@ function ZooBuildMenu.Open(decorate: (() -> ())?, tab: string?)
 					end, function(well)
 						return ModelView.Pen(well, pen)
 					end)
+				end
+				-- Two matching enclosures side by side can become one (30 Dec). First in the row when
+				-- there's a pair ready, last when there isn't.
+				local ready = CombineMenu.Find()
+				local pair = ready[1]
+				local garden = PenCatalog.ById.Garden_Enclosure
+				if PenCatalog.CanCombine(garden) then
+					local cost = if pair then PenCatalog.CombineCost(pair.Pen) else 0
+					card(if pair then 0 else #choices + 1, "", "Combine two",
+						if pair then "Join your matching pair into one" else "Put two alike side by side to join",
+						if pair then ("%s coins"):format(Economy.Format(cost)) else ("%dx its price"):format(Config.CombineCostTimes),
+						pair ~= nil and canPay(cost), function()
+							CombineMenu.Open(ready)
+						end, function(well)
+							return ModelView.Pen(well, if pair then pair.Pen else garden, true)
+						end)
 				end
 			end
 		elseif current == "Buildings" then

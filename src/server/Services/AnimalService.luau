@@ -89,6 +89,7 @@ type Pen = {
 	Dens: { DenState },
 	Animals: { Animal },
 	Folder: Folder,
+	Max: number, -- how many animals can live here (Config.MaxAnimalsPerPen, or twice that when combined)
 	Water: boolean?, -- a water tank (the coral reef): sea animals swim in it
 }
 
@@ -744,8 +745,9 @@ function AnimalService.GetAnimals(): { { Id: string, Rarity: string, Position: V
 	return list
 end
 
--- Makes (or replaces) the walkable area for a plot's enclosure. centre is at ground level.
-function AnimalService.SetPen(plot: number, centre: Vector3, size: number, obstacles: { Box })
+-- Makes (or replaces) the walkable area for a plot's enclosure: its middle at ground level, its
+-- size in studs (X and Z; a combined enclosure is longer one way), and how many animals fit.
+function AnimalService.SetPen(plot: number, centre: Vector3, size: Vector3, obstacles: { Box }, max: number)
 	AnimalService.ClearPen(plot)
 	local half = size / 2
 	local folder = Instance.new("Folder")
@@ -753,16 +755,17 @@ function AnimalService.SetPen(plot: number, centre: Vector3, size: number, obsta
 	folder.Parent = root
 	pens[plot] = {
 		Area = {
-			MinX = centre.X - half + INSET,
-			MaxX = centre.X + half - INSET,
-			MinZ = centre.Z - half + INSET,
-			MaxZ = centre.Z + half - INSET,
+			MinX = centre.X - half.X + INSET,
+			MaxX = centre.X + half.X - INSET,
+			MinZ = centre.Z - half.Z + INSET,
+			MaxZ = centre.Z + half.Z - INSET,
 		},
 		Ground = centre.Y,
 		Obstacles = {},
 		Climbs = {},
 		Dens = {},
 		Animals = {},
+		Max = max,
 		Folder = folder,
 	}
 	AnimalService.SetObstacles(plot, obstacles)
@@ -896,7 +899,7 @@ end
 -- Puts one animal into a plot's enclosure. With pop, players see it bounce in.
 function AnimalService.AddAnimal(plot: number, id: string, pop: boolean?): boolean
 	local pen = pens[plot]
-	if not pen or #pen.Animals >= Config.MaxAnimalsPerPen then
+	if not pen or #pen.Animals >= pen.Max then
 		return false
 	end
 	local template = AssetLibrary.Get(id)

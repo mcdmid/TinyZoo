@@ -8,6 +8,7 @@
 local MapLayout = require(script.Parent:WaitForChild("MapLayout"))
 local ZooAreas = require(script.Parent:WaitForChild("ZooAreas"))
 local ZooLand = require(script.Parent:WaitForChild("ZooLand"))
+local ZooPlots = require(script.Parent:WaitForChild("ZooPlots"))
 
 local PathGrid = {}
 
@@ -191,6 +192,20 @@ function PathGrid.ViewCells(grid: Grid, centre: Vector3, size: number): { { Pos:
 			end
 		end
 		z += CELL
+	end
+	return list
+end
+
+-- The same for a whole enclosure: round both halves of a combined one.
+function PathGrid.PlotViewCells(grid: Grid, plot: number): { { Pos: Vector3, Toward: Vector3 } }
+	local list = {}
+	for _, n in ZooPlots.Halves(plot) do
+		local centre = ZooPlots.Centres[n]
+		if centre then
+			for _, cell in PathGrid.ViewCells(grid, centre, ZooPlots.Size) do
+				table.insert(list, cell)
+			end
+		end
 	end
 	return list
 end

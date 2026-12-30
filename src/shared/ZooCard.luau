@@ -22,7 +22,7 @@ local BuildingSet = require(script.Parent:WaitForChild("BuildingSet"))
 
 local ZooCard = {}
 
-export type PlotCard = { P: string, X: number, Z: number, T: number, A: { string } }
+export type PlotCard = { P: string, X: number, Z: number, T: number, A: { string }, O: number? } -- O: the side open to the other half of a combined enclosure
 export type Card = {
 	V: number, -- card version
 	U: number, -- owner UserId
@@ -50,13 +50,25 @@ function ZooCard.FromData(data: any, userId: number, name: string, centres: { [n
 		local n = tonumber(key)
 		local centre = if n then centres[n] else nil
 		if n and centre and saved.Pen then
+			-- A combined enclosure's animals are all saved with its lead half: show half of them in
+			-- each, with the fence between them open.
+			local lead = if saved.JoinedTo then data.Plots[tostring(saved.JoinedTo)] else nil
+			local other = saved.JoinedTo or saved.Join
+			local otherCentre = if other then centres[other] else nil
+			local open: number? = nil
+			if otherCentre then
+				local d = otherCentre - centre
+				open = if math.abs(d.X) > math.abs(d.Z) then (if d.X > 0 then 0 else 2) else (if d.Z < 0 then 1 else 3)
+			end
+			local from = if lead then lead.Animals else saved.Animals or {}
+			local first = if lead then Config.MaxAnimalsPerPen else 0
 			local animals = {}
-			for i, id in saved.Animals or {} do
-				if i <= Config.MaxAnimalsPerPen then
-					table.insert(animals, id)
+			for i = first + 1, first + Config.MaxAnimalsPerPen do
+				if from[i] then
+					table.insert(animals, from[i])
 				end
 			end
-			table.insert(plots, { P = saved.Pen, X = centre.X, Z = centre.Z, T = turns[n] or 0, A = animals })
+			table.insert(plots, { P = saved.Pen, X = centre.X, Z = centre.Z, T = turns[n] or 0, A = animals, O = open })
 		end
 	end
 	local decor = {}
@@ -92,7 +104,7 @@ end
 function ZooCard.Fingerprint(card: Card): string
 	local parts = { card.N, card.C, tostring(card.L), table.concat(card.Ar, ","), card.Pa, tostring(card.Tk), table.concat(card.Ph, ","), card.G or "Open" }
 	for _, p in card.Pl do
-		table.insert(parts, ("%s@%g,%g,%d:%s"):format(p.P, p.X, p.Z, p.T, table.concat(p.A, ",")))
+		table.insert(parts, ("%s@%g,%g,%d:%s"):format(p.P, p.X, p.Z, p.T, table.concat(p.A, ",")) .. (if p.O then "/" .. p.O else ""))
 	end
 	for _, a in card.Am do
 		table.insert(parts, ("%s@%d,%d,%d"):format(a.K, a.X, a.Z, a.T))
@@ -232,13 +244,13 @@ end
 local function enclosure(parent: Instance, plot: PlotCard)
 	local pen = PenCatalog.ById[plot.P]
 	local centre = Vector3.new(plot.X, GROUND, plot.Z)
-	local turn = CFrame.Angles(0, math.rad(90 * plot.T), 0)
 	if not pen or #pen.Pieces == 0 then
 		slab(parent, plot.X - 12.5, plot.X + 12.5, plot.Z - 12.5, plot.Z + 12.5, GROUND + 0.5, Color3.fromRGB(160, 214, 120), 0.6)
 		return
 	end
 	for _, piece in pen.Pieces do
-		put(parent, piece.Name, CFrame.new(centre) * turn * CFrame.new(piece.Offset) * CFrame.Angles(0, math.rad(90 * piece.Turn), 0))
+		local name, at = PenCatalog.PieceAt(piece, centre, plot.T, plot.O, find)
+		put(parent, name, at)
 	end
 	-- Its animals, spread round the middle.
 	for i, id in plot.A do

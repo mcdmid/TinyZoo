@@ -38,6 +38,7 @@ local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
 local BuildAhead = require(script.Parent:WaitForChild("BuildAhead"))
 local BuildControls = require(script.Parent:WaitForChild("BuildControls"))
+local CombineMenu = require(script.Parent:WaitForChild("CombineMenu"))
 local Sounds = require(script.Parent:WaitForChild("Sounds"))
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -63,7 +64,8 @@ local PATH_COLOR = Color3.fromRGB(226, 150, 82)
 local MAX_STROKE = 40 -- path tiles in one held line (the server takes 60 at a time)
 local REACH = 10 -- touch: how much further away tilting the camera up puts the ghost
 
-type Spot = { X: number, Z: number, Ok: boolean, Reason: string? }
+-- Near: an enclosure that lines up with a matching one, or is a square short of it (ZooLand.MatchNear).
+type Spot = { X: number, Z: number, Ok: boolean, Reason: string?, Near: string? }
 
 -- A path being drawn by holding Place: from the first cell to the one in front of you now.
 type Stroke = { From: { number }, To: { number }, AlongX: boolean?, Cells: { { number } }, Ghosts: Folder }
@@ -75,6 +77,7 @@ type State = {
 	Turn: number, -- quarter turns (enclosures, buildings) or degrees (decor)
 	Ghost: Instance?,
 	Highlight: Highlight,
+	HalfLight: Highlight, -- the other half of a combined enclosure you're pointing at in move mode
 	Controls: BuildControls.Controls,
 	Title: TextLabel,
 	Hint: TextLabel,
@@ -84,6 +87,7 @@ type State = {
 	RotateButton: TextButton,
 	Conns: { RBXScriptConnection },
 	Spot: Spot?,
+	Near: string?, -- what the hint last said about that
 	From: Vector3?, -- bunting and string lights: the first post, once it's chosen
 	SpanKey: string?, -- what the ghost of one shows now, so it's only rebuilt when that changes
 	Hover: Model?,
@@ -183,8 +187,22 @@ local function ghostPart(parent: Instance, size: Vector3, cframe: CFrame, color:
 	return part
 end
 
+-- Combined enclosures: how far from its lead half's middle the middle of the whole one is, in studs,
+-- once it's turned to face turn. Zero for an ordinary one.
+local function toMiddle(land: ZooLand.State, tool: Tool, turn: number): Vector3
+	local plot = if tool.Move then tool.Move.Plot else nil
+	local lead = if plot then land.Plots[plot] else nil
+	local second = if plot then ZooLand.SecondOf(land, plot) else nil
+	if not lead or not second then
+		return Vector3.zero
+	end
+	local to = ZooLand.SecondAt(lead, land.Plots[second], 0, 0, turn)
+	return Vector3.new(to.X * CELL / 2, 0, to.Z * CELL / 2)
+end
+
 -- An enclosure's outline: lawn, a low fence and the sign post (pivot = middle of the plot).
-local function enclosureGhost(): Model
+-- second: from its middle to its other half's, for a combined one facing turn 0.
+local function enclosureGhost(second: Vector3?): Model
 	local model = Instance.new("Model")
 	local size = ZooPlots.Size
 	local half = size / 2
@@ -193,6 +211,23 @@ local function enclosureGhost(): Model
 	for _, side in { { Vector3.new(size, 2.2, 0.5), Vector3.new(0, 1.1, half) }, { Vector3.new(size, 2.2, 0.5), Vector3.new(0, 1.1, -half) },
 		{ Vector3.new(0.5, 2.2, size), Vector3.new(half, 1.1, 0) }, { Vector3.new(0.5, 2.2, size), Vector3.new(-half, 1.1, 0) } } do
 		ghostPart(model, side[1], CFrame.new(side[2]), Color3.fromRGB(255, 248, 231), 0.3)
+	end
+	if second then
+		ghostPart(model, Vector3.new(size, 0.3, size), CFrame.new(second + Vector3.new(0, 0.15, 0)), Color3.fromRGB(150, 215, 120), 0.4)
+		for _, part in model:GetChildren() do
+			-- The fence goes round both: each side moves out, stretches, or stays where it is.
+			if part:IsA("BasePart") and part.Size.Y > 2 then
+				local p = part.Position
+				local out = if part.Size.X > part.Size.Z then Vector3.new(0, 0, math.sign(p.Z)) else Vector3.new(math.sign(p.X), 0, 0)
+				local along = out:Dot(second)
+				if along > 1 then
+					part.Position += second
+				elseif math.abs(along) < 1 then
+					part.Position += second / 2
+					part.Size += Vector3.new(math.abs(second.X), 0, math.abs(second.Z))
+				end
+			end
+		end
 	end
 	-- The sign, on the side visitors will look in from (PlotService puts it here too).
 	ghostPart(model, Vector3.new(0.6, 4, 0.6), CFrame.new(half - 0.6, 2, 7.5), Color3.fromRGB(192, 133, 73), 0.2)
@@ -237,7 +272,8 @@ local function makeGhost(tool: Tool): Instance?
 		end
 		return model
 	elseif tool.Kind == "Enclosure" then
-		return enclosureGhost()
+		local half = toMiddle(readState(), tool, 0)
+		return enclosureGhost(if half.Magnitude > 0 then half * 2 else nil)
 	elseif tool.Kind == "Decor" then
 		local info = ZooLand.DecorById[tool.Id :: string]
 		return if info then decorGhost(info) else nil
@@ -362,6 +398,7 @@ local function setTool(s: State, tool: Tool?)
 	s.Spot = nil
 	s.From = nil
 	s.SpanKey = nil
+	s.Near = nil
 	s.Erase = tool ~= nil and tool.Erase == true
 	if tool then
 		s.Ghost = makeGhost(tool)
@@ -372,6 +409,7 @@ local function setTool(s: State, tool: Tool?)
 		end
 	end
 	s.Highlight.Adornee = s.Ghost
+	s.HalfLight.Adornee = nil
 	setTitle(s)
 end
 
@@ -382,6 +420,9 @@ local function nearest(tool: Tool?): number
 	local half = CELL / 2
 	if tool and tool.Kind == "Enclosure" then
 		half = ZooPlots.Size / 2 * math.sqrt(2)
+		if tool.Move and tool.Move.Plot and ZooPlots.OtherHalf(tool.Move.Plot) then
+			half = ZooPlots.Size / 2 * math.sqrt(5) -- twice as long one way
+		end
 	elseif tool and tool.Kind == "Amenity" then
 		local kind = Amenities.ById[tool.Id :: string]
 		half = math.sqrt(kind.W ^ 2 + kind.D ^ 2) * CELL / 2
@@ -470,10 +511,23 @@ local function evaluate(s: State, tool: Tool, p: Vector3): (Spot, CFrame)
 		return { X = cx, Z = cz, Ok = ok, Reason = reason },
 			CFrame.new(ZooLand.CellCentre(cx, cz)) * CFrame.Angles(0, math.rad(90 * (s.Turn % 4)), 0)
 	elseif tool.Kind == "Enclosure" then
-		local cx, cz = ZooLand.PlotCornerNear(p.X, p.Z)
-		local ok, reason = ZooLand.CheckEnclosure(land, cx, cz, s.Turn, if tool.Move then tool.Move.Plot else nil)
-		return { X = cx, Z = cz, Ok = ok, Reason = reason },
-			CFrame.new(ZooLand.PlotCentre({ X = cx, Z = cz, T = s.Turn })) * CFrame.Angles(0, math.rad(90 * s.Turn), 0)
+		-- A combined one is held by the middle of the whole; its spot is its lead half's.
+		local middle = toMiddle(land, tool, s.Turn)
+		local cx, cz = ZooLand.PlotCornerNear(p.X - middle.X, p.Z - middle.Z)
+		local plot = if tool.Move then tool.Move.Plot else nil
+		local ok, reason
+		local turn, near = s.Turn, nil
+		if plot and ZooLand.SecondOf(land, plot) then
+			ok, reason = ZooLand.CheckMove(land, plot, cx, cz, s.Turn)
+		else
+			-- Beside a matching one it lines up, and signs in the way turn round (the server does the same).
+			local same = CombineMenu.Matching(land, tool.Id :: string, plot)
+			cx, cz = ZooLand.SnapBeside(land, cx, cz, same)
+			ok, reason, turn = ZooLand.FitEnclosure(land, cx, cz, s.Turn, plot, same)
+			near = if ok then ZooLand.MatchNear(land, cx, cz, same) else nil
+		end
+		return { X = cx, Z = cz, Ok = ok, Reason = reason, Near = near },
+			CFrame.new(ZooLand.PlotCentre({ X = cx, Z = cz, T = turn })) * CFrame.Angles(0, math.rad(90 * turn), 0)
 	elseif tool.Kind == "Amenity" then
 		local kind = Amenities.ById[tool.Id :: string]
 		local hx, hz = Amenities.CornerNear(kind, s.Turn, p.X, p.Z)
@@ -513,6 +567,17 @@ local function updateTool(s: State)
 	end
 	local spot, cframe = evaluate(s, tool, p)
 	s.Spot = spot
+	-- Say so when it's lined up with its match, or a square short of it.
+	if spot.Near ~= s.Near then
+		s.Near = spot.Near
+		if spot.Near == "Beside" then
+			s.Hint.Text = "Right beside its match: put it here and you can combine the two"
+		elseif spot.Near == "Gap" then
+			s.Hint.Text = "One square closer to its match and you could combine the two"
+		else
+			setTitle(s)
+		end
+	end
 	if ghost:IsA("Model") then
 		ghost:PivotTo(cframe)
 	end
@@ -521,19 +586,24 @@ local function updateTool(s: State)
 	paint(s, spot.Ok)
 end
 
-local function showHover(s: State, hover: Model?)
-	s.Hover = hover
-	s.Highlight.Adornee = hover
-	paint(s, false)
-	if hover then
-		s.PlaceButton.BackgroundColor3 = Theme.Sun
-	end
-end
-
 -- Enclosures placed on bought land (the starter garden's four stay put).
 local function movablePlot(model: Instance): number?
 	local n = tonumber(string.match(model.Name, "^Plot(%d+)$") or "")
 	return if n and n > ZooPlots.FixedCount and type(model:GetAttribute("Pen")) == "string" then n else nil
+end
+
+local function showHover(s: State, hover: Model?)
+	s.Hover = hover
+	s.Highlight.Adornee = hover
+	-- Both halves of a combined enclosure light up.
+	local plot = if hover then movablePlot(hover) else nil
+	local other = if plot then ZooPlots.OtherHalf(plot) else nil
+	local root = plotsRoot()
+	s.HalfLight.Adornee = if other and root then root:FindFirstChild("Plot" .. other) else nil
+	paint(s, false)
+	if hover then
+		s.PlaceButton.BackgroundColor3 = Theme.Sun
+	end
 end
 
 -- Touch, move mode: the thing nearest to the spot in front of the player.
@@ -753,7 +823,7 @@ local function act(s: State)
 			picked = { Kind = "Decor", Id = model:GetAttribute("P") :: string, Move = { Index = model:GetAttribute("I") :: number } } :: Tool
 			s.Turn = (model:GetAttribute("R") :: number?) or 0
 		else
-			local n = tonumber(string.match(model.Name, "^Plot(%d+)$") or "") :: number
+			local n = ZooPlots.LeadOf(tonumber(string.match(model.Name, "^Plot(%d+)$") or "") :: number)
 			picked = { Kind = "Enclosure", Id = model:GetAttribute("Pen") :: string, Move = { Plot = n } } :: Tool
 			s.Turn = ZooPlots.Turns[n] or 0
 		end
@@ -789,7 +859,14 @@ local function act(s: State)
 	local x2, z2 = if from then spot.X else nil, if from then spot.Z else nil
 	-- Building over paths takes them up (Cam, 17 Dec): check first.
 	if tool.Kind == "Enclosure" then
-		local under = #ZooLand.PathsUnderEnclosure(landState(s), spot.X, spot.Z)
+		local land = landState(s)
+		local under = #ZooLand.PathsUnderEnclosure(land, spot.X, spot.Z)
+		local plot = if tool.Move then tool.Move.Plot else nil
+		local second = if plot then ZooLand.SecondOf(land, plot) else nil
+		if plot and second then
+			local to = ZooLand.SecondAt(land.Plots[plot], land.Plots[second], spot.X, spot.Z, s.Turn)
+			under += #ZooLand.PathsUnderEnclosure(land, to.X, to.Z)
+		end
 		if under > 0 then
 			s.Busy = true
 			local go = confirm(("This will remove %d path tile%s under the enclosure (you get their coins back)."):format(under, if under == 1 then "" else "s"), "Build here")
@@ -800,7 +877,7 @@ local function act(s: State)
 		end
 	end
 	s.Busy = true
-	local ok, err
+	local ok, err, placed
 	local move = tool.Move
 	if move then
 		if tool.Kind == "Amenity" then
@@ -824,7 +901,7 @@ local function act(s: State)
 	if tool.Kind == "Amenity" then
 		ok, err = amenityRemote:InvokeServer("Place", tool.Id, spot.X, spot.Z, s.Turn)
 	elseif tool.Kind == "Enclosure" then
-		ok, err = buildRemote:InvokeServer("Enclosure", tool.Id, spot.X, spot.Z, s.Turn)
+		ok, err, placed = buildRemote:InvokeServer("Enclosure", tool.Id, spot.X, spot.Z, s.Turn)
 	else
 		ok, err = buildRemote:InvokeServer("Decor", tool.Id, startAt.X, startAt.Z, s.Turn, x2, z2)
 	end
@@ -840,7 +917,9 @@ local function act(s: State)
 	elseif tool.Kind == "Enclosure" then
 		-- One enclosure at a time: they're a big buy. Next, it needs a path and an animal.
 		ZooPlacer.Stop()
-		Popup.Toast("Enclosure built! Lay a path beside it, then walk up to its sign to add an animal.")
+		Popup.Toast(if #CombineMenu.Find(if type(placed) == "number" then placed else -1) > 0
+			then "Enclosure built! It matches the one beside it: combine them from Build, under Enclosures."
+			else "Enclosure built! Lay a path beside it, then walk up to its sign to add an animal.")
 	end
 end
 
@@ -988,6 +1067,7 @@ function ZooPlacer.Stop()
 		s.Ahead.Stop()
 	end
 	s.Highlight:Destroy()
+	s.HalfLight:Destroy()
 	s.Controls.Destroy()
 	Popup.Placing = false
 	ProximityPromptService.Enabled = true
@@ -1008,6 +1088,10 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 	highlight.Parent = Workspace.CurrentCamera
 
+	local halfLight = highlight:Clone()
+	halfLight.FillColor, halfLight.OutlineColor = BAD, BAD -- the same as paint(s, false)
+	halfLight.Parent = Workspace.CurrentCamera
+
 	local s: State = {
 		Tool = nil,
 		LastTool = nil,
@@ -1015,6 +1099,7 @@ function ZooPlacer.Start(tool: Tool?, onMenu: () -> ())
 		Turn = 0,
 		Ghost = nil,
 		Highlight = highlight,
+		HalfLight = halfLight,
 		Controls = controls,
 		Title = controls.Title,
 		Hint = controls.Hint,
