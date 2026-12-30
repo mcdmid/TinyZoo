@@ -145,6 +145,22 @@ Press **F** at a built enclosure for **Enclosure upgrades**:
   Decor is only for looks; animals walk round it. It saves per enclosure in `Plots[n].Decor`.
   The pieces come from `ReplicatedStorage > Assets > PenKit`, so the pen kit must be imported (below).
 
+### Combining two enclosures
+
+Two of the same enclosure placed exactly side by side on bought land can be joined into one (Build > Enclosures >
+**Combine two**, or **Combine** on the Decorate page). It costs `Config.CombineCostTimes` (2) times that enclosure's
+price. The fence between them opens and up to 8 animals share the whole place. Each half keeps its own plot
+number and decor grid in the save: the lead half (`Join`) has the sign and all the animals, the second half
+(`JoinedTo`) is only more room. It moves, turns and is removed as one, and can't be split again.
+
+The open-sided fences are their own small set, made by `blender/build_open_fences.py`. Combining stays hidden until
+they're imported:
+
+1. **Home** tab > **Import 3D**. Pick `art/export/openfences/OpenFences_All.fbx`. Untick **Merge Meshes**. **Import**.
+2. Click the imported model in the Explorer.
+3. In the Command Bar run `require(game.ServerScriptService.Server.StudioTools.OpenFencesSetup)()`, then **Ctrl+S**.
+   Output: `OpenFences ready in ReplicatedStorage > Assets: 21 pieces. Missing: none`.
+
 ## Land, build mode and the economy
 
 - **Amenities** (`src/shared/Amenities.luau`, `AmenityModels.luau`, `server/Services/AmenityService.luau`,

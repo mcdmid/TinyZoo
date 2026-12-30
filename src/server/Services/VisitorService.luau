@@ -362,6 +362,7 @@ local function watchPlot(v: Visitor, plot: number)
 		rare = rare or animal.Rarity == "Rare" or animal.Rarity == "Epic" or animal.Rarity == "Legendary"
 	end
 	-- The reaction comes first, then the coins (Cam: not every time).
+	centre = ZooPlots.Centres[ZooPlots.HalfNear(plot, v.Pos)] -- a combined one: the half in front of them
 	local look = Vector3.new(centre.X, v.Pos.Y, centre.Z)
 	faceAndWait(v, look, 0.4)
 	if rng:NextNumber() < Config.Visitors.Chatter.WatchChance then
@@ -550,7 +551,7 @@ local function runVisitor(v: Visitor, areas: { [string]: boolean })
 	-- is least crowded. Rarely the very nearest every time, so no two visitors walk the same loop.
 	local toSee: { number } = {}
 	for plot, area in ZooPlots.Area do
-		if areas[area] and data.Plots[tostring(plot)] then
+		if areas[area] and data.Plots[tostring(plot)] and ZooPlots.LeadOf(plot) == plot then
 			table.insert(toSee, plot)
 		end
 	end
@@ -566,8 +567,7 @@ local function runVisitor(v: Visitor, areas: { [string]: boolean })
 		local options: { Option } = {}
 		for i, plot in toSee do
 			local best = math.huge
-			local centre = ZooPlots.Centres[plot]
-			for _, cell in (if centre then PathGrid.ViewCells(grid, centre, ZooPlots.Size) else {}) do
+			for _, cell in PathGrid.PlotViewCells(grid, plot) do
 				best = math.min(best, PathGrid.Distance(reach, cell.Pos) or math.huge)
 			end
 			table.insert(options, { Index = i, Plot = plot, Dist = best })
@@ -584,13 +584,9 @@ local function runVisitor(v: Visitor, areas: { [string]: boolean })
 			continue
 		end
 		-- Where to stand: near, and away from anyone already watching.
-		local centre = ZooPlots.Centres[pick.Plot]
-		if not centre then
-			continue
-		end
 		local signAt = PlotService.SignAt(pick.Plot)
 		local bestCell, bestScore = nil, math.huge
-		for _, cell in PathGrid.ViewCells(grid, centre, ZooPlots.Size) do
+		for _, cell in PathGrid.PlotViewCells(grid, pick.Plot) do
 			local d = PathGrid.Distance(reach, cell.Pos)
 			-- Never stand in front of the enclosure's sign (Cam, 16 Dec round 4).
 			local bySign = signAt ~= nil and Vector2.new(cell.Pos.X - signAt.X, cell.Pos.Z - signAt.Z).Magnitude < 4
@@ -841,7 +837,7 @@ function wishList(data: PlayerData.Data): string?
 	for _, saved in data.Plots do
 		enclosures += 1
 		animals += #saved.Animals
-		room += math.max(0, Config.MaxAnimalsPerPen - #saved.Animals)
+		room += math.max(0, PlayerData.Capacity(saved) - #saved.Animals)
 		local pen = PenCatalog.ById[saved.Pen]
 		if pen and not zones[pen.Zone] then
 			zones[pen.Zone] = true

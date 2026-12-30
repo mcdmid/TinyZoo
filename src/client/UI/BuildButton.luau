@@ -106,7 +106,7 @@ function BuildButton.Start()
 		local menuOpen = false
 		local playerGui = player:FindFirstChildOfClass("PlayerGui")
 		if playerGui then
-			for _, name in { "UpgradesMenu", "GachaMenu", "BuildMenu", "LandMenu", "DecorPlacer", "ZooBuildMenu", "ZooPlacer" } do
+			for _, name in { "UpgradesMenu", "GachaMenu", "BuildMenu", "LandMenu", "DecorPlacer", "ZooBuildMenu", "ZooPlacer", "CombineMenu" } do
 				if playerGui:FindFirstChild(name) then
 					menuOpen = true
 				end

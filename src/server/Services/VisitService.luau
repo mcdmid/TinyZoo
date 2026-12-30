@@ -889,7 +889,10 @@ local function applyPending(player: Player)
 		return
 	end
 	local now = os.time()
-	for plot, minutes in data.PendingBoosts do
+	for given, minutes in data.PendingBoosts do
+		-- (The enclosure may have been combined with another since the token was given.)
+		local saved = data.Plots[given]
+		local plot = if saved and saved.JoinedTo then tostring(saved.JoinedTo) else given
 		local current = data.Boosts[plot]
 		local base = if current and current > now then current else now
 		data.Boosts[plot] = math.min(base + minutes * 60, now + Config.Boost.MaxMinutes * 60)
@@ -1182,6 +1185,7 @@ function VisitService.Start(serverMode: string)
 		return
 	end
 
+	PlotService.OnCombined(sparkleAll)
 	PlotService.SetGuestPrompt(function(player: Player, plot: number)
 		local _, msg = useToken(player, plot)
 		if msg then

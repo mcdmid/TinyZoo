@@ -33,11 +33,16 @@ export type Animal = {
 -- on their bought land and carry At (see src/shared/ZooLand.luau).
 export type Plot = {
 	Pen: string, -- PenCatalog id
-	Animals: { string }, -- animal ids living in it, max Config.MaxAnimalsPerPen
+	Animals: { string }, -- animal ids living in it, max PlayerData.Capacity
 	Decor: { { P: string, X: number, Z: number, L: number, T: number } }?, -- placed decor (see DecorKit)
 	Waiting: string?, -- a full enclosure's newly won animal, waiting to be released or swapped in
 	AutoSell: { string }?, -- rarities released straight away when won for this enclosure while it's full
 	At: { X: number, Z: number, T: number }?, -- placed enclosures: corner cell and sign side
+	-- Combined enclosures (30 Dec): two plots side by side act as one. The lead half (Join = the
+	-- second half's number) has the sign, all the animals and the gacha; the second half
+	-- (JoinedTo = the lead's number) keeps only its own decor.
+	Join: number?,
+	JoinedTo: number?,
 }
 
 export type Data = {
@@ -189,6 +194,23 @@ local function upgradeLand(data: any)
 	data.LandV = 2
 end
 
+-- A combined enclosure is only one if both halves say so. Anything else goes back to ordinary
+-- enclosures (none of their animals or decor are lost).
+local function checkJoins(data: any)
+	for k, saved in data.Plots do
+		local lead = if saved.JoinedTo then data.Plots[tostring(saved.JoinedTo)] else nil
+		if saved.JoinedTo and not (lead and lead.Join == tonumber(k) and lead.Pen == saved.Pen and lead.At and saved.At) then
+			saved.JoinedTo = nil
+		end
+	end
+	for k, saved in data.Plots do
+		local second = if saved.Join then data.Plots[tostring(saved.Join)] else nil
+		if saved.Join and not (second and second.JoinedTo == tonumber(k)) then
+			saved.Join = nil
+		end
+	end
+end
+
 -- Fill in any fields added since the player last saved.
 local function reconcile(data: any): Data
 	local fresh = defaultData()
@@ -205,6 +227,7 @@ local function reconcile(data: any): Data
 		data.LandV = 1
 	end
 	upgradeLand(data)
+	checkJoins(data)
 	return data :: Data
 end
 
@@ -515,6 +538,15 @@ end
 -- A brand-new save, not tied to anyone.
 function PlayerData.Blank(): Data
 	return defaultData()
+end
+
+-- How many animals can live in an enclosure: twice as many once it's combined with another.
+-- The second half holds none of its own.
+function PlayerData.Capacity(saved: Plot): number
+	if saved.JoinedTo then
+		return 0
+	end
+	return Config.MaxAnimalsPerPen * (if saved.Join then 2 else 1)
 end
 
 -- Reads another player's save without loading it as theirs (tour servers show an offline

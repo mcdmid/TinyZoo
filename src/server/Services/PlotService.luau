@@ -25,6 +25,7 @@ local DecorKit = require(Shared:WaitForChild("DecorKit"))
 local ZooPlots = require(Shared:WaitForChild("ZooPlots"))
 local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
 local ZooLand = require(Shared:WaitForChild("ZooLand"))
+local Economy = require(Shared:WaitForChild("Economy"))
 local DenDoors = require(Shared:WaitForChild("DenDoors"))
 local WoodSign = require(script.Parent:WaitForChild("WoodSign"))
 local AssetLibrary = require(script.Parent:WaitForChild("AssetLibrary"))
@@ -55,12 +56,15 @@ local tourName: string? = nil
 local plotModels: { [number]: Model } = {}
 local prompts: { [number]: ProximityPrompt } = {}
 local baseBoxes: { [number]: { AnimalService.Box } } = {} -- solid parts of the enclosure itself
+local decorBoxes: { [number]: { AnimalService.Box } } = {} -- the same with its decor, per half of a combined one
+local decorDens: { [number]: { AnimalService.Den } } = {}
 local baseDens: { [number]: { AnimalService.Den } } = {} -- sleeping dens built into a pen design
 local floorTiles: { [number]: { [number]: BasePart } } = {} -- per plot, per cell (x * 5 + z), for pools
 local busy: { [Player]: boolean } = {}
 local signs: { [number]: Model } = {}
 local beforeRender: { () -> () } = {} -- LandService lays the bought land before plots are built; AmenityService its amenities
 local landChanged: { () -> () } = {}
+local combined: { () -> () } = {} -- after two enclosures are combined (VisitService moves boost sparkles)
 local landRev = 0 -- goes up whenever paths, enclosures or buildings move (visitors re-read their routes)
 
 local function key(plot: number): string
@@ -158,17 +162,17 @@ function PlotService.UpdatePrompt(plot: number)
 		return
 	end
 	local pen = PenCatalog.ById[saved.Pen]
-	local count = AnimalService.Count(plot)
+	local count, most = AnimalService.Count(plot), PlayerData.Capacity(saved)
 	if sign then
-		WoodSign.SetText(sign, if pen then pen.ZoneName else "Enclosure", ("%d of %d animals"):format(count, Config.MaxAnimalsPerPen))
+		WoodSign.SetText(sign, if pen then pen.ZoneName else "Enclosure", ("%d of %d animals"):format(count, most))
 	end
-	prompt.ObjectText = ("%s (%d/%d)"):format(if pen then pen.Name else "Enclosure", count, Config.MaxAnimalsPerPen)
+	prompt.ObjectText = ("%s (%d/%d)"):format(if pen then pen.Name else "Enclosure", count, most)
 	-- What visitors from other zoos see instead (client Prompts reads these).
 	prompt:SetAttribute("GuestAction", "Use bronze token 🥉")
 	prompt:SetAttribute("GuestObject", ("%s  ·  x%d for %d min"):format(if pen then pen.Name else "Enclosure", Config.Boost.Multiplier, Config.Boost.Minutes))
 	prompt.ActionText = "Add an animal"
 	prompt.Enabled = true -- a full enclosure can still spin: the new animal is sold or swapped in
-	if count >= Config.MaxAnimalsPerPen then
+	if count >= most then
 		prompt.ActionText = "Spin again"
 	end
 end
@@ -313,18 +317,20 @@ local function buildDesign(source: Model, plot: number, model: Model): ({ BasePa
 	return parts, boxes
 end
 
--- Puts a PenCatalog piece list on the plot, turned to face the plot's visitors' path.
+-- Puts a PenCatalog piece list on the plot, turned to face the plot's visitors' path. One half of
+-- a combined enclosure gets the fence that's open to the other half.
 local function buildPieces(pen: PenCatalog.Pen, plot: number, model: Model): ({ BasePart }, { AnimalService.Box })
 	local centre = ZooPlots.Centres[plot]
-	local plotTurn = CFrame.Angles(0, math.rad(90 * ZooPlots.Turns[plot]), 0)
+	local open = ZooPlots.OpenSide(plot)
 	local parts, boxes = {}, {}
 	baseDens[plot] = {}
 	for _, piece in pen.Pieces do
-		local template = AssetLibrary.Get(piece.Name)
+		local name, at = PenCatalog.PieceAt(piece, centre, ZooPlots.Turns[plot], open, AssetLibrary.Find)
+		local template = AssetLibrary.Get(name)
 		if template then
 			local part = template:Clone()
 			part.Anchored = true
-			part.CFrame = CFrame.new(centre) * plotTurn * CFrame.new(piece.Offset) * CFrame.Angles(0, math.rad(90 * piece.Turn), 0)
+			part.CFrame = at
 			part.Parent = model
 			table.insert(parts, part)
 			if piece.Cell then
@@ -353,8 +359,10 @@ end
 -- hay bales on the fence line hid the fence).
 local FENCE_INSET = 0.95
 
-local function keepInsideFence(piece: Instance, frame: CFrame, cell: BasePart?)
+-- (Not on the side of a combined enclosure that's open to its other half: open, in the world.)
+local function keepInsideFence(piece: Instance, frame: CFrame, cell: BasePart?, open: Vector3)
 	local limit = ZooPlots.Size / 2 - FENCE_INSET
+	local gap = frame:VectorToObjectSpace(open)
 	for _, part in piece:GetDescendants() do
 		if not part:IsA("BasePart") or part == cell then
 			continue
@@ -378,7 +386,10 @@ local function keepInsideFence(piece: Instance, frame: CFrame, cell: BasePart?)
 			end
 			local centre = rel.Position:Dot(frameAxis)
 			local half = sizes[best] / 2
-			local lo, hi = math.max(centre - half, -limit), math.min(centre + half, limit)
+			local side = gap:Dot(frameAxis)
+			local least = if side < -0.5 then -math.huge else -limit
+			local most = if side > 0.5 then math.huge else limit
+			local lo, hi = math.max(centre - half, least), math.min(centre + half, most)
 			if (lo > centre - half + 0.01 or hi < centre + half - 0.01) and hi - lo > 0.2 then
 				newSize[best] = hi - lo
 				shift += frameAxis * ((lo + hi) / 2 - centre)
@@ -391,9 +402,8 @@ local function keepInsideFence(piece: Instance, frame: CFrame, cell: BasePart?)
 	end
 end
 
--- (Re)builds the player's decor pieces in a plot's enclosure and tells the animals what to
--- walk round. popItem makes that one piece bounce in.
-function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
+-- The decor of one plot (one half of a combined enclosure). RenderDecor below tells the animals.
+local function renderDecor(plot: number, popItem: DecorKit.Item?)
 	local model = plotModels[plot]
 	local saved = PlotService.GetPlot(plot)
 	if not model then
@@ -412,6 +422,21 @@ function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
 	local items = (if saved then saved.Decor else nil) or {}
 	-- Pool blocks replace their cell's floor tile.
 	local pools = DecorKit.PoolCells(items)
+	-- In a combined enclosure, pools on either side of the join run into each other.
+	local openSide = ZooPlots.OpenSide(plot)
+	local openTo = if openSide then ZooAreas.PathDirection(openSide) else Vector3.zero
+	local other = ZooPlots.OtherHalf(plot)
+	local otherSaved = if other then PlotService.GetPlot(other) else nil
+	local otherFrame = if other then PlotService.Frame(other) else nil
+	local otherPools = if otherSaved then DecorKit.PoolCells(otherSaved.Decor or {}) else {}
+	local function poolBeside(at: Vector3): boolean
+		if not otherFrame then
+			return false
+		end
+		local p = otherFrame:PointToObjectSpace(at)
+		local cx, cz = math.floor((p.X + ZooPlots.Size / 2) / 5), math.floor((p.Z + ZooPlots.Size / 2) / 5)
+		return cx >= 0 and cx < 5 and cz >= 0 and cz < 5 and otherPools[cx * 5 + cz] == true
+	end
 	for k, tile in floorTiles[plot] or {} do
 		tile.Transparency = if pools[k] then 1 else 0
 		tile.CanCollide = not pools[k]
@@ -438,7 +463,7 @@ function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
 		piece:PivotTo(placed)
 		local pool = DecorKit.Pool(item.P)
 		if not pool then
-			keepInsideFence(piece, frame, cell)
+			keepInsideFence(piece, frame, cell, openTo)
 		end
 		if pool then
 			cell.CanQuery = true -- so pick up mode can click it
@@ -447,7 +472,9 @@ function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
 			for turn, step in { { 0, 1 }, { 1, 0 }, { 0, -1 }, { -1, 0 } } do
 				local nx, nz = item.X + step[1], item.Z + step[2]
 				local inside = nx >= 0 and nx < 5 and nz >= 0 and nz < 5
-				if wallTemplate and not (inside and pools[nx * 5 + nz]) then
+				local joined = if inside then pools[nx * 5 + nz] == true
+					else poolBeside((frame * CFrame.new((nx + 0.5) * 5 - ZooPlots.Size / 2, 0, (nz + 0.5) * 5 - ZooPlots.Size / 2)).Position)
+				if wallTemplate and not joined then
 					local wall = wallTemplate:Clone()
 					wall.Anchored = true
 					wall.CFrame = placed * CFrame.Angles(0, math.rad(90 * (turn - 1)), 0) * CFrame.new(pool.Wall.Offset)
@@ -494,8 +521,29 @@ function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
 		piece.Parent = folder
 	end
 	folder.Parent = model
-	AnimalService.SetObstacles(plot, boxes)
-	AnimalService.SetDens(plot, dens)
+	decorBoxes[plot], decorDens[plot] = boxes, dens
+end
+
+-- (Re)builds the player's decor pieces in a plot's enclosure and tells the animals what to
+-- walk round, in both halves if it's a combined one. popItem makes that one piece bounce in.
+function PlotService.RenderDecor(plot: number, popItem: DecorKit.Item?)
+	renderDecor(plot, popItem)
+	local other = ZooPlots.OtherHalf(plot)
+	if other and next(floorTiles[other] or {}) then
+		renderDecor(other, nil) -- pools: the one next door may gain or lose a mud wall
+	end
+	local boxes: { AnimalService.Box }, dens: { AnimalService.Den } = {}, {}
+	for _, n in ZooPlots.Halves(plot) do
+		for _, box in decorBoxes[n] or {} do
+			table.insert(boxes, box)
+		end
+		for _, den in decorDens[n] or {} do
+			table.insert(dens, den)
+		end
+	end
+	local lead = ZooPlots.LeadOf(plot)
+	AnimalService.SetObstacles(lead, boxes)
+	AnimalService.SetDens(lead, dens)
 end
 
 -- Rebuilds one plot from the owner's save. With pop, the enclosure bounces in, rippling
@@ -510,6 +558,7 @@ local function renderPlot(plot: number, pop: boolean)
 	signs[plot] = nil
 	AnimalService.ClearPen(plot)
 	floorTiles[plot] = {}
+	decorBoxes[plot], decorDens[plot] = nil, nil
 	if not PlotService.IsOpen(plot) then
 		return -- still a field (LandService)
 	end
@@ -524,26 +573,30 @@ local function renderPlot(plot: number, pop: boolean)
 	-- The plot's sign, a block in from the corner, facing the path. On a built enclosure it hangs
 	-- on the fence (outer face 12.19 studs from the middle), never on the path (Cam, 18 Dec); on an
 	-- empty plot it stands just inside the edge. Its prompt is on the board: walk up to it.
+	-- The second half of a combined enclosure has none: the lead half's sign is for both.
+	local isLead = ZooPlots.LeadOf(plot) == plot
 	local turn = ZooPlots.Turns[plot]
 	local out = ZooAreas.PathDirection(turn)
 	local along = ZooAreas.PathDirection(turn + 1)
 	local built = PlotService.GetPlot(plot) ~= nil
-	local signAt = centre + out * (ZooPlots.Size / 2 + (if built then 0.05 else -0.7)) - along * 7.5
-	local sign, anchor = WoodSign.Build(signAt, out, "Empty plot", "Build here!", false, built)
-	sign.Name = "PlotSign"
-	sign.Parent = model
-	signs[plot] = sign
+	if isLead then
+		local signAt = centre + out * (ZooPlots.Size / 2 + (if built then 0.05 else -0.7)) - along * 7.5
+		local sign, anchor = WoodSign.Build(signAt, out, "Empty plot", "Build here!", false, built)
+		sign.Name = "PlotSign"
+		sign.Parent = model
+		signs[plot] = sign
 
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.KeyboardKeyCode = Enum.KeyCode.E
-	prompt.MaxActivationDistance = 7 -- close to the sign only (Cam, 22 Dec: it showed from the middle of the path)
-	prompt.RequiresLineOfSight = false
-	prompt.HoldDuration = 0
-	prompt.Parent = anchor
-	prompts[plot] = prompt
-	prompt.Triggered:Connect(function(player)
-		PlotService.OnPrompt(player, plot)
-	end)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.MaxActivationDistance = 7 -- close to the sign only (Cam, 22 Dec: it showed from the middle of the path)
+		prompt.RequiresLineOfSight = false
+		prompt.HoldDuration = 0
+		prompt.Parent = anchor
+		prompts[plot] = prompt
+		prompt.Triggered:Connect(function(player)
+			PlotService.OnPrompt(player, plot)
+		end)
+	end
 
 	-- (No second "Upgrades" prompt any more, Cam 16 Dec: decorating is in the Build menu and
 	-- gacha luck is in the gacha box.)
@@ -571,27 +624,31 @@ local function renderPlot(plot: number, pop: boolean)
 			model:SetAttribute("PopAt", startAt)
 		end
 		model:SetAttribute("Pen", saved.Pen) -- the Build button reads this
-		AnimalService.SetPen(plot, centre, ZooPlots.Size, boxes)
+		-- A combined enclosure is one big pen, with all its animals in it, run by its lead half.
+		local middle, size = ZooPlots.Whole(plot)
+		if isLead then
+			AnimalService.SetPen(plot, middle, size, boxes, PlayerData.Capacity(saved))
+		end
 		local water = Config.WaterTanks[pen.Zone]
-		if water then
+		if water and isLead then
 			-- The coral reef is a water tank (Cam, 20 Dec): see-through blue water filling the
 			-- glass walls, and its sea animals swim in it.
-			local inner = ZooPlots.Size - 1
+			local inner = size - Vector3.new(1, 0, 1)
 			local body = Instance.new("Part")
 			body.Name = "Water"
 			body.Anchored, body.CanCollide, body.CanQuery, body.CanTouch, body.CastShadow = true, false, false, false, false
 			body.Material = Enum.Material.SmoothPlastic
 			body.Color = water.Colour
 			body.Transparency = water.Transparency
-			body.Size = Vector3.new(inner, water.Depth, inner)
-			body.CFrame = CFrame.new(centre + Vector3.new(0, water.Depth / 2, 0))
+			body.Size = Vector3.new(inner.X, water.Depth, inner.Z)
+			body.CFrame = CFrame.new(middle + Vector3.new(0, water.Depth / 2, 0))
 			body.Parent = model
 			local surface = body:Clone()
 			surface.Name = "WaterSurface"
 			surface.Color = water.Surface
 			surface.Transparency = water.SurfaceTransparency
-			surface.Size = Vector3.new(inner, 0.15, inner)
-			surface.CFrame = CFrame.new(centre + Vector3.new(0, water.Depth + 0.05, 0))
+			surface.Size = Vector3.new(inner.X, 0.15, inner.Z)
+			surface.CFrame = CFrame.new(middle + Vector3.new(0, water.Depth + 0.05, 0))
 			surface.Parent = model
 			AnimalService.SetWater(plot, true)
 		end
@@ -599,8 +656,10 @@ local function renderPlot(plot: number, pop: boolean)
 		model.Parent = root
 		plotModels[plot] = model
 		PlotService.RenderDecor(plot, nil)
-		for _, id in saved.Animals do
-			AnimalService.AddAnimal(plot, id, false)
+		if isLead then
+			for _, id in saved.Animals do
+				AnimalService.AddAnimal(plot, id, false)
+			end
 		end
 	else
 		MapBuilder.SetPlotGround(plot, true)
@@ -718,7 +777,8 @@ function PlotService.PlaceEnclosure(player: Player, penId: unknown, cx: unknown,
 	return true, n
 end
 
--- Moves a placed enclosure, animals, decor and all, to a new spot on bought land (free).
+-- Moves a placed enclosure, animals, decor and all, to a new spot on bought land (free). A
+-- combined one moves and turns as one; the spot is its lead half's.
 function PlotService.MoveEnclosure(player: Player, plotArg: unknown, cx: unknown, cz: unknown, turn: unknown): (boolean, string?)
 	if player ~= owner then
 		return false, "Only the zoo's owner can build here."
@@ -728,27 +788,110 @@ function PlotService.MoveEnclosure(player: Player, plotArg: unknown, cx: unknown
 		return if type(v) == "number" and v == v and v % 1 == 0 and math.abs(v) < 1000 then v else nil
 	end
 	local plot, x, z, t = int(plotArg), int(cx), int(cz), int(turn)
+	plot = if plot then ZooPlots.LeadOf(plot) else nil
 	local saved = if data and plot then data.Plots[key(plot)] else nil
-	if not data or not saved or not saved.At or not x or not z or not t or t < 0 or t > 3 then
+	if not data or not saved or not saved.At or not plot or not x or not z or not t or t < 0 or t > 3 then
 		return false, "Only enclosures on your own land can be moved."
 	end
 	if busy[player] then
 		return false, "One moment..."
 	end
-	local ok, err = ZooLand.CheckEnclosure(ZooLand.FromData(data), x, z, t, plot)
+	local state = ZooLand.FromData(data)
+	local ok, err = ZooLand.CheckMove(state, plot, x, z, t)
 	if not ok then
 		return false, err
 	end
 	busy[player] = true
 	clearPathsUnder(player, data, x, z)
+	local second = saved.Join
+	local other = if second then data.Plots[key(second)] else nil
+	if second and other then
+		local to = ZooLand.SecondAt(state.Plots[plot], state.Plots[second], x, z, t)
+		clearPathsUnder(player, data, to.X, to.Z)
+		other.At = { X = to.X, Z = to.Z, T = to.T }
+	end
 	saved.At = { X = x, Z = z, T = t }
 	PlotService.SyncLand()
 	for _, fn in landChanged do
 		fn()
 	end
-	renderPlot(plot :: number, true)
+	if second then
+		renderPlot(second, true)
+	end
+	renderPlot(plot, true)
 	busy[player] = nil
 	return true, nil
+end
+
+-- Combines two matching enclosures that stand side by side into one (Nikki and Cam, 30 Dec): the
+-- fence between them comes down, and the animals of both share the whole of it. The lead half
+-- keeps its sign. Costs PenCatalog.CombineCost.
+function PlotService.Combine(player: Player, lead: number, second: number): (boolean, string?)
+	if player ~= owner then
+		return false, "Only the zoo's owner can build here."
+	end
+	local data = PlayerData.Get(player)
+	if not data or busy[player] then
+		return false, "One moment..."
+	end
+	local ok, err = ZooLand.CheckCombine(ZooLand.FromData(data), lead, second)
+	if not ok then
+		return false, err
+	end
+	local a, b = data.Plots[key(lead)], data.Plots[key(second)]
+	local pen = PenCatalog.ById[a.Pen]
+	if a.Pen ~= b.Pen or not pen then
+		return false, "Only two of the same enclosure can be combined."
+	end
+	if not PenCatalog.CanCombine(pen) then
+		return false, "Combining isn't ready for this enclosure yet."
+	end
+	local cost = PenCatalog.CombineCost(pen)
+	if not PlayerData.SpendCoins(player, cost, "Combine") then
+		return false, ("You need %s coins to combine these."):format(Economy.Format(cost))
+	end
+	busy[player] = true
+	-- A gacha animal still waiting for a choice in either is released for its usual coins.
+	for _, saved in { a, b } do
+		if saved.Waiting then
+			for _, animal in AnimalCatalog do
+				if animal.Id == saved.Waiting then
+					PlayerData.AddCoins(player, Economy.SellValue(animal.Rarity), "SellAnimal")
+				end
+			end
+			saved.Waiting = nil
+		end
+	end
+	for _, id in b.Animals do
+		table.insert(a.Animals, id)
+	end
+	b.Animals = {}
+	b.AutoSell = nil
+	a.Join, b.JoinedTo = second, lead
+	-- Visitors' boosts (and an old gift's lucky rolls) on the second half carry on for the whole.
+	local leadKey, secondKey = key(lead), key(second)
+	for _, boosts in { data.Boosts, data.PendingBoosts } do
+		if boosts[secondKey] then
+			boosts[leadKey] = math.max(boosts[leadKey] or 0, boosts[secondKey])
+			boosts[secondKey] = nil
+		end
+	end
+	if data.LuckyRolls and data.LuckyRolls.Plot == secondKey then
+		data.LuckyRolls.Plot = leadKey
+	end
+	PlotService.SyncLand()
+	renderPlot(second, true)
+	renderPlot(lead, true)
+	for _, fn in combined do
+		fn()
+	end
+	PlayerData.Refresh(player)
+	busy[player] = nil
+	return true, nil
+end
+
+function PlotService.OnCombined(fn: () -> ())
+	table.insert(combined, fn)
 end
 
 -- Runs fn after enclosures are placed or taken down (LandService re-lays the grass).
@@ -818,17 +961,22 @@ function PlotService.RemoveEnclosure(player: Player, plot: number): (boolean, an
 	if player ~= owner then
 		return false, "Only the zoo's owner can do that."
 	end
+	plot = ZooPlots.LeadOf(plot) -- a combined one comes down whole
 	local data = PlayerData.Get(player)
 	local saved = if data then data.Plots[key(plot)] else nil
 	if not data or not saved or busy[player] then
 		return false, "There's no enclosure there."
 	end
 	busy[player] = true
+	local second = saved.Join
+	local other = if second then data.Plots[key(second)] else nil
 	local refund = 0
-	for _, item in saved.Decor or {} do
-		local info = DecorKit.Info(item.P)
-		if info then
-			refund += math.floor(info.Price * Config.Decor.RefundShare)
+	for _, decor in { saved.Decor or {}, if other then other.Decor or {} else {} } do
+		for _, item in decor do
+			local info = DecorKit.Info(item.P)
+			if info then
+				refund += math.floor(info.Price * Config.Decor.RefundShare)
+			end
 		end
 	end
 	local rarityById: { [string]: string } = {}
@@ -853,6 +1001,9 @@ function PlotService.RemoveEnclosure(player: Player, plot: number): (boolean, an
 		end
 	end
 	data.Plots[key(plot)] = nil
+	if second then
+		data.Plots[key(second)] = nil
+	end
 	if refund > 0 then
 		PlayerData.AddCoins(player, refund, "RemoveEnclosure")
 	end
@@ -864,6 +1015,9 @@ function PlotService.RemoveEnclosure(player: Player, plot: number): (boolean, an
 		end
 	end
 	renderPlot(plot, false)
+	if second then
+		renderPlot(second, false)
+	end
 	PlayerData.Refresh(player)
 	busy[player] = nil
 	return true, { Stored = stored, Released = released, Refund = refund }
@@ -874,6 +1028,7 @@ function PlotService.FromAnimalHouse(player: Player, plot: number, index: number
 	if player ~= owner then
 		return false, "Only the zoo's owner can do that."
 	end
+	plot = ZooPlots.LeadOf(plot)
 	local data = PlayerData.Get(player)
 	local saved = if data then data.Plots[key(plot)] else nil
 	local pen = if saved then PenCatalog.ById[saved.Pen] else nil
@@ -881,7 +1036,7 @@ function PlotService.FromAnimalHouse(player: Player, plot: number, index: number
 	if not data or not saved or not pen or not entry then
 		return false, "Something went wrong."
 	end
-	if #saved.Animals >= Config.MaxAnimalsPerPen then
+	if #saved.Animals >= PlayerData.Capacity(saved) then
 		return false, "This enclosure is full."
 	end
 	local zone: string? = nil

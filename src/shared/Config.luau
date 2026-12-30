@@ -26,6 +26,9 @@ Config.Zones = {
 -- Each device glides them in between (client/World/SmoothMoves.luau).
 Config.MoveSendRate = 20
 Config.MaxAnimalsPerPen = 4
+-- Combining two matching enclosures side by side costs this many times that enclosure's price
+-- (Cam, 30 Dec: something to save for). The combined one holds both enclosures' animals.
+Config.CombineCostTimes = 2
 
 -- The Blender models come into Roblox facing -Z, so walking code turns them this much
 -- extra to make them face the way they move.

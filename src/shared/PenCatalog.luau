@@ -29,7 +29,11 @@ export type Pen = {
 	Theme: string?, -- pen kit zone (Assets > PenKit) its decor pieces come from, e.g. "Garden"
 }
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(script.Parent:WaitForChild("Config"))
 local EnclosureSet = require(script.Parent:WaitForChild("EnclosureSet"))
+local OpenFenceSet = require(script.Parent:WaitForChild("OpenFenceSet"))
 local Economy = require(script.Parent:WaitForChild("Economy"))
 
 local FENCE: Piece = { Name = "GardenFence", Offset = Vector3.new(0, 3.594, 0.156), Turn = 0 }
@@ -142,7 +146,6 @@ end
 -- Config.Dev.AllEnclosures offers all 20.
 function PenCatalog.Choices(tutorialDone: boolean, nextZone: number?): { string }
 	local RunService = game:GetService("RunService")
-	local Config = require(script.Parent:WaitForChild("Config"))
 	if not tutorialDone then
 		return PenCatalog.StarterChoices
 	end
@@ -154,6 +157,38 @@ function PenCatalog.Choices(tutorialDone: boolean, nextZone: number?): { string 
 		end
 	end
 	return list
+end
+
+-- Coins to combine two of these enclosures into one.
+function PenCatalog.CombineCost(pen: Pen): number
+	return pen.Cost * Config.CombineCostTimes
+end
+
+-- Can two of these be combined? Only the zone enclosures, once their open-sided fences
+-- (Assets > OpenFences) are imported.
+function PenCatalog.CanCombine(pen: Pen): boolean
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local any = false
+	for _, piece in pen.Pieces do
+		local open = OpenFenceSet[piece.Name]
+		if open then
+			if not (assets and assets:FindFirstChild(open.Name, true)) then
+				return false
+			end
+			any = true
+		end
+	end
+	return any
+end
+
+-- Where a piece of an enclosure goes. open: the side that's open to the other half of a combined
+-- enclosure (quarter turns, world): its fence is swapped for the open one, if find has it.
+function PenCatalog.PieceAt(piece: Piece, centre: Vector3, turn: number, open: number?, find: (string) -> BasePart?): (string, CFrame)
+	local swap = if open then OpenFenceSet[piece.Name] else nil
+	if open and swap and find(swap.Name) then
+		return swap.Name, CFrame.new(centre) * CFrame.Angles(0, math.rad(90 * open), 0) * CFrame.new(swap.Offset)
+	end
+	return piece.Name, CFrame.new(centre) * CFrame.Angles(0, math.rad(90 * turn), 0) * CFrame.new(piece.Offset) * CFrame.Angles(0, math.rad(90 * piece.Turn), 0)
 end
 
 -- The highest zone a player can build: one past the highest zone among their enclosures.
