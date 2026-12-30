@@ -11,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Economy = require(Shared:WaitForChild("Economy"))
 local PenCatalog = require(Shared:WaitForChild("PenCatalog"))
+local ZooAreas = require(Shared:WaitForChild("ZooAreas"))
 local ZooLand = require(Shared:WaitForChild("ZooLand"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Popup = require(script.Parent:WaitForChild("Popup"))
@@ -56,17 +57,12 @@ function CombineMenu.Find(plot: number?): { Pair }
 		Paths = (ZooLand.DecodePaths(root:GetAttribute("Paths") :: string?)),
 		PathStyles = {},
 		PathTurns = {},
-		Owned = {},
+		Owned = ZooAreas.Owned(Players.LocalPlayer:GetAttribute("Areas") :: string?),
 		Amenities = {},
 		Decor = {},
 	} :: ZooLand.State
 	local character = Players.LocalPlayer.Character
 	local me = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	-- The one whose sign a path runs past keeps its sign.
-	local function signOnPath(n: number): boolean
-		local p = ZooLand.SignPoint(plots[n])
-		return state.Paths[ZooLand.Key(ZooLand.CellOf(p.X, p.Z))] == true
-	end
 	local list: { Pair } = {}
 	for a in plots do
 		for b in plots do
@@ -76,7 +72,10 @@ function CombineMenu.Find(plot: number?): { Pair }
 			if a < b and (plot == nil or plot == a or plot == b) and pen and modelB and modelB:GetAttribute("Pen") == penId
 				and PenCatalog.CanCombine(pen) then
 				local lead, second = a, b
-				if (plot == b and signOnPath(a) == signOnPath(b)) or (signOnPath(b) and not signOnPath(a)) then
+				-- The one whose sign is on the better side keeps it: by a path, or at least not
+				-- squeezed against the land's edge.
+				local signA, signB = ZooLand.SignSide(state, plots[a]), ZooLand.SignSide(state, plots[b])
+				if signB > signA or (plot == b and signA == signB) then
 					lead, second = b, a
 				end
 				-- A sign facing the other enclosure can't stay: then the other one keeps its sign.
