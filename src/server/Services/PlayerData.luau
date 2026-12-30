@@ -207,6 +207,12 @@ local function checkJoins(data: any)
 		local second = if saved.Join then data.Plots[tostring(saved.Join)] else nil
 		if saved.Join and not (second and second.JoinedTo == tonumber(k)) then
 			saved.Join = nil
+		elseif second then
+			-- (A server still on an older version may have let animals into the second half.)
+			for _, id in second.Animals do
+				table.insert(saved.Animals, id)
+			end
+			second.Animals = {}
 		end
 	end
 end
