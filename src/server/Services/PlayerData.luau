@@ -474,7 +474,12 @@ local function load(player: Player)
 		if StoreVideo.On() then
 			-- Filming the store video: the showcase zoo, in memory only.
 			local FilmZoo = require(script.Parent.Parent:WaitForChild("StudioTools"):WaitForChild("FilmZoo")) :: any
-			data = FilmZoo.Fill(data)
+			if StoreVideo.TikTok() then
+				local TikTokZoos = require(script.Parent.Parent:WaitForChild("StudioTools"):WaitForChild("TikTokZoos")) :: any
+				data = TikTokZoos.Fill(data, StoreVideo.Mode())
+			else
+				data = FilmZoo.Fill(data)
+			end
 		end
 	end
 	if player.Parent == nil then

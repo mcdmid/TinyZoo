@@ -109,7 +109,7 @@ function Popup.Open(name: string, width: number, height: number, options: Option
 	fit.Parent = holder
 	local camera = Workspace.CurrentCamera
 	local function target(): number
-		local view = camera.ViewportSize
+		local view = StoreVideo.Frame(camera.ViewportSize) -- (Studio only: TikTok films an upright strip)
 		local phone = Theme.IsPhone()
 		local margin = if phone then PHONE_MARGIN else MARGIN
 		local overhang = if phone then PHONE_OVERHANG else OVERHANG
