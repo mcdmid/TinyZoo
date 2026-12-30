@@ -38,18 +38,21 @@ Config.ModelFacingYaw = math.pi
 -- ~40 min, all 20 zones after ~44 hours of play.
 Config.ZonePrices = {
 	-- Cam (16 Dec): Farm enclosure 300, Farm spins 150. Building a Farm opens zones 1-10,
-	-- each pricier than the last, so the 10th (now 140,000) is something to save for.
+	-- each pricier than the last, so the 10th (now 153,000) is something to save for.
 	-- Cam (16 Dec 23:05): all 20 zones should take about 40 hours, leaving time to decorate
 	-- and roll the gacha. From zone 12 the curve grows 2.4x a zone. (30 Dec's higher prices
 	-- below take that to roughly 90 hours.)
 	-- Cam (30 Dec), after Nikki's play-test ("progression was too quick"): Pond costs double and
 	-- Woodland and everything after it triple. Times multiplies the curve above from zone From
 	-- on: First times at zone From, rising evenly to Last times at zone Until and staying there.
+	-- Prices then round up to the next hundred (Cam, 30 Dec), apart from Garden: at 100 a new
+	-- player couldn't afford it and an animal.
 	-- Income isn't tied to these prices, so this really does slow things down (compare old and
 	-- new with tools/economy_sim.py).
 	Enclosure = {
 		First = 10, Second = 300, Growth = 1.9, LateFrom = 11, LateGrowth = 2.4,
 		Times = { From = 3, First = 2, Until = 4, Last = 3 },
+		RoundUpTo = 100,
 	},
 	Spin = { First = 60, Second = 150, Growth = 1.6 },
 	-- Visitors pay more to watch animals in pricier enclosures (zone by zone), on top of rarity.

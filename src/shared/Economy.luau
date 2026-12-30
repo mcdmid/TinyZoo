@@ -24,7 +24,8 @@ end
 
 -- Zone 1 costs First, zone 2 Second, then each zone Growth times the last. From zone LateFrom
 -- on (if set) each grows by LateGrowth instead, to pace out the end game. Times (if set) makes
--- the zones from Times.From on cost more: Times.First times that, rising evenly to Times.Last.
+-- the zones from Times.From on cost more: Times.First times that (rounded) price, rising evenly
+-- to Times.Last.
 type Times = { From: number, First: number, Until: number, Last: number }
 
 local function zonePrice(price: { First: number, Second: number, Growth: number }, n: number): number
@@ -36,12 +37,15 @@ local function zonePrice(price: { First: number, Second: number, Growth: number 
 	if from and late and n > from then
 		cost = price.Second * price.Growth ^ (from - 2) * late ^ (n - from)
 	end
+	cost = Economy.Nice(cost)
 	local times: Times? = (price :: any).Times
 	if times and n >= times.From then
 		local t = math.min(1, (n - times.From) / (times.Until - times.From))
-		cost *= times.First + (times.Last - times.First) * t
+		cost = math.floor(cost * (times.First + (times.Last - times.First) * t) + 0.5)
 	end
-	return Economy.Nice(cost)
+	-- RoundUpTo (if set): up to the next hundred, say. Zone 1 keeps its exact price.
+	local up: number? = (price :: any).RoundUpTo
+	return if up then math.ceil(cost / up) * up else cost
 end
 
 function Economy.EnclosureCost(zone: string): number

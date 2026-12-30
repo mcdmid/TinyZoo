@@ -17,7 +17,7 @@ Visitors arrive at the zoo rating per minute (times word of mouth), but no more 
 visitor cap allows (cap / time one visitor takes to walk round). Walking time is calibrated
 on Cam's 16 Dec log: cap 15, rating 76, ~16 visitors a minute, ~2,600 coins a minute at 29 min.
 """
-import argparse, random
+import argparse, math, random
 
 # ---- copied from Config.luau ------------------------------------------------------------
 STARTING_COINS = 100
@@ -35,6 +35,7 @@ ENCLOSURE_LATE_FROM, ENCLOSURE_LATE_GROWTH = 11, 2.4
 # 30 Dec: zones from ENCLOSURE_TIMES_FROM on cost FIRST times that curve, rising evenly to LAST.
 ENCLOSURE_TIMES_FROM, ENCLOSURE_TIMES_UNTIL = 3, 4
 ENCLOSURE_TIMES_FIRST, ENCLOSURE_TIMES_LAST = 2, 3
+ENCLOSURE_ROUND_UP_TO = 100  # not zone 1
 SPIN_FIRST, SPIN_SECOND, SPIN_GROWTH = 60, 150, 1.6
 VIEW_GROWTH = 1.5
 RELEASE = {"Common": 15, "Uncommon": 25, "Rare": 50, "Epic": 100, "Legendary": 200}
@@ -93,7 +94,9 @@ def enclosure_cost(z, old=False):
                  * ENCLOSURE_LATE_GROWTH ** (z - ENCLOSURE_LATE_FROM))
     else:
         price = zone_curve(ENCLOSURE_FIRST, ENCLOSURE_SECOND, ENCLOSURE_GROWTH, z)
-    return nice(price if old else price * enclosure_times(z))
+    if old or z == 1:
+        return nice(price)
+    return math.ceil(round(nice(price) * enclosure_times(z)) / ENCLOSURE_ROUND_UP_TO) * ENCLOSURE_ROUND_UP_TO
 
 
 def land_cost(i, old=False):
