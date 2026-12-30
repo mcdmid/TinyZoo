@@ -30,6 +30,62 @@ GAP = 32  # path between pens (2 blocks)
 PATH = PZ.C('#e2aa78', '#cf956a', '#efc093')
 GRASS = PZ.C('#84c864', '#74b858', '#98d676', '#ffd84d')
 FAST = '--fast' in sys.argv
+# Renders are made at SUPER x 1920x1080 and shrunk by tools/store_art.py, so voxel edges stay crisp
+# after Roblox recompresses the upload (Cam, 21 Dec: thumbnails looked low quality).
+SUPER = 1 if FAST else 1.5
+RES = (int(1920 * SUPER), int(1080 * SUPER))
+SAMPLES = 12 if FAST else 64
+
+_KIT = {}
+
+
+def kit_piece(name):
+    """A pen kit piece exactly as the game imports it (build_penkit.kit())."""
+    if not _KIT:
+        import build_penkit as K
+        for p in K.kit():
+            _KIT[p.name] = p
+    return _KIT.get(name)
+
+
+def game_pen(w, zi, ox, oy, animals=(0, 1, 3), top=9):
+    """One enclosure as players build it in the game: the bought zone floor and fence, a lookout
+    platform, den, climb blocks and props from that zone's pen kit, and its animals."""
+    import build_enclosures as BE
+    import build_penkit as K
+    import platforms as PL
+    z = K.ZONES[zi]
+    key = z['key']
+    for (x, y, zz), c in BE.floor(z, zi).d.items():
+        w.d[(ox + x, oy + y, TOP + zz)] = c
+    for (x, y, zz), c in BE.fence(z).d.items():
+        w.d[(ox + x, oy + y, TOP + zz)] = c
+
+    def put(short, cx, cy, z0=0):
+        p = kit_piece('%s_%s' % (key, short))
+        if p is None:
+            return None
+        for (x, y, zz), c in p.d.items():
+            w.d[(ox + cx * N + x, oy + cy * N + y, TOP + z0 + zz)] = c
+        return p
+    put('Platform', 3, 3)
+    put('Den', 0, 4)
+    put('Climb', 0, 3)
+    put('ClimbHalf', 1, 4)
+    if key == 'Pond':
+        for cx, cy in ((1, 1), (2, 1), (1, 2)):
+            put('Water', cx, cy, -N)
+    props = [nm for nm in z['props'] if nm not in K.SMALL]
+    small = [nm for nm in z['props'] if nm in K.SMALL]
+    if props:
+        put(props[0], 2, 4)
+    if small:
+        put(small[0], 4, 1)
+        put(small[-1], 0, 1)
+    _, stand, _ = PL.fitted(key, zi)
+    for i, (idx, ax, ay) in enumerate(zip(animals, (14, 44, 26), (20, 22, 38))):
+        PZ.animal(w, idx, zi, ox + ax, oy + ay, TOP)
+    PZ.animal(w, top, zi, ox + 3 * N + 8, oy + 3 * N + 6, TOP + stand)
 
 
 def pen(w, zi, ox, oy, level=2):
@@ -87,7 +143,7 @@ def zoo_scene():
     for r in range(2):
         for c in range(3):
             ox, oy = c * step, r * step
-            pen(w, zones[r][c], ox, oy)
+            game_pen(w, zones[r][c], ox, oy)
     for x in range(-32, W + 32):
         for y in range(-48, Hh + 32):
             inside = any(c * step <= x < c * step + S and r * step <= y < r * step + S for r in range(2) for c in range(3))
@@ -106,21 +162,25 @@ def zoo_scene():
         visitor(w, i, x, y, turn=rng.choice([0, 0, 1, 3]))
     # buildings and decor outside the pens
     thing(w, BL.snack_stall(), W + 40, 40)
-    thing(w, BL.ice_cream_cart(), -80, 30)
-    thing(w, DI.palm_tree(), -90, -60)
-    thing(w, DI.blossom_tree(), W + 40, Hh - 40)
+    thing(w, BL.ice_cream_cart_v2(), -80, 30)
+    thing(w, DI.palm_tree_v2(), -90, -60)
+    thing(w, DI.blossom_tree_v2(), W + 40, Hh - 40)
     thing(w, DI.flower_bush(), -60, Hh - 30)
-    thing(w, DI.log_bench(), 100, -62)
+    thing(w, DI.log_bench_v2(), 100, -62)
     thing(w, DI.balloon_cart(), 180, -66)
-    thing(w, DI.lantern_post(), 20, -62)
-    thing(w, DI.lantern_post(), W - 20, -62)
+    thing(w, DI.lamp_post(), 20, -62)
+    thing(w, DI.lamp_post(), W - 20, -62)
     thing(w, DI.flower_bush(), 260, -64)
+    # redone decor and buildings (Cam's 21 Dec art pass)
+    thing(w, DI.fountain_v2(), S, S)
+    thing(w, DI.park_bench_v2(), 2 * step - 26, -64)
+    thing(w, DI.round_tree_v2(), W + 70, -40)
     return w, W, Hh
 
 
 def render_zoo(out, close=False):
     lib.reset()
-    lib.setup_scene(res=(1920, 1080), samples=12 if FAST else 48, floor='#84c864', bg='#cfe6f5')
+    lib.setup_scene(res=RES, samples=SAMPLES, floor='#84c864', bg='#cfe6f5')
     w, W, Hh = zoo_scene()
     lib.build(w, 'Zoo', water=B.WATER_COLS)
     cx, cy = W / 2 * lib.V, Hh / 2 * lib.V
@@ -166,7 +226,7 @@ def lineup(rows):
 
 def render_lineup(out, rows, fname, samples):
     lib.reset()
-    lib.setup_scene(res=(1920, 1080), samples=samples, floor='#bfe6c4', bg='#bfe6c4')
+    lib.setup_scene(res=RES, samples=samples, floor='#bfe6c4', bg='#bfe6c4')
     w, width, deep = lineup(rows)
     lib.build(w, 'Lineup')
     lib.camera((width / 2 * lib.V, deep / 2 * lib.V, 1.95), dist=40, elev=22, azim=-8, ortho=width * lib.V * 1.04)
@@ -205,7 +265,7 @@ def render_icon(out, samples):
                         ('Puffbun', 8, 10, 0), ('Sunflower Owl', 26, 30, 0), ('Lily-crown Capybara', 6, 30, 0),
                         ('Sea Otter', 56, 34, 0), ('Axolotl', 42, 28, 0)):
         w.merge(kit.make(spec_of(nm)), ox + x, oy + y, TOP + z)
-    thing(w, DI.sunflowers(), -24, 20)
+    thing(w, DI.sunflowers_v2(), -24, 20)
     thing(w, DI.flower_bush(), 90, 30)
     lib.build(w, 'Icon', water=B.WATER_COLS)
     lib.camera((2.5, 2.7, 3.0), dist=60, elev=40, azim=-26, ortho=7.0)
@@ -216,7 +276,7 @@ def render_island(out, samples):
     """Zoo Island, reusing the approved island design render."""
     import render_island_design as RI
     lib.reset()
-    lib.setup_scene(res=(1920, 1080), samples=samples, floor='#6ec8eb')
+    lib.setup_scene(res=RES, samples=samples, floor='#6ec8eb')
     RI.island()
     RI.place(RI.hut(), 'Hut', (0, 0, 0))
     RI.place(RI.lighthouse(), 'Lighthouse', (78, 52, 0))
@@ -224,16 +284,16 @@ def render_island(out, samples):
     for i in range(n):
         a = (i + 0.5) / n * math.pi * 2
         v, _, _ = RI.billboard(1, i + 3, (i * 7 + 5) % 31, i % 3 != 1)
-        RI.place(v, 'Board%d' % i, (math.cos(a) * RI.RING, math.sin(a) * RI.RING, 1), rot=a - math.pi / 2)
+        RI.place(v, 'Board%d' % i, (math.cos(a) * RI.RING, math.sin(a) * RI.RING, 1), rot=a + math.pi / 2)  # pictures face the middle, so the near ones face the camera
     for i in range(8):
         a = i / 8 * math.pi * 2 + 0.2
-        RI.place_kit(DI.palm_tree(), 'Palm%d' % i, (math.cos(a) * 92, math.sin(a) * 92, 0.4), (18, 16), rot=random.Random(i).random() * 6)
+        RI.place_kit(DI.palm_tree_v2(), 'Palm%d' % i, (math.cos(a) * 92, math.sin(a) * 92, 0.4), (18, 16), rot=random.Random(i).random() * 6)
     for i in range(8):
         a = i / 8 * math.pi * 2 + math.pi / 8
         RI.place_kit(DI.flower_bush(), 'Bush%d' % i, (math.cos(a) * 46, math.sin(a) * 46, 1), (12, 12))
-    RI.place_kit(DI.string_lights(), 'Lights', (0, -24, 1), (24, 7))
+    RI.place_kit(DI.string_lights_v2(), 'Lights', (0, -24, 1), (24, 7))
     RI.place_kit(BL.airplane(), 'Plane', (0, -36, 1), (32, 24), rot=math.pi)
-    lib.camera((0, -4 * RI.STUD, 0), dist=200, elev=34, azim=160, ortho=34)
+    lib.camera((0, -10 * RI.STUD, 0), dist=200, elev=34, azim=160, ortho=27)
     lib.render(os.path.join(out, 'raw_island.png'))
 
 
@@ -251,8 +311,8 @@ def life_scene():
     Hh = yb + S
     ground(w, -96, -176, W + 160, Hh + 64, GRASS, 11)
     for c in range(4):
-        pen(w, front[c], c * step, 0)
-        pen(w, back[c], c * step, yb)
+        game_pen(w, front[c], c * step, 0)
+        game_pen(w, back[c], c * step, yb)
 
     def in_pen(x, y):
         for c in range(4):
@@ -306,23 +366,23 @@ def life_scene():
         x = c * step - SIDE // 2 - 4 if c else -22
         if c == 4:
             x = W + 6
-        thing(w, DI.lantern_post(), x, S + 4)
+        thing(w, DI.lamp_post(), x, S + 4)
         thing(w, DI.flower_bush(), x - 4, yb - 14)
     for c in range(3):
         gx = c * step + S
         thing(w, DI.flower_bed_half(), gx + 6, -30)
-        thing(w, DI.sunflowers() if c % 2 else DI.flower_bush(), gx + 14, 4)
+        thing(w, DI.sunflowers_v2() if c % 2 else DI.flower_bush(), gx + 14, 4)
         thing(w, DI.zoo_bin(), gx + 30, yb + 50)
     thing(w, DI.balloon_cart(), step + S + 8, yb + 14)
-    thing(w, BL.ice_cream_cart(), 2 * step + S + 4, yb + 10)
-    thing(w, DI.log_bench(), S + 4, yb + 30, turn=1)
+    thing(w, BL.ice_cream_cart_v2(), 2 * step + S + 4, yb + 10)
+    thing(w, DI.log_bench_v2(), S + 4, yb + 30, turn=1)
     thing(w, DI.viewer(), 3 * step - 30, S + 34)
     thing(w, DI.photo_board(), -90, S + 10, turn=1)
-    thing(w, DI.blossom_tree(), -96, -40)
-    thing(w, DI.blossom_tree(), W + 40, Hh - 30)
-    thing(w, DI.maple_tree(), W + 40, -40)
-    thing(w, DI.palm_tree(), -90, Hh - 20)
-    thing(w, DI.sunflowers(), -60, 40)
+    thing(w, DI.blossom_tree_v2(), -96, -40)
+    thing(w, DI.blossom_tree_v2(), W + 40, Hh - 30)
+    thing(w, DI.maple_tree_v2(), W + 40, -40)
+    thing(w, DI.palm_tree_v2(), -90, Hh - 20)
+    thing(w, DI.sunflowers_v2(), -60, 40)
     thing(w, DI.pinwheels(), W + 30, 50)
     thing(w, DI.bunny_topiary(), W + 50, S + 30)
     thing(w, DI.bird_bath(), -70, S + 60)
@@ -330,21 +390,21 @@ def life_scene():
     for k, x in enumerate(range(-40, W + 40, 70)):
         r = k % 4
         if r == 0:
-            thing(w, DI.blossom_tree(), x, -86)
+            thing(w, DI.blossom_tree_v2(), x, -86)
         elif r == 1:
-            thing(w, DI.log_bench(), x, -64)
+            thing(w, DI.log_bench_v2(), x, -64)
         elif r == 2:
             thing(w, DI.flower_bed_half(), x, -60)
         else:
-            thing(w, DI.maple_tree(), x, -90)
-    thing(w, DI.lantern_post(), step - 30, -60)
-    thing(w, DI.lantern_post(), 3 * step - 30, -60)
+            thing(w, DI.maple_tree_v2(), x, -90)
+    thing(w, DI.lamp_post(), step - 30, -60)
+    thing(w, DI.lamp_post(), 3 * step - 30, -60)
     return w, W, Hh
 
 
 def render_life(out, samples):
     lib.reset()
-    lib.setup_scene(res=(1920, 1080), samples=samples, floor='#84c864', bg='#cfe6f5')
+    lib.setup_scene(res=RES, samples=samples, floor='#84c864', bg='#cfe6f5')
     w, W, Hh = life_scene()
     lib.build(w, 'Life', water=B.WATER_COLS)
     cx, cy = W / 2 * lib.V, S * lib.V
@@ -355,7 +415,7 @@ def render_life(out, samples):
 if __name__ == '__main__':
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
-    smp = 12 if FAST else 48
+    smp = SAMPLES
     sys.path.insert(0, HERE)
     what = [a for a in sys.argv[2:] if not a.startswith('--')] or ['icon', 'zoo', 'lineup', 'island']
     if 'icon' in what:
