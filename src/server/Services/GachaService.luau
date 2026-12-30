@@ -52,7 +52,18 @@ local function roll(zone: string, luck: number): AnimalCatalog.Animal?
 	if not pool then
 		return nil
 	end
-	if StoreVideo.On() then
+	if StoreVideo.TikTok() then
+		-- Filming TikToks (Studio only): the animals in shared/TikTokScenes' list, in order.
+		local TikTokZoos = require(script.Parent.Parent:WaitForChild("StudioTools"):WaitForChild("TikTokZoos")) :: any
+		local id = TikTokZoos.NextDrop(zone)
+		for _, list in pool do
+			for _, animal in list do
+				if animal.Id == id then
+					return animal
+				end
+			end
+		end
+	elseif StoreVideo.On() then
 		-- Filming the store video (Studio only): the crate holds its star.
 		for _, list in pool do
 			for _, animal in list do

@@ -21,6 +21,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared:WaitForChild("Economy"))
+local StoreVideo = require(Shared:WaitForChild("StoreVideo"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local Crate = require(script.Parent:WaitForChild("Crate"))
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
@@ -274,6 +275,11 @@ function GachaReveal.Play(gui: ScreenGui, options: Options): boolean
 	fit.Parent = content
 	local function refit()
 		local size = stage.AbsoluteSize
+		if StoreVideo.TikTok() then
+			-- Filming upright (Studio only): the title fills the strip's width.
+			fit.Scale = StoreVideo.Frame(size).X / 490
+			return
+		end
 		fit.Scale = math.clamp(math.min(size.X / DESIGN_W, size.Y / DESIGN_H), 0.3, 1.6)
 	end
 	refit()

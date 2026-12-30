@@ -12,6 +12,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local StoreVideo = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("StoreVideo"))
@@ -484,8 +485,145 @@ local function island()
 	glide("8 billboard close", 4, { At = ring(216, 34, 13), Look = ring(216, 62, 13), Fov = 40 }, { At = ring(216, 42, 13), Look = ring(216, 62, 13), Fov = 40 }, 6)
 end
 
+-- Normal play (StoreVideo = "Play"): the game as every player has it, with their character, the
+-- usual camera and every button. Whoever is recording plays it with the mouse and keyboard. The
+-- number keys walk the character along the paths, as steadily as a thumbstick would, with the
+-- camera turning to follow; 0 or any walking key takes over again.
+local WALK_ZOOM = 24
+local WALK_PITCH = math.rad(-20)
+local WALKING_KEYS = { Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D, Enum.KeyCode.Zero }
+-- Through the left turnstile, beside the ticket office, as visitors do.
+local ENTRANCE = { v(-3, 0, 40), v(-7.5, 0, 31), v(-7.5, 0, 14), v(-4, 0, 4), v(0, 0, -4) }
+local function walks(): { [Enum.KeyCode]: { Vector3 } }
+	-- The newest Bamboo Grove's sign, once it's built.
+	local sign: Vector3? = nil
+	local plots = Workspace:FindFirstChild("ZooPlots")
+	for _, model in (if plots then plots:GetChildren() else {}) do
+		local board = if model:GetAttribute("Pen") == "BambooForest_Enclosure" then model:FindFirstChild("PlotSign") else nil
+		if board and board:IsA("Model") then
+			sign = board:GetPivot().Position
+		elseif board and board:IsA("BasePart") then
+			sign = board.Position
+		end
+	end
+	local back = {}
+	for i = #ENTRANCE, 1, -1 do
+		table.insert(back, ENTRANCE[i])
+	end
+	table.insert(back, v(20, 0, 42))
+	table.insert(back, v(25, 0, 47)) -- beside the airplane
+	return {
+		[Enum.KeyCode.One] = { ENTRANCE[1], ENTRANCE[2], ENTRANCE[3], ENTRANCE[4], ENTRANCE[5], v(0, 0, -24) },
+		[Enum.KeyCode.Two] = { v(4, 0, -30), v(48, 0, -30) }, -- along the avenue to the empty lawn
+		[Enum.KeyCode.Three] = if sign then { v(sign.X, 0, -30), v(sign.X, 0, sign.Z - 4) } else {},
+		[Enum.KeyCode.Four] = { v(80, 0, -30), v(62.5, 0, -31), v(4, 0, -30) }, -- past the reef and back
+		[Enum.KeyCode.Five] = { v(0, 0, -34), v(0, 0, -96) }, -- up the main path
+		[Enum.KeyCode.Six] = { v(0, 0, -24), table.unpack(back) }, -- out to the car park
+	}
+end
+
+local function play()
+	local player = Players.LocalPlayer
+	local playerGui = player:WaitForChild("PlayerGui")
+	-- The Dev button is only there in Studio. The player list and chat show real names.
+	local function hideDev(child: Instance)
+		if child.Name == "DevPanel" and child:IsA("ScreenGui") then
+			child.Enabled = false
+		end
+	end
+	playerGui.ChildAdded:Connect(hideDev)
+	for _, child in playerGui:GetChildren() do
+		hideDev(child)
+	end
+	for _, item in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Chat } do
+		task.spawn(function()
+			for _ = 1, 20 do
+				if pcall(function()
+					StarterGui:SetCoreGuiEnabled(item, false)
+				end) then
+					return
+				end
+				task.wait(0.5)
+			end
+		end)
+	end
+
+	local route: { Vector3 }? = nil
+	local step = 1
+	UserInputService.InputBegan:Connect(function(input)
+		if UserInputService:GetFocusedTextBox() then
+			return
+		end
+		if table.find(WALKING_KEYS, input.KeyCode) then
+			route = nil
+			return
+		end
+		local picked = walks()[input.KeyCode]
+		if picked and #picked > 0 then
+			route, step = picked, 1
+			-- Zoomed to a steady distance, then the player can zoom again.
+			local near, far = player.CameraMinZoomDistance, player.CameraMaxZoomDistance
+			player.CameraMaxZoomDistance = WALK_ZOOM
+			player.CameraMinZoomDistance = WALK_ZOOM
+			task.delay(0.2, function()
+				player.CameraMinZoomDistance, player.CameraMaxZoomDistance = near, far
+			end)
+		end
+	end)
+	local yaw: number? = nil
+	local stuck = 0
+	-- After the usual controls, before the usual camera, which keeps whatever way it's turned.
+	RunService:BindToRenderStep("FilmPlay", Enum.RenderPriority.Camera.Value - 1, function(dt)
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local camera = Workspace.CurrentCamera
+		local path = route
+		if not path or not camera or not root or not root:IsA("BasePart") or Workspace:GetAttribute("RevealStage") then
+			yaw = nil
+			return
+		end
+		local gap = (path[step] - root.Position) * Vector3.new(1, 0, 1)
+		if gap.Magnitude < 1.5 then
+			step += 1
+			if step > #path then
+				route = nil
+			end
+			return
+		end
+		player:Move(gap.Unit, false)
+		-- Hop over whatever it's caught on.
+		local speed = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
+		stuck = if speed < 2 then stuck + dt else 0
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if stuck > 0.6 and humanoid then
+			stuck = 0
+			humanoid.Jump = true
+		end
+		local look = camera.CFrame.LookVector
+		local now = yaw or math.atan2(-look.X, -look.Z)
+		local wanted = math.atan2(-gap.X, -gap.Z)
+		local turn = (wanted - now + math.pi) % (2 * math.pi) - math.pi
+		now += turn * (1 - math.exp(-1.8 * dt))
+		yaw = now
+		camera.CFrame = CFrame.new(camera.CFrame.Position) * CFrame.Angles(0, now, 0) * CFrame.Angles(WALK_PITCH, 0, 0)
+	end)
+	print("[Film] Play: keys 1 to 6 walk (1 into the zoo, 2 to the empty lawn, 3 to the new enclosure's sign, 4 past the reef, 5 up the main path, 6 to the airplane), 0 stops.")
+	while true do
+		local fps = framesPerSecond(5)
+		local visitors = Workspace:FindFirstChild("Visitors")
+		print(("[Film] Play: %d frames a second, %d visitors"):format(fps, if visitors then #visitors:GetChildren() else 0))
+		if fps < SMOOTH then
+			warn("[Film] Play is choppy: click the game view so Studio is in front")
+		end
+	end
+end
+
 function Film.Start(hub: boolean)
 	if not StoreVideo.On() then
+		return
+	end
+	if StoreVideo.Mode() == "Play" then
+		task.spawn(play)
 		return
 	end
 	local player = Players.LocalPlayer

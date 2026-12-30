@@ -30,8 +30,13 @@ require(UI:WaitForChild("SettingsButton")).Start()
 require(UI:WaitForChild("TravelMenu")).Start()
 require(UI:WaitForChild("Passport")).Start()
 
--- Studio only: films the store page video (shared/StoreVideo); does nothing otherwise.
-require(World:WaitForChild("Film")).Start(hub)
+-- Studio only: films the store page video or the TikTok footage (shared/StoreVideo); does nothing otherwise.
+local StoreVideo = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("StoreVideo")) :: any
+if StoreVideo.TikTok() then
+	require(World:WaitForChild("FilmTikTok")).Start()
+else
+	require(World:WaitForChild("Film")).Start(hub)
+end
 
 if hub then
 	require(World:WaitForChild("Billboards")).Start()
